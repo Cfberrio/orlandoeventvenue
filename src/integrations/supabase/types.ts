@@ -202,6 +202,8 @@ export type Database = {
       }
       booking_addon_invoices: {
         Row: {
+          adjustment_amount: number | null
+          adjustment_label: string | null
           admin_action_claimed_at: string | null
           bar_guest_count: number | null
           bar_package: string
@@ -214,6 +216,7 @@ export type Database = {
           id: string
           line_items: Json | null
           link_created_at: string | null
+          money_review_id: string | null
           optional_services_cost: number
           package: string
           package_cost: number
@@ -236,6 +239,8 @@ export type Database = {
           voided_by: string | null
         }
         Insert: {
+          adjustment_amount?: number | null
+          adjustment_label?: string | null
           admin_action_claimed_at?: string | null
           bar_guest_count?: number | null
           bar_package?: string
@@ -248,6 +253,7 @@ export type Database = {
           id?: string
           line_items?: Json | null
           link_created_at?: string | null
+          money_review_id?: string | null
           optional_services_cost?: number
           package?: string
           package_cost?: number
@@ -270,6 +276,8 @@ export type Database = {
           voided_by?: string | null
         }
         Update: {
+          adjustment_amount?: number | null
+          adjustment_label?: string | null
           admin_action_claimed_at?: string | null
           bar_guest_count?: number | null
           bar_package?: string
@@ -282,6 +290,7 @@ export type Database = {
           id?: string
           line_items?: Json | null
           link_created_at?: string | null
+          money_review_id?: string | null
           optional_services_cost?: number
           package?: string
           package_cost?: number
@@ -324,6 +333,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "v_paid_booking_attribution"
             referencedColumns: ["booking_id"]
+          },
+          {
+            foreignKeyName: "booking_addon_invoices_money_review_id_fkey"
+            columns: ["money_review_id"]
+            isOneToOne: false
+            referencedRelation: "booking_money_reviews"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -995,6 +1011,64 @@ export type Database = {
           },
         ]
       }
+      booking_refunds: {
+        Row: {
+          amount: number
+          booking_id: string
+          created_at: string
+          id: string
+          method: string
+          note: string | null
+          recorded_by: string | null
+          refunded_at: string
+          stripe_refund_id: string | null
+        }
+        Insert: {
+          amount: number
+          booking_id: string
+          created_at?: string
+          id?: string
+          method?: string
+          note?: string | null
+          recorded_by?: string | null
+          refunded_at: string
+          stripe_refund_id?: string | null
+        }
+        Update: {
+          amount?: number
+          booking_id?: string
+          created_at?: string
+          id?: string
+          method?: string
+          note?: string | null
+          recorded_by?: string | null
+          refunded_at?: string
+          stripe_refund_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "booking_refunds_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "booking_refunds_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "v_bar_service_bookings"
+            referencedColumns: ["booking_id"]
+          },
+          {
+            foreignKeyName: "booking_refunds_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "v_paid_booking_attribution"
+            referencedColumns: ["booking_id"]
+          },
+        ]
+      }
       booking_revenue_items: {
         Row: {
           amount: number
@@ -1143,6 +1217,8 @@ export type Database = {
           hours_worked: number | null
           id: string
           notes: string | null
+          pay_hourly_rate: number | null
+          pay_label: string | null
           pay_override_amount: number | null
           pay_override_at: string | null
           pay_override_by: string | null
@@ -1180,6 +1256,8 @@ export type Database = {
           hours_worked?: number | null
           id?: string
           notes?: string | null
+          pay_hourly_rate?: number | null
+          pay_label?: string | null
           pay_override_amount?: number | null
           pay_override_at?: string | null
           pay_override_by?: string | null
@@ -1217,6 +1295,8 @@ export type Database = {
           hours_worked?: number | null
           id?: string
           notes?: string | null
+          pay_hourly_rate?: number | null
+          pay_label?: string | null
           pay_override_amount?: number | null
           pay_override_at?: string | null
           pay_override_by?: string | null
@@ -1351,6 +1431,7 @@ export type Database = {
           license_back_path: string | null
           license_front_path: string | null
           lifecycle_status: string
+          no_staff_needed: boolean
           number_of_guests: number
           one_hour_report: string
           optional_services: number
@@ -1363,6 +1444,7 @@ export type Database = {
           policy_id: string
           pre_event_ready: string
           processing_fee_pct: number | null
+          required_staff_roles: string[]
           reservation_number: string | null
           series_id: string | null
           setup_breakdown: boolean
@@ -1445,6 +1527,7 @@ export type Database = {
           license_back_path?: string | null
           license_front_path?: string | null
           lifecycle_status?: string
+          no_staff_needed?: boolean
           number_of_guests: number
           one_hour_report?: string
           optional_services?: number
@@ -1457,6 +1540,7 @@ export type Database = {
           policy_id: string
           pre_event_ready?: string
           processing_fee_pct?: number | null
+          required_staff_roles?: string[]
           reservation_number?: string | null
           series_id?: string | null
           setup_breakdown?: boolean
@@ -1539,6 +1623,7 @@ export type Database = {
           license_back_path?: string | null
           license_front_path?: string | null
           lifecycle_status?: string
+          no_staff_needed?: boolean
           number_of_guests?: number
           one_hour_report?: string
           optional_services?: number
@@ -1551,6 +1636,7 @@ export type Database = {
           policy_id?: string
           pre_event_ready?: string
           processing_fee_pct?: number | null
+          required_staff_roles?: string[]
           reservation_number?: string | null
           series_id?: string | null
           setup_breakdown?: boolean
@@ -3849,6 +3935,33 @@ export type Database = {
         }
         Relationships: []
       }
+      venue_pricing_changes: {
+        Row: {
+          changed_at: string
+          changed_by: string | null
+          id: string
+          item_key: string
+          new_values: Json
+          old_values: Json
+        }
+        Insert: {
+          changed_at?: string
+          changed_by?: string | null
+          id?: string
+          item_key: string
+          new_values: Json
+          old_values: Json
+        }
+        Update: {
+          changed_at?: string
+          changed_by?: string | null
+          id?: string
+          item_key?: string
+          new_values?: Json
+          old_values?: Json
+        }
+        Relationships: []
+      }
     }
     Views: {
       booking_custodial_staff: {
@@ -4070,6 +4183,21 @@ export type Database = {
         }
         Returns: string
       }
+      _cancelled_booking_collected: {
+        Args: { p_booking_id: string }
+        Returns: number
+      }
+      _cancelled_collections_unchecked: {
+        Args: never
+        Returns: {
+          amt: number
+          booking_id: string
+          d: string
+          descr: string
+          split: string
+          ts: string
+        }[]
+      }
       _cleaning_media: { Args: { k: string; p: Json }; Returns: Json }
       _cleaning_media_count: { Args: { k: string; p: Json }; Returns: number }
       _ensure_price_basis: {
@@ -4100,6 +4228,7 @@ export type Database = {
         Returns: number
       }
       _internal_call_headers: { Args: never; Returns: Json }
+      _is_admin_or_service: { Args: never; Returns: boolean }
       _is_cleaning_assignment: {
         Args: { p_role: string; p_type: string }
         Returns: boolean
@@ -4194,8 +4323,12 @@ export type Database = {
           baseline_revenue: number
           booking_count: number
           booking_revenue: number
+          cancelled_collected: number
+          cancelled_count: number
+          cancelled_held: number
           cancelled_kept_count: number
           cancelled_kept_revenue: number
+          cancelled_refunded: number
           cancelled_unrecorded_amount: number
           cancelled_unrecorded_count: number
           card_fees: number
@@ -4214,6 +4347,10 @@ export type Database = {
           tax_amount: number
         }[]
       }
+      _services_settle_basis: {
+        Args: { p_booking_id: string; p_package_cost: number }
+        Returns: undefined
+      }
       _settle_price_window: {
         Args: { p_booking_id: string; p_window: Json }
         Returns: undefined
@@ -4228,6 +4365,10 @@ export type Database = {
       _staff_notice_payload: {
         Args: { p_assignment_id: string }
         Returns: Json
+      }
+      _staff_role_key: {
+        Args: { p_role: string; p_type: string }
+        Returns: string
       }
       _sync_cancelled_payment_status: {
         Args: { p_booking_id: string }
@@ -4251,6 +4392,18 @@ export type Database = {
         Args: { _author_id: string; _booking_id: string; _note: string }
         Returns: undefined
       }
+      admin_apply_booking_services: {
+        Args: {
+          p_actor_id?: string
+          p_amounts: Json
+          p_booking_id: string
+          p_config: Json
+          p_expected_updated_at: string
+          p_mode: string
+          p_reason?: string
+        }
+        Returns: Json
+      }
       admin_assign_bar_vendor: {
         Args: { p_booking_id: string; p_vendor_id: string }
         Returns: Json
@@ -4270,6 +4423,23 @@ export type Database = {
       }
       admin_booking_close_eta: { Args: { p_booking_id: string }; Returns: Json }
       admin_booking_collected: { Args: { p_booking_id: string }; Returns: Json }
+      admin_cancelled_reservations: {
+        Args: { p_end_date: string; p_start_date: string }
+        Returns: {
+          booking_id: string
+          booking_origin: string
+          cancelled_at: string
+          collected: number
+          event_date: string
+          guest_name: string
+          last_refunded_at: string
+          net_kept: number
+          refund_count: number
+          refunded: number
+          refunds: Json
+          reservation_number: string
+        }[]
+      }
       admin_close_event: {
         Args: { p_booking_id: string; p_note?: string }
         Returns: Json
@@ -4291,6 +4461,10 @@ export type Database = {
         }[]
       }
       admin_create_blocking_booking: { Args: { p: Json }; Returns: Json }
+      admin_create_services_invoice: {
+        Args: { p_review_id: string }
+        Returns: Json
+      }
       admin_delete_staff_assignment: {
         Args: { p_assignment_id: string; p_reason?: string }
         Returns: Json
@@ -4320,6 +4494,17 @@ export type Database = {
           p_note?: string
           p_paid_at?: string
           p_reference?: string
+        }
+        Returns: Json
+      }
+      admin_record_refund: {
+        Args: {
+          p_amount: number
+          p_booking_id: string
+          p_method?: string
+          p_note?: string
+          p_refunded_at: string
+          p_stripe_refund_id?: string
         }
         Returns: Json
       }
@@ -4355,6 +4540,15 @@ export type Database = {
         }
         Returns: Json
       }
+      admin_resolve_services_price: {
+        Args: {
+          p_decision: string
+          p_note?: string
+          p_reference?: string
+          p_review_id: string
+        }
+        Returns: Json
+      }
       admin_set_assignment_hours: {
         Args: { p_assignment_id: string; p_hours: number; p_note?: string }
         Returns: Json
@@ -4363,8 +4557,18 @@ export type Database = {
         Args: {
           p_amount?: number
           p_assignment_id: string
+          p_label?: string
           p_mode: string
+          p_rate?: number
           p_reason?: string
+        }
+        Returns: Json
+      }
+      admin_set_booking_staffing: {
+        Args: {
+          p_booking_id: string
+          p_no_staff_needed: boolean
+          p_roles?: string[]
         }
         Returns: Json
       }
@@ -4387,6 +4591,18 @@ export type Database = {
           p_force?: boolean
           p_reason?: string
           p_to: string
+        }
+        Returns: Json
+      }
+      admin_update_catalog_item: {
+        Args: {
+          p_description: string
+          p_extra_fee: number
+          p_is_active: boolean
+          p_item_key: string
+          p_label: string
+          p_price: number
+          p_sort_order: number
         }
         Returns: Json
       }
@@ -4544,7 +4760,10 @@ export type Database = {
           bar_revenue: number
           baseline_revenue: number
           booking_count: number
+          cancelled_collected: number
+          cancelled_held: number
           cancelled_kept_revenue: number
+          cancelled_refunded: number
           cancelled_unrecorded_amount: number
           card_fees: number
           cleaning_revenue: number
@@ -4552,6 +4771,7 @@ export type Database = {
           collected_net: number
           discount_amount: number
           external_amount: number
+          external_count: number
           fee_revenue: number
           invoice_revenue: number
           other_revenue: number
@@ -4568,7 +4788,10 @@ export type Database = {
           bar_revenue: number
           baseline_revenue: number
           booking_count: number
+          cancelled_collected: number
+          cancelled_held: number
           cancelled_kept_revenue: number
+          cancelled_refunded: number
           cancelled_unrecorded_amount: number
           card_fees: number
           cleaning_revenue: number
@@ -4576,6 +4799,7 @@ export type Database = {
           collected_net: number
           discount_amount: number
           external_amount: number
+          external_count: number
           fee_revenue: number
           invoice_revenue: number
           other_revenue: number
@@ -4596,7 +4820,9 @@ export type Database = {
           event_type: string
           full_name: string
           phone: string
+          report_is_open: boolean
           report_open_until: string
+          report_opens_at: string
           report_submitted: boolean
           reservation_number: string
           start_time: string
@@ -4609,7 +4835,11 @@ export type Database = {
           bar_revenue: number
           baseline_revenue: number
           booking_count: number
+          cancelled_collected: number
+          cancelled_count: number
+          cancelled_held: number
           cancelled_kept_revenue: number
+          cancelled_refunded: number
           cancelled_unrecorded_amount: number
           cancelled_unrecorded_count: number
           card_fees: number
@@ -4634,7 +4864,11 @@ export type Database = {
           bar_revenue: number
           baseline_revenue: number
           booking_count: number
+          cancelled_collected: number
+          cancelled_count: number
+          cancelled_held: number
           cancelled_kept_revenue: number
+          cancelled_refunded: number
           cancelled_unrecorded_amount: number
           cancelled_unrecorded_count: number
           card_fees: number
@@ -4815,10 +5049,12 @@ export type Database = {
           description: string
           event_date: string
           event_type: string
+          gross_amount: number
           guest_name: string
           invoice_number: string
           item_category: string
           item_type: string
+          net_amount: number
           payment_date: string
           payment_split: string
           quantity: number
@@ -4837,10 +5073,12 @@ export type Database = {
           description: string
           event_date: string
           event_type: string
+          gross_amount: number
           guest_name: string
           invoice_number: string
           item_category: string
           item_type: string
+          net_amount: number
           payment_date: string
           payment_split: string
           quantity: number
@@ -4853,8 +5091,12 @@ export type Database = {
         Returns: {
           booking_count: number
           booking_revenue: number
+          cancelled_collected: number
+          cancelled_count: number
+          cancelled_held: number
           cancelled_kept_count: number
           cancelled_kept_revenue: number
+          cancelled_refunded: number
           cancelled_unrecorded_amount: number
           cancelled_unrecorded_count: number
           card_fees: number
@@ -4873,8 +5115,12 @@ export type Database = {
         Returns: {
           booking_count: number
           booking_revenue: number
+          cancelled_collected: number
+          cancelled_count: number
+          cancelled_held: number
           cancelled_kept_count: number
           cancelled_kept_revenue: number
+          cancelled_refunded: number
           cancelled_unrecorded_amount: number
           cancelled_unrecorded_count: number
           card_fees: number
