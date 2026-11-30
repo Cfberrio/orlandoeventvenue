@@ -19,6 +19,13 @@ import {
 /** Must match Users → Auth → Email settings → "Email OTP expiration" (3600 s). */
 export const STAFF_CODE_TTL_MINUTES = 60;
 
+/**
+ * Must match Auth → Email settings → "Email OTP length" (8 on 2026-11-30) and
+ * CODE_LENGTH in src/pages/staff/StaffLogin.tsx. generateLink returns a code
+ * of the configured length; a login screen with fewer boxes can never match.
+ */
+export const STAFF_CODE_LENGTH = 8;
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Lowercased, trimmed email, or null when it is not a plausible address. */

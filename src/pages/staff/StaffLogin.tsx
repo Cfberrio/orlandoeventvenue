@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
+import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@/components/ui/input-otp";
 import { Loader2, Mail } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
@@ -14,13 +14,17 @@ import oevLogoIcon from "@/assets/oev-logo-icon.png";
 import { safeStaffNext } from "@/lib/staffPortal";
 
 // Staff login with an emailed one-time code (2026-11-30).
-// Step 1: email → staff-login-code edge function mails a 6-digit code
+// Step 1: email → staff-login-code edge function mails an 8-digit code
 //         (only to active staff; the response is the same either way).
 // Step 2: code → supabase.auth.verifyOtp. The email's button lands here with
 //         ?token_hash=… and signs in without typing the code.
 
-const CODE_LENGTH = 6;
+// Must equal Auth "Email OTP length" (8) and STAFF_CODE_LENGTH in
+// supabase/functions/_shared/staff-login.ts. 6 here rejected every code.
+const CODE_LENGTH = 8;
+const HALF = CODE_LENGTH / 2;
 const RESEND_SECONDS = 30;
+const SLOT_CLASS = "h-11 w-[30px] text-base sm:h-12 sm:w-10 sm:text-lg";
 
 type Step = "email" | "code";
 
@@ -192,7 +196,7 @@ export default function StaffLogin() {
           <CardDescription>
             {step === "email"
               ? "Enter your staff email and we'll send you a login code"
-              : "Enter the 6-digit code from your email"}
+              : `Enter the ${CODE_LENGTH}-digit code from your email`}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -237,9 +241,16 @@ export default function StaffLogin() {
                   autoComplete="one-time-code"
                   autoFocus
                 >
+                  {/* 4 + 4 so 8 boxes fit a 375px phone. */}
                   <InputOTPGroup>
-                    {Array.from({ length: CODE_LENGTH }, (_, i) => (
-                      <InputOTPSlot key={i} index={i} className="h-12 w-11 text-lg" />
+                    {Array.from({ length: HALF }, (_, i) => (
+                      <InputOTPSlot key={i} index={i} className={SLOT_CLASS} />
+                    ))}
+                  </InputOTPGroup>
+                  <InputOTPSeparator />
+                  <InputOTPGroup>
+                    {Array.from({ length: HALF }, (_, i) => (
+                      <InputOTPSlot key={HALF + i} index={HALF + i} className={SLOT_CLASS} />
                     ))}
                   </InputOTPGroup>
                 </InputOTP>

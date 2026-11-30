@@ -31,7 +31,12 @@ import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { claimRateSlot, clientIp } from "../_shared/rate-limit.ts";
 import { sanitizeForSmtp } from "../_shared/email-layout.ts";
-import { buildStaffLoginEmail, normalizeStaffEmail, staffLoginLink } from "../_shared/staff-login.ts";
+import {
+  STAFF_CODE_LENGTH,
+  buildStaffLoginEmail,
+  normalizeStaffEmail,
+  staffLoginLink,
+} from "../_shared/staff-login.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -128,6 +133,13 @@ serve(async (req) => {
     if (linkError || !otp || !tokenHash || !userId) {
       console.error("[staff-login-code] generateLink failed:", linkError ?? "missing properties");
       return json(500, { ok: false, error: "code_failed" });
+    }
+    if (otp.length !== STAFF_CODE_LENGTH) {
+      // Auth "Email OTP length" changed: the login screen has the wrong number
+      // of boxes. Still send (the email button works); fix STAFF_CODE_LENGTH.
+      console.error(
+        `[staff-login-code] OTP length ${otp.length} != STAFF_CODE_LENGTH ${STAFF_CODE_LENGTH}; update the login screen`,
+      );
     }
 
     // An account that holds any user_roles row (admin) must never be opened

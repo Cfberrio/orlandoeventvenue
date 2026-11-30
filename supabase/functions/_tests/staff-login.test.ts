@@ -10,6 +10,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  STAFF_CODE_LENGTH,
   STAFF_CODE_TTL_MINUTES,
   buildStaffLoginEmail,
   normalizeStaffEmail,
@@ -44,13 +45,13 @@ describe("staffLoginLink", () => {
 });
 
 describe("buildStaffLoginEmail", () => {
-  const base = { fullName: "Maria Lopez", code: "482913", link: "https://orlandoeventvenue.org/staff/login?token_hash=t" };
+  const base = { fullName: "Maria Lopez", code: "48291357", link: "https://orlandoeventvenue.org/staff/login?token_hash=t" };
 
   it("puts the code in the subject, the html and the text part", () => {
     const mail = buildStaffLoginEmail(base);
-    expect(mail.subject).toBe("482913 is your OEV staff login code");
-    expect(mail.html).toContain("482913");
-    expect(mail.text).toContain("482913");
+    expect(mail.subject).toBe("48291357 is your OEV staff login code");
+    expect(mail.html).toContain("48291357");
+    expect(mail.text).toContain("48291357");
   });
 
   it("uses the shared OEV shell (logo, footer contact) and the sign-in link", () => {
@@ -143,6 +144,19 @@ describe("staff-login-code edge function contract", () => {
   it("sends the code through the shared email design system", () => {
     expect(src).toContain("buildStaffLoginEmail(");
     expect(src).toContain("sanitizeForSmtp(message.html)");
+  });
+});
+
+describe("code length (Auth 'Email OTP length' = 8)", () => {
+  it("login screen has exactly as many boxes as the emailed code", () => {
+    const screen = read("src/pages/staff/StaffLogin.tsx");
+    expect(STAFF_CODE_LENGTH).toBe(8);
+    expect(screen).toContain(`const CODE_LENGTH = ${STAFF_CODE_LENGTH};`);
+  });
+
+  it("edge function flags a code of unexpected length", () => {
+    const src = read("supabase/functions/staff-login-code/index.ts");
+    expect(src).toContain("otp.length !== STAFF_CODE_LENGTH");
   });
 });
 
