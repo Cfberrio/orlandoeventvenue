@@ -1,6 +1,7 @@
 import { Loader2 } from "lucide-react";
 import { usePricing } from "@/hooks/usePricing";
 import { useBarPackages, type BarPackage } from "@/hooks/useBarPackages";
+import { PRODUCTION_PACKAGES, type PackageKey } from "@/lib/packageCatalog";
 
 const formatGuestPrice = (n: number) => (n % 1 === 0 ? `$${n.toFixed(0)}` : `$${n.toFixed(2)}`);
 
@@ -46,26 +47,14 @@ const AddonsSection = () => {
   const labelFor = (key: string, fallback: string) =>
     items.find((i) => i.item_key === key)?.label ?? fallback;
 
-  const production = [
-    {
-      icon: "mic" as const,
-      name: labelFor("package_basic", "Basic A/V Package"),
-      price: p.package_basic,
-      features: ["AV System", "Microphones", "Speakers", "Projectors", "Tech Assistant"],
-    },
-    {
-      icon: "screen" as const,
-      name: labelFor("package_led", "LED Wall Package"),
-      price: p.package_led,
-      features: ["Includes Basic +", "Stage LED Wall Screen", "For presentations", "Immersive environments"],
-    },
-    {
-      icon: "stream" as const,
-      name: labelFor("package_workshop", "Workshop/Streaming Package"),
-      price: p.package_workshop,
-      features: ["Includes Basic & LED +", "Streaming Equipment", "Streaming Tech", "Live streaming & recording", "Virtual conferencing"],
-    },
-  ];
+  const PACKAGE_ICON: Record<PackageKey, keyof typeof ICONS> = { basic: "mic", led: "screen", workshop: "stream" };
+
+  const production = PRODUCTION_PACKAGES.map((pkg) => ({
+    icon: PACKAGE_ICON[pkg.key],
+    name: labelFor(pkg.pricingKey, pkg.defaultName),
+    price: p[pkg.pricingKey],
+    features: pkg.features,
+  }));
 
   return (
     <section id="add-ons">
