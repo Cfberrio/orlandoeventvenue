@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { decideAppRole, ROLE_HOME } from "./appEntry";
+import { APP_HOMES, decideAppRole, ROLE_HOME } from "./appEntry";
 
 describe("decideAppRole", () => {
   it("admin wins over staff", () => {
@@ -16,6 +16,10 @@ describe("decideAppRole", () => {
 
   it("each role has a home", () => {
     expect(ROLE_HOME).toEqual({ admin: "/admin/dashboard", staff: "/staff" });
+  });
+
+  it("the app opens the phone pipeline for the office; the web keeps the dashboard", () => {
+    expect(APP_HOMES).toEqual({ admin: "/admin/pipeline", staff: "/staff" });
   });
 });
 

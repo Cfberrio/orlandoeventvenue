@@ -7,7 +7,7 @@ import { RescheduleReviewCards } from "@/components/admin/RescheduleReviewCards"
 import { amountDue, type ChargeableBooking, type ChargedAddon, formatMoney, paymentRows, totalCharged } from "@/lib/paymentSummary";
 import { supabase } from "@/integrations/supabase/client";
 import { validateProductionTimes, type ProductionPackage } from "./productionValidation";
-import { useParams, Link, useSearchParams } from "react-router-dom";
+import { useParams, Link, useSearchParams, useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -144,6 +144,7 @@ const assignmentRoles = ["Production", "Custodial", "Assistant"];
 
 export default function BookingDetail() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -842,15 +843,29 @@ export default function BookingDetail() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center gap-4">
-        <Link to="/admin/bookings">
-          <Button variant="ghost" size="icon" className="hover:bg-accent">
+      {/* Wraps on a phone (OEV Ops app): actions drop below the title. */}
+      <div className="flex flex-wrap items-start gap-4">
+        <Link
+          to="/admin/bookings"
+          aria-label="Back"
+          onClick={(e) => {
+            // Back to where the admin came from (the phone pipeline, the
+            // schedule...); the bookings list only on a direct open.
+            // Cmd/Ctrl/middle click keeps "open in a new tab".
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+            if ((window.history.state?.idx ?? 0) > 0) {
+              e.preventDefault();
+              navigate(-1);
+            }
+          }}
+        >
+          <Button variant="ghost" size="icon" className="hover:bg-accent" tabIndex={-1}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
         </Link>
-        <div className="flex-1">
-          <div className="flex items-center gap-3 mb-1">
-            <h1 className="text-2xl font-bold text-foreground">{booking.full_name}</h1>
+        <div className="flex-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-3 mb-1">
+            <h1 className="text-2xl font-bold text-foreground break-words">{booking.full_name}</h1>
             {booking.reservation_number ? (
               <Badge variant="outline" className="font-mono">
                 {booking.reservation_number}
@@ -859,7 +874,7 @@ export default function BookingDetail() {
               <Badge variant="outline">Internal</Badge>
             ) : null}
           </div>
-          <p className="text-muted-foreground flex items-center gap-2">
+          <p className="text-muted-foreground flex flex-wrap items-center gap-2">
             <CalendarIcon className="h-4 w-4" />
             {format(new Date(booking.event_date + 'T00:00:00'), "EEEE, MM/dd/yyyy")}
             <span className="mx-1">•</span>
@@ -884,11 +899,11 @@ export default function BookingDetail() {
         </div>
         
         {/* Status Selector with visual styling */}
-        <div className="flex flex-col items-end gap-2">
+        <div className="flex w-full flex-col items-start gap-2 sm:w-auto sm:items-end">
           <Badge className={`text-sm px-3 py-1 ${lifecycleColors[booking.lifecycle_status] || ""}`}>
             {lifecycleLabels[booking.lifecycle_status] || booking.lifecycle_status}
           </Badge>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -928,7 +943,9 @@ export default function BookingDetail() {
       </div>
 
       <Tabs defaultValue={initialTab} className="space-y-4">
-        <TabsList className="bg-muted/50 p-1">
+        {/* Five tabs are wider than a phone: scroll them sideways there. */}
+        <div className="-mx-4 overflow-x-auto px-4 lg:mx-0 lg:px-0">
+        <TabsList className="bg-muted/50 p-1 w-max">
           <TabsTrigger value="review" className="data-[state=active]:bg-background">
             📋 Review
           </TabsTrigger>
@@ -945,6 +962,7 @@ export default function BookingDetail() {
             🪪 Driver's License
           </TabsTrigger>
         </TabsList>
+        </div>
 
         {/* Review Tab */}
         <TabsContent value="review" className="space-y-4">

@@ -125,3 +125,13 @@ export function sortUpcoming<T extends { event_date: string; start_time?: string
 export function sortPast<T extends { event_date: string; start_time?: string | null }>(rows: T[]): T[] {
   return sortUpcoming(rows).reverse();
 }
+
+/** "18:00:00" → "6:00 PM". */
+export function formatClock(time: string | null | undefined): string | null {
+  if (!time) return null;
+  const [h, m] = time.split(":").map(Number);
+  if (Number.isNaN(h)) return null;
+  const suffix = h >= 12 ? "PM" : "AM";
+  const hour = h % 12 === 0 ? 12 : h % 12;
+  return `${hour}:${String(m || 0).padStart(2, "0")} ${suffix}`;
+}

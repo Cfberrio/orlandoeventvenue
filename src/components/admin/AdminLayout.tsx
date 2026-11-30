@@ -18,7 +18,8 @@ import {
   BarChart3,
   Settings,
   FileEdit,
-  IdCard
+  IdCard,
+  KanbanSquare
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,7 @@ import { useAuth } from "@/hooks/useAuth";
 
 const navItems = [
   { to: "/admin/dashboard", icon: LayoutDashboard, label: "Dashboard" },
+  { to: "/admin/pipeline", icon: KanbanSquare, label: "Pipeline" },
   { to: "/admin/bookings", icon: CalendarDays, label: "Bookings" },
   { to: "/admin/schedule", icon: Calendar, label: "Schedule" },
   { to: "/admin/staff", icon: Users, label: "Staff" },

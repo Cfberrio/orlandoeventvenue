@@ -2,6 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Check, Clock, MonitorSpeaker } from "lucide-react";
 import { mergeStaffServices, type StaffPaidAddon, type StaffBookingDetail } from "@/lib/staffBooking";
+import { formatClock } from "@/lib/staffPortal";
 
 // "What did the client buy, and what does it include?" (OEV Ops, phase 3).
 // When a client says "I didn't pay for the basic package", the producer opens
@@ -21,16 +22,6 @@ type PackageFields = Pick<
   | "bar_package_label"
   | "bar_guest_count"
 >;
-
-/** "18:00:00" → "6:00 PM". */
-export function formatClock(time: string | null | undefined): string | null {
-  if (!time) return null;
-  const [h, m] = time.split(":").map(Number);
-  if (Number.isNaN(h)) return null;
-  const suffix = h >= 12 ? "PM" : "AM";
-  const hour = h % 12 === 0 ? 12 : h % 12;
-  return `${hour}:${String(m || 0).padStart(2, "0")} ${suffix}`;
-}
 
 export default function StaffPackageCard({
   booking,

@@ -25,6 +25,7 @@ import Unsubscribe from "./pages/Unsubscribe";
 import AdminLayout from "./components/admin/AdminLayout";
 import ProtectedRoute from "./components/admin/ProtectedRoute";
 import AdminDashboard from "./pages/admin/Dashboard";
+import Pipeline from "./pages/admin/Pipeline";
 import BookingsList from "./pages/admin/BookingsList";
 import BookingDetail from "./pages/admin/BookingDetail";
 import Schedule from "./pages/admin/Schedule";
@@ -101,6 +102,7 @@ const App = () => (
                 </ProtectedRoute>
               }>
                 <Route path="dashboard" element={<AdminDashboard />} />
+                <Route path="pipeline" element={<Pipeline />} />
                 <Route path="bookings" element={<BookingsList />} />
                 <Route path="bookings/:id" element={<BookingDetail />} />
                 <Route path="schedule" element={<Schedule />} />

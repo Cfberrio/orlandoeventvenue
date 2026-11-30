@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
-import StaffPackageCard, { formatClock } from "./StaffPackageCard";
+import StaffPackageCard from "./StaffPackageCard";
+import { formatClock } from "@/lib/staffPortal";
 import type { StaffPaidAddon } from "@/lib/staffBooking";
 
 const base = {
