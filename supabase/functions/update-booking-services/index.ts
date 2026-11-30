@@ -144,7 +144,16 @@ serve(withBuild(async (req: Request) => {
     } else {
       let sold: SoldDiscount | null = null;
       if (Number(booking.discount_amount ?? 0) > 0) {
-        const snap = await loadLatestSnapshot(supabase, bookingId);
+        let snap;
+        try {
+          snap = await loadLatestSnapshot(supabase, bookingId, { throwOnError: true });
+        } catch (snapError) {
+          return json({
+            ok: false,
+            error: "snapshot_read_failed",
+            message: `Could not read the sold discount (${snapError instanceof Error ? snapError.message : String(snapError)}). Nothing was saved.`,
+          }, 500);
+        }
         if (snap?.discount_type && snap.discount_value != null) {
           sold = { type: snap.discount_type, value: Number(snap.discount_value), applies_to: snap.discount_applies_to ?? "base_rental" };
         }

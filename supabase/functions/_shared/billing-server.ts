@@ -157,8 +157,16 @@ export interface PriceSnapshot {
   created_at: string;
 }
 
-/** Latest price snapshot of a booking, or null when none exists. */
-export async function loadLatestSnapshot(supabase: Supabase, bookingId: string): Promise<PriceSnapshot | null> {
+/**
+ * Latest price snapshot of a booking, or null when none exists.
+ * With throwOnError, a failed read throws instead of looking like "no
+ * snapshot" (callers that price money from the snapshot must not guess).
+ */
+export async function loadLatestSnapshot(
+  supabase: Supabase,
+  bookingId: string,
+  opts: { throwOnError?: boolean } = {},
+): Promise<PriceSnapshot | null> {
   const { data, error } = await supabase
     .from("booking_price_snapshots")
     .select("*")
@@ -168,6 +176,7 @@ export async function loadLatestSnapshot(supabase: Supabase, bookingId: string):
     .maybeSingle();
   if (error) {
     console.error("[billing] snapshot read failed:", error.message);
+    if (opts.throwOnError) throw new Error(`snapshot read failed: ${error.message}`);
     return null;
   }
   if (!data) return null;

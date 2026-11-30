@@ -282,4 +282,12 @@ describe("catalog price flow to server validation (E-2)", () => {
     expect(billing).toMatch(/if \(b\.bar_package && b\.bar_package !== "none"\) keys\.push\(b\.bar_package\);/);
     expect(read("supabase/functions/create-checkout/index.ts")).toMatch(/requiredPriceKeys\(booking\)/);
   });
+
+  it("a failed snapshot read stops a discounted services change instead of pricing it as a fixed discount", () => {
+    const billing = read("supabase/functions/_shared/billing-server.ts");
+    expect(billing).toMatch(/if \(opts\.throwOnError\) throw new Error/);
+    const fn = read("supabase/functions/update-booking-services/index.ts");
+    expect(fn).toMatch(/loadLatestSnapshot\(supabase, bookingId, \{ throwOnError: true \}\)/);
+    expect(fn).toMatch(/error: "snapshot_read_failed"/);
+  });
 });
