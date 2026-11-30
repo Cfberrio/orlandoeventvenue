@@ -12,6 +12,7 @@ import { BookingFormData } from "@/pages/Book";
 import { usePricing } from "@/hooks/usePricing";
 import { useBarPackages, calcBarSubtotal, getBarLabel, getBarRate, BarPackageKey } from "@/hooks/useBarPackages";
 import { Loader2 } from "lucide-react";
+import { isServiceOffered, serviceDescription, serviceLabel } from "@/lib/serviceCatalog";
 
 interface AddOnsStepProps {
   data: Partial<BookingFormData>;
@@ -21,7 +22,18 @@ interface AddOnsStepProps {
 }
 
 const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
-  const { pricing: p, isLoading: pricingLoading } = usePricing();
+  const { pricing: p, items: catalog, isLoading: pricingLoading } = usePricing();
+  // E-2: labels, descriptions and on/off come from the admin Pricing page.
+  const PACKAGE_OPTIONS = (["basic", "led", "workshop"] as const)
+    .filter((k) => isServiceOffered(catalog, `package_${k}`))
+    .map((k) => ({
+      key: k,
+      label: serviceLabel(catalog, `package_${k}`),
+      description: serviceDescription(catalog, `package_${k}`),
+      rate: k === "basic" ? p.package_basic : k === "led" ? p.package_led : p.package_workshop,
+    }));
+  const offersSetup = isServiceOffered(catalog, "setup_breakdown");
+  const offersTablecloths = isServiceOffered(catalog, "tablecloth_rental");
   const { packages: barPackages, isLoading: barLoading } = useBarPackages();
   // Get booking time constraints
   const getTimeConstraints = () => {
@@ -178,35 +190,17 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
                     </label>
                   </div>
 
-                  <div className="flex items-start space-x-3 border rounded-lg p-4 hover:bg-accent/50 transition-colors">
-                    <RadioGroupItem value="basic" id="basic" className="mt-1" />
-                    <label htmlFor="basic" className="flex-1 cursor-pointer">
-                      <div className="font-semibold">Basic Package: ${p.package_basic}/hr</div>
-                      <div className="text-sm text-muted-foreground mt-1">
-                        Includes: AV System, Microphones, Speakers, Projectors, Tech Assistant
-                      </div>
-                    </label>
-                  </div>
-
-                  <div className="flex items-start space-x-3 border rounded-lg p-4 hover:bg-accent/50 transition-colors">
-                    <RadioGroupItem value="led" id="led" className="mt-1" />
-                    <label htmlFor="led" className="flex-1 cursor-pointer">
-                      <div className="font-semibold">LED Package: ${p.package_led}/hr</div>
-                      <div className="text-sm text-muted-foreground mt-1">
-                        Includes Basic + Stage LED Wall (for presentations/immersive experiences)
-                      </div>
-                    </label>
-                  </div>
-
-                  <div className="flex items-start space-x-3 border rounded-lg p-4 hover:bg-accent/50 transition-colors">
-                    <RadioGroupItem value="workshop" id="workshop" className="mt-1" />
-                    <label htmlFor="workshop" className="flex-1 cursor-pointer">
-                      <div className="font-semibold">Workshop Package: ${p.package_workshop}/hr</div>
-                      <div className="text-sm text-muted-foreground mt-1">
-                        Includes LED + Streaming Equipment + Streaming Tech (for streaming/recording/VC)
-                      </div>
-                    </label>
-                  </div>
+                  {PACKAGE_OPTIONS.map((opt) => (
+                    <div key={opt.key} className="flex items-start space-x-3 border rounded-lg p-4 hover:bg-accent/50 transition-colors">
+                      <RadioGroupItem value={opt.key} id={opt.key} className="mt-1" />
+                      <label htmlFor={opt.key} className="flex-1 cursor-pointer">
+                        <div className="font-semibold">{opt.label}: ${opt.rate}/hr</div>
+                        {opt.description && (
+                          <div className="text-sm text-muted-foreground mt-1">{opt.description}</div>
+                        )}
+                      </label>
+                    </div>
+                  ))}
                 </RadioGroup>
               </FormControl>
             </FormItem>
@@ -263,6 +257,7 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
             Additional flat-rate services
           </FormDescription>
 
+          {offersSetup && (
           <FormField
             control={form.control}
             name="setupBreakdown"
@@ -276,16 +271,18 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
                 </FormControl>
                 <div className="flex-1">
                   <FormLabel className="font-semibold cursor-pointer">
-                    Setup & Breakdown of Chairs/Tables: ${p.setup_breakdown}
+                    {serviceLabel(catalog, "setup_breakdown")}: ${p.setup_breakdown}
                   </FormLabel>
                   <FormDescription>
-                    We'll handle all furniture setup and breakdown for your event
+                    {serviceDescription(catalog, "setup_breakdown")}
                   </FormDescription>
                 </div>
               </FormItem>
             )}
           />
+          )}
 
+          {offersTablecloths && (
           <FormField
             control={form.control}
             name="tablecloths"
@@ -299,17 +296,18 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
                 </FormControl>
                 <div className="flex-1">
                   <FormLabel className="font-semibold cursor-pointer">
-                    Tablecloth Rental: ${p.tablecloth_rental} each + ${p.tablecloth_cleaning_fee} cleaning fee
+                    {serviceLabel(catalog, "tablecloth_rental")}: ${p.tablecloth_rental} each + ${p.tablecloth_cleaning_fee} cleaning fee
                   </FormLabel>
                   <FormDescription>
-                    Professional tablecloths for your event (max 10)
+                    {serviceDescription(catalog, "tablecloth_rental")}
                   </FormDescription>
                 </div>
               </FormItem>
             )}
           />
+          )}
 
-          {tableclothsChecked && (
+          {offersTablecloths && tableclothsChecked && (
             <FormField
               control={form.control}
               name="tableclothQuantity"

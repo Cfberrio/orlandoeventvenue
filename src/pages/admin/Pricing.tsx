@@ -9,18 +9,20 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Settings, Plus, Save, Loader2, DollarSign, Package, Wrench, Percent } from "lucide-react";
+import { Save, Loader2, DollarSign, Package, Wrench, Percent, Wine } from "lucide-react";
 import { usePricingAdmin, VenuePricingItem } from "@/hooks/usePricing";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
+import { catalogSaveError, REQUIRED_CATALOG_KEYS } from "@/lib/catalogAdmin";
 
-type Category = "rental" | "package" | "service" | "fee";
+type Category = "rental" | "package" | "service" | "bar_service" | "fee";
 
 const CATEGORY_LABELS: Record<Category, string> = {
   rental: "Venue Rental",
   package: "Production Packages",
   service: "Optional Services",
+  bar_service: "Bar Packages",
   fee: "Fees & Percentages",
 };
 
@@ -28,14 +30,17 @@ const CATEGORY_ICONS: Record<Category, typeof DollarSign> = {
   rental: DollarSign,
   package: Package,
   service: Wrench,
+  bar_service: Wine,
   fee: Percent,
 };
 
-const CATEGORY_ORDER: Category[] = ["rental", "package", "service", "fee"];
+// E-2 (86e40ach2): bar packages were stored here but never shown.
+const CATEGORY_ORDER: Category[] = ["rental", "package", "service", "bar_service", "fee"];
 
 const PRICE_UNIT_LABELS: Record<string, string> = {
   per_hour: "/hr",
   per_unit: "/unit",
+  per_guest: "/guest",
   flat: "flat",
   percentage: "%",
 };
@@ -76,15 +81,9 @@ export default function Pricing() {
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
   const groupedItems = CATEGORY_ORDER.reduce<Record<Category, VenuePricingItem[]>>((acc, cat) => {
-    acc[cat] = (items ?? []).filter((i) => i.category === cat);
+    acc[cat] = (items ?? []).filter((i) => (i.category as Category) === cat);
     return acc;
-  }, { rental: [], package: [], service: [], fee: [] });
-
-  const openAddDialog = () => {
-    setEditingId(null);
-    setForm(EMPTY_FORM);
-    setIsDialogOpen(true);
-  };
+  }, { rental: [], package: [], service: [], bar_service: [], fee: [] });
 
   const openEditDialog = (item: VenuePricingItem) => {
     setEditingId(item.id);
@@ -102,70 +101,48 @@ export default function Pricing() {
     setIsDialogOpen(true);
   };
 
+  // E-2: every change goes through admin_update_catalog_item (validated,
+  // audited). Key, category and unit are fixed: checkout only knows them.
+  const saveItem = async (itemKey: string, values: {
+    label: string; description: string | null; price: number; extra_fee: number; is_active: boolean; sort_order: number;
+  }) => {
+    const { error } = await supabase.rpc("admin_update_catalog_item" as never, {
+      p_item_key: itemKey,
+      p_label: values.label,
+      p_description: values.description,
+      p_price: values.price,
+      p_extra_fee: values.extra_fee,
+      p_is_active: values.is_active,
+      p_sort_order: values.sort_order,
+    } as never);
+    if (error) throw error;
+    queryClient.invalidateQueries({ queryKey: ["venue-pricing-admin"] });
+    queryClient.invalidateQueries({ queryKey: ["venue-pricing"] });
+    queryClient.invalidateQueries({ queryKey: ["bar-packages"] });
+  };
+
   const handleSave = async () => {
-    if (!form.label.trim() || !form.item_key.trim() || !form.price.trim()) {
-      toast({ title: "Label, key, and price are required", variant: "destructive" });
+    if (!editingId) return;
+    const problem = catalogSaveError(form);
+    if (problem) {
+      toast({ title: problem, variant: "destructive" });
       return;
     }
-
-    const priceVal = parseFloat(form.price);
-    if (isNaN(priceVal) || priceVal < 0) {
-      toast({ title: "Price must be a valid positive number", variant: "destructive" });
-      return;
-    }
-
-    const extraFeeVal = parseFloat(form.extra_fee) || 0;
-    if (extraFeeVal < 0) {
-      toast({ title: "Extra fee cannot be negative", variant: "destructive" });
-      return;
-    }
-
-    const sortOrderVal = parseInt(form.sort_order) || 0;
-    if (sortOrderVal < 0) {
-      toast({ title: "Sort order cannot be negative", variant: "destructive" });
-      return;
-    }
-
     setSaving(true);
-
     try {
-      const payload = {
-        category: form.category,
-        item_key: form.item_key.trim().toLowerCase().replace(/\s+/g, "_"),
+      await saveItem(form.item_key, {
         label: form.label.trim(),
         description: form.description.trim() || null,
-        price: priceVal,
-        price_unit: form.price_unit,
-        extra_fee: extraFeeVal,
+        price: Number(form.price),
+        extra_fee: Number(form.extra_fee) || 0,
         is_active: form.is_active,
-        sort_order: sortOrderVal,
-      };
-
-      if (editingId) {
-        const { error } = await supabase
-          .from("venue_pricing" as any)
-          .update(payload)
-          .eq("id", editingId);
-        if (error) throw error;
-        toast({ title: "Pricing item updated" });
-      } else {
-        const { error } = await supabase
-          .from("venue_pricing" as any)
-          .insert(payload);
-        if (error) throw error;
-        toast({ title: "Pricing item created" });
-      }
-
-      queryClient.invalidateQueries({ queryKey: ["venue-pricing-admin"] });
-      queryClient.invalidateQueries({ queryKey: ["venue-pricing"] });
+        sort_order: parseInt(form.sort_order) || 0,
+      });
+      toast({ title: "Pricing item updated", description: "The booking page and checkout use the new values now." });
       setIsDialogOpen(false);
     } catch (err: any) {
       console.error("Error saving pricing item:", err);
-      toast({
-        title: "Failed to save",
-        description: err?.message || "Unknown error",
-        variant: "destructive",
-      });
+      toast({ title: "Failed to save", description: err?.message || "Unknown error", variant: "destructive" });
     } finally {
       setSaving(false);
     }
@@ -174,13 +151,14 @@ export default function Pricing() {
   const handleToggleActive = async (item: VenuePricingItem) => {
     setTogglingId(item.id);
     try {
-      const { error } = await supabase
-        .from("venue_pricing" as any)
-        .update({ is_active: !item.is_active })
-        .eq("id", item.id);
-      if (error) throw error;
-      queryClient.invalidateQueries({ queryKey: ["venue-pricing-admin"] });
-      queryClient.invalidateQueries({ queryKey: ["venue-pricing"] });
+      await saveItem(item.item_key, {
+        label: item.label,
+        description: item.description,
+        price: Number(item.price),
+        extra_fee: Number(item.extra_fee) || 0,
+        is_active: !item.is_active,
+        sort_order: item.sort_order,
+      });
     } catch (err: any) {
       toast({ title: "Failed to toggle", description: err?.message, variant: "destructive" });
     } finally {
@@ -211,11 +189,13 @@ export default function Pricing() {
             Manage venue rental rates, production packages, services, and fees
           </p>
         </div>
-        <Button onClick={openAddDialog}>
-          <Plus className="h-4 w-4 mr-2" />
-          Add Item
-        </Button>
       </div>
+
+      <p className="text-sm text-muted-foreground">
+        Changes apply right away to the booking page, checkout and new add-on invoices. Bookings already made keep the
+        price they were sold at. New kinds of services need a code change first (checkout must know how to charge
+        them), so there is no "Add Item" here.
+      </p>
 
       {CATEGORY_ORDER.map((category) => {
         const categoryItems = groupedItems[category];
@@ -271,7 +251,8 @@ export default function Pricing() {
                           <Switch
                             checked={item.is_active}
                             onCheckedChange={() => handleToggleActive(item)}
-                            disabled={togglingId === item.id}
+                            disabled={togglingId === item.id || (item.is_active && REQUIRED_CATALOG_KEYS.has(item.item_key))}
+                            title={REQUIRED_CATALOG_KEYS.has(item.item_key) ? "Every booking needs this item" : undefined}
                           />
                         </TableCell>
                         <TableCell className="text-right">
@@ -293,7 +274,7 @@ export default function Pricing() {
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>{editingId ? "Edit Pricing Item" : "Add Pricing Item"}</DialogTitle>
+            <DialogTitle>Edit Pricing Item</DialogTitle>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
@@ -303,6 +284,7 @@ export default function Pricing() {
                 <Select
                   value={form.category}
                   onValueChange={(v) => setForm({ ...form, category: v as Category })}
+                  disabled
                 >
                   <SelectTrigger>
                     <SelectValue />
@@ -321,7 +303,7 @@ export default function Pricing() {
                   value={form.item_key}
                   onChange={(e) => setForm({ ...form, item_key: e.target.value })}
                   placeholder="e.g. package_premium"
-                  disabled={!!editingId}
+                  disabled
                 />
               </div>
             </div>
@@ -363,6 +345,7 @@ export default function Pricing() {
                 <Select
                   value={form.price_unit}
                   onValueChange={(v) => setForm({ ...form, price_unit: v })}
+                  disabled
                 >
                   <SelectTrigger>
                     <SelectValue />
@@ -371,6 +354,7 @@ export default function Pricing() {
                     <SelectItem value="flat">Flat</SelectItem>
                     <SelectItem value="per_hour">Per Hour</SelectItem>
                     <SelectItem value="per_unit">Per Unit</SelectItem>
+                    <SelectItem value="per_guest">Per Guest</SelectItem>
                     <SelectItem value="percentage">Percentage</SelectItem>
                   </SelectContent>
                 </Select>
@@ -402,6 +386,7 @@ export default function Pricing() {
                 <Switch
                   checked={form.is_active}
                   onCheckedChange={(v) => setForm({ ...form, is_active: v })}
+                  disabled={form.is_active && REQUIRED_CATALOG_KEYS.has(form.item_key)}
                 />
                 <Label>Active</Label>
               </div>
@@ -414,7 +399,7 @@ export default function Pricing() {
               {saving ? (
                 <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Saving...</>
               ) : (
-                <><Save className="h-4 w-4 mr-2" />{editingId ? "Update" : "Create"}</>
+                <><Save className="h-4 w-4 mr-2" />Update</>
               )}
             </Button>
           </DialogFooter>

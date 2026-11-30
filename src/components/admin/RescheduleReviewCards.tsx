@@ -128,7 +128,9 @@ export function RescheduleReviewCards({ booking }: Props) {
         <Card className="border-amber-300 bg-amber-50 dark:bg-amber-950/20">
           <CardHeader className="pb-2">
             <CardTitle className="text-base text-amber-900 dark:text-amber-200">
-              Event date/time changed: check staff hours
+              {staff.details.source === "services_change"
+                ? "Package changed: check production staff hours"
+                : "Event date/time changed: check staff hours"}
             </CardTitle>
           </CardHeader>
           <CardContent className="text-sm space-y-2 text-amber-900 dark:text-amber-200">
@@ -143,10 +145,20 @@ export function RescheduleReviewCards({ booking }: Props) {
                 </li>
               ))}
             </ul>
-            <p className="text-xs">
-              Staff were emailed about the change. Adjust their hours on the Staff tab if needed; pay is calculated
-              from those hours when the event is completed.
-            </p>
+            {staff.details.source === "services_change" ? (
+              <p className="text-xs">
+                Staff were NOT notified. Production pay without custom hours follows the package hours
+                {Number(staff.details.payroll_recalculated ?? 0) > 0
+                  ? ` (${Number(staff.details.payroll_recalculated)} unpaid pay line(s) were recalculated)`
+                  : ""}
+                . Adjust hours on the Staff tab if needed.
+              </p>
+            ) : (
+              <p className="text-xs">
+                Staff were emailed about the change. Adjust their hours on the Staff tab if needed; pay is calculated
+                from those hours when the event is completed.
+              </p>
+            )}
             <Button size="sm" variant="outline" onClick={markStaffReviewed} disabled={markingStaff}>
               {markingStaff ? "Saving..." : "Staff hours reviewed"}
             </Button>

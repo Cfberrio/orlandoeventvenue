@@ -36,8 +36,9 @@ async function fetchBarPackages(): Promise<BarPackage[]> {
 
   if (error) throw error;
 
+  // E-2: an empty list means the office turned every bar package off in
+  // Pricing; it is not a reason to show the hardcoded ones.
   const rows = (data ?? []) as any[];
-  if (!rows.length) return FALLBACK_BAR_PACKAGES;
 
   return rows
     .filter((r) => r.item_key && r.item_key !== "none")
@@ -59,9 +60,9 @@ export function useBarPackages() {
     retry: 2,
   });
 
-  const packages: BarPackage[] = query.data && query.data.length > 0
-    ? query.data
-    : FALLBACK_BAR_PACKAGES;
+  // Fallback only while loading or when the catalog could not be read (an
+  // empty list = all turned off). create-checkout refuses a package that is off.
+  const packages: BarPackage[] = query.data ?? FALLBACK_BAR_PACKAGES;
 
   return {
     packages,
