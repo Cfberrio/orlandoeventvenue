@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -17,8 +17,17 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [sessionLoading, setSessionLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
+  // Which user the admin check has answered for. Until it answers for the
+  // current user, isLoading stays true, so ProtectedRoute shows a spinner
+  // instead of flashing "Access Denied" right after sign-in.
+  const [roleCheckedFor, setRoleCheckedFor] = useState<string | null>(null);
+  const isLoading = sessionLoading || (!!user && roleCheckedFor !== user.id);
+  // The user the latest auth event is about. A role check that answers after
+  // the account changed (stale session, then a code sign-in) is dropped, or it
+  // would pin roleCheckedFor to the old user and spin forever.
+  const currentUserId = useRef<string | null>(null);
 
   useEffect(() => {
     // Set up auth state listener FIRST
@@ -26,7 +35,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       (event, session) => {
         setSession(session);
         setUser(session?.user ?? null);
-        
+        currentUserId.current = session?.user?.id ?? null;
+
         // Defer role check with setTimeout to avoid deadlock
         if (session?.user) {
           setTimeout(() => {
@@ -34,18 +44,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }, 0);
         } else {
           setIsAdmin(false);
+          setRoleCheckedFor(null);
         }
       }
     );
 
     // THEN check for existing session
     supabase.auth.getSession().then(({ data: { session } }) => {
+      // An auth event may already have reported a newer account.
+      if (currentUserId.current && currentUserId.current !== (session?.user?.id ?? null)) {
+        setSessionLoading(false);
+        return;
+      }
       setSession(session);
       setUser(session?.user ?? null);
+      currentUserId.current = session?.user?.id ?? null;
       if (session?.user) {
         checkAdminRole(session.user.id);
       }
-      setIsLoading(false);
+      setSessionLoading(false);
     });
 
     return () => subscription.unsubscribe();
@@ -54,12 +71,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const checkAdminRole = async (userId: string) => {
     try {
       const { data, error } = await supabase.rpc('is_admin_or_staff', { _user_id: userId });
+      if (currentUserId.current !== userId) return;
       if (!error) {
         setIsAdmin(data === true);
       }
     } catch (e) {
       console.error('Error checking admin role:', e);
-      setIsAdmin(false);
+      if (currentUserId.current === userId) setIsAdmin(false);
+    } finally {
+      if (currentUserId.current === userId) setRoleCheckedFor(userId);
     }
   };
 

@@ -1,9 +1,15 @@
-// staff-login-code — emails a one-time login code to an active staff member.
+// staff-login-code — emails a one-time login code (the OEV Ops one login).
+// Serves both the office account and staff; the name stays for the deployed
+// endpoint the web login already calls.
 //
 // Public at the gateway (verify_jwt = false): the caller is not signed in yet.
 // Flow:
 //   1. Rate-limit by IP and by email (both fail closed).
-//   2. Look the email up in staff_members. Unknown or inactive emails get the
+//   1b. Admin wins: if the email is the admin account (user_roles 'admin',
+//      get_admin_login_user_id), the code is generated for that account and
+//      mailed to the business Gmail (ADMIN_CODE_INBOX), never to the typed
+//      address (decision D1 = B). The password keeps working as backup.
+//   2. Otherwise look the email up in staff_members. Unknown or inactive emails get the
 //      same 200 response as real ones, so the endpoint does not reveal who is
 //      on staff, and nothing is created or sent.
 //   3. Make sure an Auth user exists (admin API bypasses "Disable sign-up",
@@ -25,6 +31,13 @@
 //     who knows a staff email can void codes up to EMAIL_LIMIT times per window;
 //   * unknown emails answer faster than real ones (no SMTP), a timing hint
 //     about who is on staff.
+// Admin branch (2026-11-30): whoever reads the business Gmail can open the
+// dashboard, so that inbox must have 2FA. Someone who knows the admin@
+// address can void the admin's codes the same way (EMAIL_LIMIT); the password
+// login is the fallback.
+// While Gmail SMTP or generateLink fails, real accounts get a 500 and unknown
+// emails a 200, which tells them apart. Accepted: it only happens during an
+// outage, and answering 200 would tell a real user "sent" when nothing went.
 
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
@@ -32,10 +45,14 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { claimRateSlot, clientIp } from "../_shared/rate-limit.ts";
 import { sanitizeForSmtp } from "../_shared/email-layout.ts";
 import {
+  ADMIN_CODE_INBOX,
   STAFF_CODE_LENGTH,
+  adminLoginLink,
+  buildAdminLoginEmail,
   buildStaffLoginEmail,
   normalizeStaffEmail,
   staffLoginLink,
+  type StaffLoginEmail,
 } from "../_shared/staff-login.ts";
 
 const corsHeaders = {
@@ -55,6 +72,40 @@ function json(status: number, body: Record<string, unknown>): Response {
 
 // Same body for "sent" and "not on staff": the caller cannot tell them apart.
 const ACCEPTED = { ok: true };
+
+class EmailNotConfigured extends Error {}
+
+/** Sends one login email over the OEV Gmail SMTP. Throws when it was not sent. */
+async function sendLoginEmail(to: string, message: StaffLoginEmail): Promise<void> {
+  const gmailUser = Deno.env.get("GMAIL_USER");
+  const gmailPassword = Deno.env.get("GMAIL_APP_PASSWORD");
+  if (!gmailUser || !gmailPassword) throw new EmailNotConfigured();
+
+  const client = new SMTPClient({
+    connection: {
+      hostname: "smtp.gmail.com",
+      port: 465,
+      tls: true,
+      auth: { username: gmailUser, password: gmailPassword },
+    },
+  });
+  try {
+    await client.send({
+      from: `Orlando Event Venue <${gmailUser}>`,
+      to,
+      subject: message.subject,
+      content: message.text,
+      html: sanitizeForSmtp(message.html),
+    });
+  } finally {
+    // A close failure after a successful send must not report "not sent".
+    try {
+      await client.close();
+    } catch (closeErr) {
+      console.warn("[staff-login-code] SMTP close failed after send:", closeErr);
+    }
+  }
+}
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -89,6 +140,34 @@ serve(async (req) => {
   }
 
   try {
+    // 1b. Admin account: code to the business Gmail. Checked before
+    // generateLink, which would create an auth user for an unknown email.
+    const { data: adminUserId, error: adminLookupError } = await admin.rpc("get_admin_login_user_id", {
+      p_email: email,
+    });
+    if (adminLookupError) {
+      console.error("[staff-login-code] admin lookup failed:", adminLookupError);
+      return json(500, { ok: false, error: "lookup_failed" });
+    }
+    if (adminUserId) {
+      const { data: adminLink, error: adminLinkError } = await admin.auth.admin.generateLink({
+        type: "magiclink",
+        email,
+      });
+      const adminOtp = adminLink?.properties?.email_otp;
+      const adminTokenHash = adminLink?.properties?.hashed_token;
+      if (adminLinkError || !adminOtp || !adminTokenHash || adminLink?.user?.id !== adminUserId) {
+        console.error("[staff-login-code] admin generateLink failed:", adminLinkError ?? "missing properties or user mismatch");
+        return json(500, { ok: false, error: "code_failed" });
+      }
+      await sendLoginEmail(
+        ADMIN_CODE_INBOX,
+        buildAdminLoginEmail({ accountEmail: email, code: adminOtp, link: adminLoginLink(adminTokenHash) }),
+      );
+      console.log("[staff-login-code] admin code sent to the business inbox");
+      return json(200, ACCEPTED);
+    }
+
     const { data: staff, error: staffError } = await admin
       .from("staff_members")
       .select("id, full_name, email, is_active, user_id")
@@ -180,47 +259,22 @@ serve(async (req) => {
       }
     }
 
-    const gmailUser = Deno.env.get("GMAIL_USER");
-    const gmailPassword = Deno.env.get("GMAIL_APP_PASSWORD");
-    if (!gmailUser || !gmailPassword) {
-      console.error("[staff-login-code] Gmail credentials not configured");
-      return json(500, { ok: false, error: "email_not_configured" });
-    }
-
-    const message = buildStaffLoginEmail({
-      fullName: staff.full_name,
-      code: otp,
-      link: staffLoginLink(tokenHash),
-    });
-
-    const client = new SMTPClient({
-      connection: {
-        hostname: "smtp.gmail.com",
-        port: 465,
-        tls: true,
-        auth: { username: gmailUser, password: gmailPassword },
-      },
-    });
-    try {
-      await client.send({
-        from: `Orlando Event Venue <${gmailUser}>`,
-        to: staff.email,
-        subject: message.subject,
-        content: message.text,
-        html: sanitizeForSmtp(message.html),
-      });
-    } finally {
-      // A close failure after a successful send must not report "not sent".
-      try {
-        await client.close();
-      } catch (closeErr) {
-        console.warn("[staff-login-code] SMTP close failed after send:", closeErr);
-      }
-    }
+    await sendLoginEmail(
+      staff.email,
+      buildStaffLoginEmail({
+        fullName: staff.full_name,
+        code: otp,
+        link: staffLoginLink(tokenHash),
+      }),
+    );
 
     console.log("[staff-login-code] code sent to staff member", staff.id);
     return json(200, ACCEPTED);
   } catch (err) {
+    if (err instanceof EmailNotConfigured) {
+      console.error("[staff-login-code] Gmail credentials not configured");
+      return json(500, { ok: false, error: "email_not_configured" });
+    }
     console.error("[staff-login-code] unexpected error:", err);
     return json(500, { ok: false, error: "send_failed" });
   }
