@@ -81,6 +81,8 @@ const REVENUE_CATEGORY_LABELS: Record<string, string> = {
   invoice: "Standalone Invoices",
   cancelled_kept: "Cancelled (kept)",
   cancelled_unrecorded: "Cancelled (refund not recorded)",
+  cancelled_collected: "Cancelled (collected)",
+  cancelled_refund: "Cancelled (refunded)",
   card_fee: "Card Fees (paid by guests)",
   external: "External (paid on platform)",
 };
@@ -110,6 +112,11 @@ const REVENUE_ITEM_TYPE_LABELS: Record<string, string> = {
   addon: "Add-on Invoice",
   invoice: "Invoice",
   refund: "Refund",
+  stripe: "Stripe",
+  cash: "Cash",
+  zelle: "Zelle",
+  check: "Check",
+  other: "Other",
   taxes_fees: "Taxes & Fees",
 };
 

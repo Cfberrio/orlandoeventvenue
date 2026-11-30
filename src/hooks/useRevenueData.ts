@@ -1,18 +1,19 @@
 import { supabase } from "@/integrations/supabase/client";
 import { orlandoDayRange } from "@/lib/orlandoDay";
+import { type CancelledReservation, type RefundMethod, toCancelledReservation } from "@/lib/reportBuckets";
 
 /**
  * Revenue Data Hook
  *
  * Every Reports number comes from one ledger in the DB
- * (_revenue_ledger_unchecked, migration 20261119140000), dated by the Orlando
- * day the money moved. ClickUp 86e40ach2 R2-1..R2-11:
+ * (_revenue_ledger_unchecked, migrations 20261119140000 + 20261201101000),
+ * dated by the Orlando day the money moved:
  *   Collected (net) = booking revenue lines + standalone/recurring invoices
- *                     + money kept on cancelled bookings (recorded decision)
  *   Card fees       = what guests paid on top (deposit/balance/add-on/invoice)
- *   Gross           = net + card fees (what Stripe charged)
- * Externals (paid on platform) and cancelled bookings without a refund
- * decision are returned apart and never added to Collected.
+ *   Gross           = net + card fees (what the guest paid)
+ * External platforms and cancelled bookings are returned apart and never
+ * added to Net or Gross. Cancelled: held = collected - refunded
+ * (booking_refunds).
  */
 
 // The generated Supabase types predate 20261119140000; these RPCs are typed here.
@@ -35,6 +36,10 @@ export interface RevenueSummary {
   cancelled_unrecorded_count: number;
   external_amount: number;
   external_count: number;
+  cancelled_collected: number;
+  cancelled_refunded: number;
+  cancelled_held: number;
+  cancelled_count: number;
 }
 
 interface CollectedColumns {
@@ -55,10 +60,14 @@ interface CollectedColumns {
   collected_gross: number;
   cancelled_unrecorded_amount: number;
   external_amount: number;
+  cancelled_collected: number;
+  cancelled_refunded: number;
+  cancelled_held: number;
 }
 
 export interface DailyRevenueRecord extends CollectedColumns {
   revenue_date: string;
+  external_count: number;
 }
 
 export interface MonthlyRevenueRecord extends CollectedColumns {
@@ -66,6 +75,7 @@ export interface MonthlyRevenueRecord extends CollectedColumns {
   year_month: string;
   cancelled_unrecorded_count: number;
   external_count: number;
+  cancelled_count: number;
 }
 
 export interface CategoryRevenueRecord {
@@ -129,6 +139,27 @@ export interface RevenueLineItem {
   quantity: number | null;
   description: string | null;
   created_at: string;
+  /** Counts in Net: SUM over the file = Net of the range. */
+  net_amount: number;
+  /** Counts in Gross: SUM over the file = Gross of the range. */
+  gross_amount: number;
+}
+
+export interface RecordRefundInput {
+  bookingId: string;
+  amount: number;
+  refundedAt: string; // ISO timestamp
+  stripeRefundId: string | null;
+  method: RefundMethod;
+  note: string | null;
+}
+
+export interface RecordRefundResult {
+  refund_id: string;
+  duplicate: boolean;
+  collected: number;
+  refunded: number;
+  net_kept: number;
 }
 
 export interface ExportResult {
@@ -245,6 +276,36 @@ export function useRevenueData() {
     return ok ? { success: true, error: null } : { success: false, empty: true, error: { message: NO_ROWS_MESSAGE } };
   };
 
+  /** Cancelled bookings with money collected, listed when a payment or refund falls in the range. */
+  const fetchCancelledReservations = async (startDate: string, endDate: string) => {
+    const res = await call<Record<string, unknown>[]>(
+      "admin_cancelled_reservations",
+      { p_start_date: startDate, p_end_date: endDate },
+      "cancelled reservations",
+    );
+    return { data: res.data ? res.data.map(toCancelledReservation) : null, error: res.error } as {
+      data: CancelledReservation[] | null;
+      error: unknown;
+    };
+  };
+
+  /** Records a refund (admin_record_refund). Same Stripe refund twice returns the first one. */
+  const recordRefund = async (input: RecordRefundInput) => {
+    const { data, error } = await supabase.rpc(
+      "admin_record_refund" as never,
+      {
+        p_booking_id: input.bookingId,
+        p_amount: input.amount,
+        p_refunded_at: input.refundedAt,
+        p_stripe_refund_id: input.stripeRefundId,
+        p_method: input.method,
+        p_note: input.note,
+      } as never,
+    );
+    if (error) return { data: null, error };
+    return { data: data as unknown as RecordRefundResult, error: null };
+  };
+
   /**
    * Bookings created on an Orlando day, with the same filter as
    * get_daily_generated_revenue: website, deposit paid, not cancelled (R2-15).
@@ -304,5 +365,7 @@ export function useRevenueData() {
     downloadCsv,
     fetchBookingsByCreatedDate,
     fetchPaidInvoices,
+    fetchCancelledReservations,
+    recordRefund,
   };
 }
