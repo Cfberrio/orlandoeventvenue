@@ -15,6 +15,7 @@ import CategoryBreakdown from "@/components/admin/revenue/CategoryBreakdown";
 import SegmentAnalysis from "@/components/admin/revenue/SegmentAnalysis";
 import ExportButton from "@/components/admin/revenue/ExportButton";
 import InvoiceRevenueView from "@/components/admin/revenue/InvoiceRevenueView";
+import CancelledReservationsView from "@/components/admin/revenue/CancelledReservationsView";
 
 export default function RevenueReports() {
   const [dateFrom, setDateFrom] = useState<Date>(subMonths(startOfMonth(new Date()), 1));
@@ -29,6 +30,8 @@ export default function RevenueReports() {
   const [summary, setSummary] = useState<RevenueSummary | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
+  // Bumped after a refund is recorded so the totals and tables reload.
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -44,7 +47,7 @@ export default function RevenueReports() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startDate, endDate]);
+  }, [startDate, endDate, refreshKey]);
 
   return (
     <div className="space-y-6 pb-8">
@@ -146,7 +149,7 @@ export default function RevenueReports() {
         </TabsList>
 
         <TabsContent value="daily" className="mt-6 space-y-4">
-          <DailyRevenueView startDate={startDate} endDate={endDate} summary={summary} />
+          <DailyRevenueView key={`d${refreshKey}`} startDate={startDate} endDate={endDate} summary={summary} />
         </TabsContent>
 
         <TabsContent value="totals" className="mt-6 space-y-4">
@@ -154,7 +157,7 @@ export default function RevenueReports() {
         </TabsContent>
 
         <TabsContent value="monthly" className="mt-6 space-y-4">
-          <MonthlyRevenueView startDate={startDate} endDate={endDate} summary={summary} />
+          <MonthlyRevenueView key={`m${refreshKey}`} startDate={startDate} endDate={endDate} summary={summary} />
         </TabsContent>
 
         <TabsContent value="category" className="mt-6 space-y-4">
@@ -168,6 +171,13 @@ export default function RevenueReports() {
 
       {/* Invoice detail. Its net amount is already inside Collected above. */}
       <InvoiceRevenueView startDate={startDate} endDate={endDate} />
+
+      {/* Cancelled bookings: collected, refunded, net kept. Never in Net or Gross. */}
+      <CancelledReservationsView
+        startDate={startDate}
+        endDate={endDate}
+        onChanged={() => setRefreshKey((k) => k + 1)}
+      />
     </div>
   );
 }

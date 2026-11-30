@@ -13,6 +13,7 @@ import { useRevenueData, MonthlyRevenueRecord, RevenueSummary } from "@/hooks/us
 import { format } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { avg, money } from "@/lib/reportMoney";
+import { externalRow, sumPeriods } from "@/lib/reportBuckets";
 import {
   BarChart,
   Bar,
@@ -41,12 +42,9 @@ const SUM_KEYS = [
   "discount_amount",
   "total_revenue",
   "invoice_revenue",
-  "cancelled_kept_revenue",
   "collected_net",
   "card_fees",
   "collected_gross",
-  "external_amount",
-  "cancelled_unrecorded_amount",
 ] as const;
 
 type SumKey = (typeof SUM_KEYS)[number];
@@ -84,8 +82,10 @@ export default function MonthlyRevenueView({ startDate, endDate, summary }: Mont
     Object.fromEntries(SUM_KEYS.map((k) => [k, 0])) as Record<SumKey, number>,
   );
   const showOther = Math.abs(totals.other_revenue) > 0.004;
-  const showKept = Math.abs(totals.cancelled_kept_revenue) > 0.004;
   const bookingCount = summary?.booking_count ?? null;
+  const apart = sumPeriods(rows);
+  const external = externalRow(apart.external, summary?.external_count ?? null);
+  const leadCols = showOther ? 12 : 11;
 
   const chartData = rows.map((month) => ({
     month: format(new Date(month.year_month + "T00:00:00"), "MMM yyyy"),
@@ -209,9 +209,9 @@ export default function MonthlyRevenueView({ startDate, endDate, summary }: Mont
         <CardHeader>
           <CardTitle>Monthly Revenue Breakdown</CardTitle>
           <p className="text-sm text-muted-foreground mt-1">
-            Booking columns + discounts = Booking total. Booking total + invoices
-            {showKept ? " + kept on cancelled" : ""} = Net. Net + card fees = Gross. The last two columns are shown for
-            reference and are not in any total.
+            Booking columns + discounts = Booking total. Booking total + invoices = Net (website and internal). Net +
+            card fees = Gross (what guests paid). External platforms and cancelled reservations are the labelled rows
+            under TOTAL, never in Net or Gross. Monthly totals equal the daily totals of the same range.
           </p>
         </CardHeader>
         <CardContent>
@@ -231,12 +231,9 @@ export default function MonthlyRevenueView({ startDate, endDate, summary }: Mont
                   <TableHead className="text-right">Booking total</TableHead>
                   <TableHead className="text-right">Avg/Booking</TableHead>
                   <TableHead className="text-right">Invoices</TableHead>
-                  {showKept && <TableHead className="text-right">Kept (cancelled)</TableHead>}
                   <TableHead className="text-right font-bold">Net</TableHead>
                   <TableHead className="text-right">Card fees</TableHead>
                   <TableHead className="text-right">Gross</TableHead>
-                  <TableHead className="text-right text-muted-foreground">External (platform)</TableHead>
-                  <TableHead className="text-right text-muted-foreground">Cancelled, refund not recorded</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -256,18 +253,9 @@ export default function MonthlyRevenueView({ startDate, endDate, summary }: Mont
                     {cell(month.total_revenue)}
                     {cell(avg(Number(month.total_revenue), Number(month.booking_count)), "text-muted-foreground")}
                     {cell(month.invoice_revenue)}
-                    {showKept && cell(month.cancelled_kept_revenue)}
                     {cell(month.collected_net, "font-bold")}
                     {cell(month.card_fees)}
                     {cell(month.collected_gross)}
-                    <TableCell className="text-right text-muted-foreground">
-                      {Number(month.external_amount) !== 0 ? `${money(month.external_amount)} (${month.external_count})` : "-"}
-                    </TableCell>
-                    <TableCell className="text-right text-muted-foreground">
-                      {Number(month.cancelled_unrecorded_amount) !== 0
-                        ? `${money(month.cancelled_unrecorded_amount)} (${month.cancelled_unrecorded_count})`
-                        : "-"}
-                    </TableCell>
                   </TableRow>
                 ))}
                 <TableRow className="bg-muted/50 font-bold">
@@ -285,12 +273,28 @@ export default function MonthlyRevenueView({ startDate, endDate, summary }: Mont
                   {cell(totals.total_revenue)}
                   {cell(avg(totals.total_revenue, Number(bookingCount ?? 0)), "text-muted-foreground")}
                   {cell(totals.invoice_revenue)}
-                  {showKept && cell(totals.cancelled_kept_revenue)}
                   {cell(totals.collected_net)}
                   {cell(totals.card_fees)}
                   {cell(totals.collected_gross)}
-                  {cell(totals.external_amount, "text-muted-foreground")}
-                  {cell(totals.cancelled_unrecorded_amount, "text-muted-foreground")}
+                </TableRow>
+                <TableRow className="text-muted-foreground">
+                  <TableCell colSpan={leadCols}>
+                    {external.label}
+                    {external.count !== null ? ` · ${external.count} booking${external.count === 1 ? "" : "s"}` : ""} · paid
+                    on the platform
+                  </TableCell>
+                  <TableCell colSpan={3} className="text-right">
+                    {money(external.amount)} <span className="text-xs">(not in Net/Gross)</span>
+                  </TableCell>
+                </TableRow>
+                <TableRow className="text-muted-foreground">
+                  <TableCell colSpan={leadCols}>
+                    Cancelled reservations · collected {money(apart.cancelledCollected)} − refunded{" "}
+                    {money(apart.cancelledRefunded)}
+                  </TableCell>
+                  <TableCell colSpan={3} className="text-right">
+                    {money(apart.cancelledHeld)} kept <span className="text-xs">(not in Net/Gross)</span>
+                  </TableCell>
                 </TableRow>
               </TableBody>
             </Table>

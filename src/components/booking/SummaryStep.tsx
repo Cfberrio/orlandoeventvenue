@@ -173,7 +173,7 @@ const SummaryStep = ({ data, updateData, onNext, onBack, goToStep }: SummaryStep
             <div className="space-y-1 text-sm">
               <p>
                 <span className="text-muted-foreground">Type:</span>{" "}
-                {data.bookingType === "hourly" ? "Hourly Rental" : "Daily Rental (24 hours)"}
+                {data.bookingType === "hourly" ? "Hourly Rental" : "Daily Rental (1 AM – 11 PM)"}
               </p>
               <p>
                 <span className="text-muted-foreground">Date:</span>{" "}

@@ -13,6 +13,7 @@ import { useRevenueData, DailyRevenueRecord, RevenueSummary } from "@/hooks/useR
 import { format } from "date-fns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { avg, money } from "@/lib/reportMoney";
+import { externalRow, sumPeriods } from "@/lib/reportBuckets";
 
 interface DailyRevenueViewProps {
   startDate: string;
@@ -31,7 +32,6 @@ const SUM_KEYS = [
   "discount_amount",
   "total_revenue",
   "invoice_revenue",
-  "cancelled_kept_revenue",
   "collected_net",
   "card_fees",
   "collected_gross",
@@ -63,8 +63,8 @@ export default function DailyRevenueView({ startDate, endDate, summary }: DailyR
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startDate, endDate]);
 
-  // Only days where OEV collected something. Days with only external or
-  // unrecorded-cancelled money are counted in the summary cards, not here.
+  // Only days where OEV collected something. External and cancelled money of
+  // every day in the range goes in the two labelled rows under TOTAL.
   const rows = (data ?? []).filter((d) => Number(d.collected_gross) !== 0 || Number(d.total_revenue) !== 0);
 
   const totals = rows.reduce(
@@ -75,7 +75,9 @@ export default function DailyRevenueView({ startDate, endDate, summary }: DailyR
     Object.fromEntries(SUM_KEYS.map((k) => [k, 0])) as Record<SumKey, number>,
   );
   const showOther = Math.abs(totals.other_revenue) > 0.004;
-  const showKept = Math.abs(totals.cancelled_kept_revenue) > 0.004;
+  const apart = sumPeriods(data ?? []);
+  const external = externalRow(apart.external, summary?.external_count ?? null);
+  const leadCols = showOther ? 11 : 10;
 
   if (isLoading) {
     return (
@@ -168,7 +170,8 @@ export default function DailyRevenueView({ startDate, endDate, summary }: DailyR
           <CardTitle>Daily Revenue Breakdown</CardTitle>
           <p className="text-sm text-muted-foreground mt-1">
             By the Orlando day the payment came in. Booking columns + discounts = Booking total. Booking total +
-            invoices{showKept ? " + kept on cancelled" : ""} = Net. Net + card fees = Gross.
+            invoices = Net (website and internal). Net + card fees = Gross (what guests paid). External platforms
+            and cancelled reservations are the labelled rows under TOTAL, never in Net or Gross.
           </p>
         </CardHeader>
         <CardContent>
@@ -187,7 +190,6 @@ export default function DailyRevenueView({ startDate, endDate, summary }: DailyR
                   <TableHead className="text-right">Discounts</TableHead>
                   <TableHead className="text-right">Booking total</TableHead>
                   <TableHead className="text-right">Invoices</TableHead>
-                  {showKept && <TableHead className="text-right">Kept (cancelled)</TableHead>}
                   <TableHead className="text-right font-bold">Net</TableHead>
                   <TableHead className="text-right">Card fees</TableHead>
                   <TableHead className="text-right">Gross</TableHead>
@@ -211,7 +213,6 @@ export default function DailyRevenueView({ startDate, endDate, summary }: DailyR
                     </TableCell>
                     {cell(day.total_revenue)}
                     {cell(day.invoice_revenue)}
-                    {showKept && cell(day.cancelled_kept_revenue)}
                     <TableCell className="text-right font-bold">{money(day.collected_net)}</TableCell>
                     {cell(day.card_fees)}
                     {cell(day.collected_gross)}
@@ -231,10 +232,28 @@ export default function DailyRevenueView({ startDate, endDate, summary }: DailyR
                   <TableCell className="text-right text-destructive">{money(totals.discount_amount)}</TableCell>
                   {cell(totals.total_revenue)}
                   {cell(totals.invoice_revenue)}
-                  {showKept && cell(totals.cancelled_kept_revenue)}
                   <TableCell className="text-right">{money(totals.collected_net)}</TableCell>
                   {cell(totals.card_fees)}
                   {cell(totals.collected_gross)}
+                </TableRow>
+                <TableRow className="text-muted-foreground">
+                  <TableCell colSpan={leadCols}>
+                    {external.label}
+                    {external.count !== null ? ` · ${external.count} booking${external.count === 1 ? "" : "s"}` : ""} · paid
+                    on the platform
+                  </TableCell>
+                  <TableCell colSpan={3} className="text-right">
+                    {money(external.amount)} <span className="text-xs">(not in Net/Gross)</span>
+                  </TableCell>
+                </TableRow>
+                <TableRow className="text-muted-foreground">
+                  <TableCell colSpan={leadCols}>
+                    Cancelled reservations · collected {money(apart.cancelledCollected)} − refunded{" "}
+                    {money(apart.cancelledRefunded)}
+                  </TableCell>
+                  <TableCell colSpan={3} className="text-right">
+                    {money(apart.cancelledHeld)} kept <span className="text-xs">(not in Net/Gross)</span>
+                  </TableCell>
                 </TableRow>
               </TableBody>
             </Table>

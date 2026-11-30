@@ -10,41 +10,44 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { validatePayOverride, type PayMode } from "@/lib/payOverride";
+import { payRpcArgs, validatePayOverride, type PayMode } from "@/lib/payOverride";
 
 interface Props {
   assignmentId: string;
   currentMode: PayMode;
   currentAmount: number | null;
   currentReason: string | null;
+  /** 2026-11-30: rate per hour and label agreed on the assignment. */
+  currentRate?: number | null;
+  currentLabel?: string | null;
   /** The line the modal was opened on. */
   item: { payroll_item_id: string; pay_category: string; amount: number; paid_status: string };
   onDone: () => void;
 }
 
-export default function PayOverridePanel({ assignmentId, currentMode, currentAmount, currentReason, item, onDone }: Props) {
+export default function PayOverridePanel({ assignmentId, currentMode, currentAmount, currentReason, currentRate, currentLabel, item, onDone }: Props) {
   const { toast } = useToast();
   const [mode, setMode] = useState<PayMode>(currentMode);
   const [amount, setAmount] = useState(currentAmount != null ? String(currentAmount) : "");
   const [reason, setReason] = useState(currentReason ?? "");
+  const [rate, setRate] = useState(currentRate != null ? String(currentRate) : "");
+  const [label, setLabel] = useState(currentLabel ?? "");
   const [removeReason, setRemoveReason] = useState("");
   const [busy, setBusy] = useState(false);
   const isAdjustment = item.pay_category === "bonus" || item.pay_category === "deduction";
 
   const save = async () => {
-    const problem = validatePayOverride({ mode, amount, reason });
+    const problem = validatePayOverride({ mode, amount, reason, rate, label });
     if (problem) {
       toast({ title: problem, variant: "destructive" });
       return;
     }
     setBusy(true);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data, error } = await (supabase.rpc as any)("admin_set_assignment_pay", {
-      p_assignment_id: assignmentId,
-      p_mode: mode,
-      p_amount: mode === "override" ? Number(amount) : null,
-      p_reason: mode === "computed" ? null : reason,
-    });
+    const { data, error } = await (supabase.rpc as any)(
+      "admin_set_assignment_pay",
+      payRpcArgs(assignmentId, { mode, amount, reason, rate, label }),
+    );
     setBusy(false);
     if (error) {
       toast({ title: "Pay not changed", description: error.message, variant: "destructive" });
@@ -86,6 +89,7 @@ export default function PayOverridePanel({ assignmentId, currentMode, currentAmo
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="computed">Calculated (hours / role rate)</SelectItem>
+              <SelectItem value="hourly">Hourly rate for this job</SelectItem>
               <SelectItem value="override">Agreed amount</SelectItem>
               <SelectItem value="excluded">No pay (void)</SelectItem>
             </SelectContent>
@@ -97,9 +101,21 @@ export default function PayOverridePanel({ assignmentId, currentMode, currentAmo
             <Input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
           </div>
         )}
+        {mode === "hourly" && (
+          <div className="space-y-2">
+            <Label>Rate ($ per hour) *</Label>
+            <Input type="number" min="0" step="0.01" value={rate} onChange={(e) => setRate(e.target.value)} />
+          </div>
+        )}
+        {(mode === "hourly" || mode === "override") && (
+          <div className="space-y-2">
+            <Label>Label on the pay line</Label>
+            <Input value={label} maxLength={80} onChange={(e) => setLabel(e.target.value)} placeholder="Event setup, Bartender, Lead producer…" />
+          </div>
+        )}
         {mode !== "computed" && (
           <div className="space-y-2">
-            <Label>Reason *</Label>
+            <Label>Reason {mode === "hourly" ? "(optional)" : "*"}</Label>
             <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Agreed flat fee, did not show, duplicate assignment…" />
           </div>
         )}

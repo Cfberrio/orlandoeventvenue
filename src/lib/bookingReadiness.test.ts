@@ -89,6 +89,18 @@ describe("describeReadiness", () => {
     expect(view.staffLabel).toMatch(/not required/);
   });
 
+  it("'No staff needed' and required roles are named in the staff line (2026-11-30)", () => {
+    expect(describeReadiness("pre_event_ready", base({ ready: true, staffing_mode: "none", no_staff_needed: true })).staffLabel).toBe(
+      "No staff needed for this event",
+    );
+    expect(
+      describeReadiness("confirmed", base({ staffing_mode: "roles", required_roles: ["production", "cleaning"] })).staffLabel,
+    ).toBe("Required roles: Production, Cleaning");
+    expect(describeReadiness("confirmed", base({ staffing_mode: "legacy", staff_total: 2, staff_accepted: 1 })).staffLabel).toBe(
+      "Staff accepted: 1/2",
+    );
+  });
+
   it("in_progress and later states are not judged by pre-event rules", () => {
     for (const lc of ["in_progress", "post_event", "closed_review_complete", "cancelled"]) {
       const view = describeReadiness(lc, base({ unmet: [{ code: "staff_pending", message: "x" }] }));

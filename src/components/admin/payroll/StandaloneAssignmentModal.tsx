@@ -24,6 +24,7 @@ import { format, parseISO } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { usePayrollData } from "@/hooks/usePayrollData";
 import { supabase } from "@/integrations/supabase/client";
+import { validateHourlyRate } from "@/lib/staffingRoles";
 
 interface StandaloneAssignmentModalProps {
   isOpen: boolean;
@@ -35,7 +36,13 @@ interface StaffMember {
   id: string;
   full_name: string;
   role: string;
+  hourly_rate: number | null;
 }
+
+// 2026-11-30: a standalone job is either a cleaning (paid by cleaning type)
+// or an hourly job with its own rate and label (setup, bar, extra production).
+type JobType = "cleaning" | "hourly";
+const CLEANING_STAFF_ROLES = ["Custodial", "Assistant"];
 
 const CLEANING_RATES: Record<string, number> = {
   touch_up: 40,
@@ -52,6 +59,8 @@ const initialFormState = {
   celebration_surcharge: "0",
   notes: "",
   status: "assigned",
+  rate: "",
+  label: "",
 };
 
 export default function StandaloneAssignmentModal({
@@ -62,24 +71,34 @@ export default function StandaloneAssignmentModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [staffMembers, setStaffMembers] = useState<StaffMember[]>([]);
   const [formData, setFormData] = useState(initialFormState);
+  const [jobType, setJobType] = useState<JobType>("cleaning");
 
   const { toast } = useToast();
   const { createStandaloneAssignment } = usePayrollData();
 
   const surchargeNum = parseFloat(formData.celebration_surcharge) || 0;
   const baseRate = CLEANING_RATES[formData.cleaning_type] || 0;
-  const estimatedTotal = baseRate + surchargeNum;
+  const hours = (() => {
+    const [sh, sm] = formData.scheduled_start_time.split(":").map(Number);
+    const [eh, em] = formData.scheduled_end_time.split(":").map(Number);
+    if (![sh, sm, eh, em].every(Number.isFinite)) return 0;
+    let h = (eh * 60 + em - (sh * 60 + sm)) / 60;
+    if (h < 0) h += 24;
+    return h;
+  })();
+  const estimatedTotal =
+    jobType === "hourly" ? Math.round(hours * (Number(formData.rate) || 0) * 100) / 100 : baseRate + surchargeNum;
+  const visibleStaff = jobType === "cleaning" ? staffMembers.filter((s) => CLEANING_STAFF_ROLES.includes(s.role)) : staffMembers;
 
   useEffect(() => {
     if (!isOpen) return;
     const loadStaff = async () => {
       const { data } = await supabase
         .from("staff_members")
-        .select("id, full_name, role")
-        .in("role", ["Custodial", "Assistant"])
+        .select("id, full_name, role, hourly_rate")
         .eq("is_active", true)
         .order("full_name");
-      if (data) setStaffMembers(data);
+      if (data) setStaffMembers(data as StaffMember[]);
     };
     loadStaff();
   }, [isOpen]);
@@ -96,9 +115,21 @@ export default function StandaloneAssignmentModal({
       toast({ title: "Error", description: "Select a date", variant: "destructive" });
       return;
     }
-    if (surchargeNum < 0 || surchargeNum > 70) {
+    if (jobType === "cleaning" && (surchargeNum < 0 || surchargeNum > 70)) {
       toast({ title: "Error", description: "Surcharge must be $0 to $70", variant: "destructive" });
       return;
+    }
+    const staff = staffMembers.find((s) => s.id === formData.staff_id);
+    if (jobType === "hourly") {
+      const problem = !formData.label.trim()
+        ? "Name the job (it becomes the pay line label)"
+        : hours <= 0
+          ? "Enter start and end times: pay is hours x rate"
+          : validateHourlyRate(formData.rate, formData.label);
+      if (problem) {
+        toast({ title: "Error", description: problem, variant: "destructive" });
+        return;
+      }
     }
 
     setIsSubmitting(true);
@@ -112,11 +143,21 @@ export default function StandaloneAssignmentModal({
         celebration_surcharge: surchargeNum,
         notes: formData.notes || undefined,
         status: formData.status as "assigned" | "in_progress" | "completed",
+        hourly:
+          jobType === "hourly"
+            ? {
+                rate: Number(formData.rate),
+                label: formData.label,
+                // Cleaning roles would put this job on the Schedule's cleaning layer.
+                role: staff?.role && !["Custodial", "cleaner"].includes(staff.role) ? staff.role : "Assistant",
+              }
+            : undefined,
       });
 
       if (result.error) throw new Error(result.error.message);
 
       setFormData(initialFormState);
+      setJobType("cleaning");
       onSuccess();
     } catch (error: any) {
       toast({
@@ -135,20 +176,49 @@ export default function StandaloneAssignmentModal({
         <DialogHeader>
           <DialogTitle>Create Standalone Assignment</DialogTitle>
           <DialogDescription>
-            Custodial assignment not linked to a booking
+            Job not linked to a booking: a cleaning, or an hourly job with its own rate and label
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-4 py-2">
+          {/* Job type */}
+          <div className="grid gap-1.5">
+            <Label>Job type *</Label>
+            <Select
+              value={jobType}
+              onValueChange={(v) => {
+                setJobType(v as JobType);
+                update("staff_id", "");
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="cleaning">Cleaning (paid by cleaning type)</SelectItem>
+                <SelectItem value="hourly">Hourly job (own rate and label)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
           {/* Staff Member */}
           <div className="grid gap-1.5">
             <Label>Staff Member *</Label>
-            <Select value={formData.staff_id} onValueChange={(v) => update("staff_id", v)}>
+            <Select
+              value={formData.staff_id}
+              onValueChange={(v) => {
+                update("staff_id", v);
+                const picked = staffMembers.find((s) => s.id === v);
+                if (jobType === "hourly" && !formData.rate && picked?.hourly_rate && Number(picked.hourly_rate) > 0) {
+                  update("rate", String(picked.hourly_rate));
+                }
+              }}
+            >
               <SelectTrigger>
                 <SelectValue placeholder="Select staff member" />
               </SelectTrigger>
               <SelectContent>
-                {staffMembers.map((s) => (
+                {visibleStaff.map((s) => (
                   <SelectItem key={s.id} value={s.id}>
                     {s.full_name} ({s.role})
                   </SelectItem>
@@ -201,6 +271,26 @@ export default function StandaloneAssignmentModal({
             </div>
           </div>
 
+          {jobType === "hourly" && (
+            <>
+              <div className="grid gap-1.5">
+                <Label>Job label *</Label>
+                <Input
+                  placeholder="E.g., Event setup, Bartender, Extra production"
+                  maxLength={80}
+                  value={formData.label}
+                  onChange={(e) => update("label", e.target.value)}
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Hourly rate ($ per hour) *</Label>
+                <Input type="number" min="0" step="0.01" value={formData.rate} onChange={(e) => update("rate", e.target.value)} />
+              </div>
+            </>
+          )}
+
+          {jobType === "cleaning" && (
+          <>
           {/* Cleaning Type */}
           <div className="grid gap-1.5">
             <Label>Cleaning Type *</Label>
@@ -228,6 +318,8 @@ export default function StandaloneAssignmentModal({
               onChange={(e) => update("celebration_surcharge", e.target.value)}
             />
           </div>
+          </>
+          )}
 
           {/* Status */}
           <div className="grid gap-1.5">
@@ -262,7 +354,9 @@ export default function StandaloneAssignmentModal({
 
           {/* Estimated Payment */}
           <div className="rounded-md border bg-muted/50 p-3 flex items-center justify-between">
-            <span className="text-sm font-medium">Estimated Payment</span>
+            <span className="text-sm font-medium">
+              Estimated Payment{jobType === "hourly" && hours > 0 ? ` (${hours.toFixed(2)} h)` : ""}
+            </span>
             <span className="text-xl font-bold">${estimatedTotal.toFixed(2)}</span>
           </div>
         </div>

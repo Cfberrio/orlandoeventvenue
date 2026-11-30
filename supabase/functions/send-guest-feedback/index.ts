@@ -125,10 +125,10 @@ function generateGuestFeedbackHTML(reservationNumber: string, guestName: string,
         `The entrance is locked.`,
       ]) +
       para(`Then upload a few quick photos. The report shows you exactly which ones.`) +
-      // CM2-02: the Event Page keeps the Guest Report open for 24 hours after
-      // the reservation ends (the door code is hidden then). The old line
-      // ("Your reservation stays open until we receive it") was not true.
-      para(`Your Guest Report stays open on your Event Page for 24 hours after your reservation ends. Please complete it while you are still on site if you can.`) +
+      // Luis 2026-11-30: the Event Page keeps the Guest Report open for 6 hours
+      // after the reservation ends (the door code is hidden then); it opens
+      // 1 hour before the end. Enforced by submit_guest_report.
+      para(`Your Guest Report stays open on your Event Page for 6 hours after your reservation ends. Enter your reservation number there to reach it. Please complete it while you are still on site if you can.`) +
       para(`One more thing. If your event went well, an honest Google review is the single biggest way you can help future hosts find us. We would be grateful:`) +
       linkButton(REVIEW_LINK) +
       para(`Thank you again for hosting with us.`) +

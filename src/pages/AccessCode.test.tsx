@@ -66,6 +66,27 @@ function makeRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
+// get_guest_report_window row: event 14:00-23:00 on 2026-08-15 (Orlando, EDT).
+function makeWindow(overrides: Record<string, unknown> = {}) {
+  return {
+    booking_id: "bbb-1111-2222-3333",
+    reservation_number: "OEV-TEST01",
+    full_name: "Maria Rodriguez",
+    email: "maria@example.com",
+    phone: "5551234",
+    event_date: "2026-08-15",
+    start_time: "14:00:00",
+    end_time: "23:00:00",
+    event_type: "wedding-reception",
+    event_ended_at: "2026-08-16T03:00:00Z",
+    report_opens_at: "2026-08-16T02:00:00Z",
+    report_open_until: "2026-08-16T09:00:00Z",
+    report_is_open: true,
+    report_submitted: false,
+    ...overrides,
+  };
+}
+
 function makeLockedRow(overrides: Record<string, unknown> = {}) {
   return makeRow({ code: null, label: null, access_released: false, ...overrides });
 }
@@ -234,6 +255,35 @@ describe("AccessCode — STATE 2 (access released)", () => {
   });
 });
 
+describe("AccessCode — STATE 2 Guest Report window", () => {
+  it("before the window opens, tells the guest when the report opens and closes instead of the form", async () => {
+    rpcMock
+      .mockResolvedValueOnce({ data: [makeRow()], error: null })
+      .mockResolvedValueOnce({ data: [makeWindow({ report_is_open: false })], error: null });
+
+    renderAt("/accesscode");
+    await lookup("OEV-TEST01");
+
+    expect(await screen.findByText(/Guest Report opens at/i)).toBeInTheDocument();
+    expect(screen.getByText("10:00 PM")).toBeInTheDocument();
+    expect(screen.getByText(/5:00 AM/)).toBeInTheDocument();
+    expect(screen.queryByText(/Complete Your Guest Report/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText("1234").length).toBeGreaterThan(0);
+  });
+
+  it("inside the window, shows the form and the closing time", async () => {
+    rpcMock
+      .mockResolvedValueOnce({ data: [makeRow()], error: null })
+      .mockResolvedValueOnce({ data: [makeWindow({ report_is_open: true })], error: null });
+
+    renderAt("/accesscode");
+    await lookup("OEV-TEST01");
+
+    expect(await screen.findByText(/Open until/i)).toBeInTheDocument();
+    expect(screen.getByText(/Complete Your Guest Report/i)).toBeInTheDocument();
+  });
+});
+
 describe("AccessCode — already-submitted state", () => {
   it("shows 'Report Already Submitted' when host_report_step === 'completed'", async () => {
     rpcMock.mockResolvedValueOnce({
@@ -347,19 +397,45 @@ describe("AccessCode — error states from RPC", () => {
     ).toBeInTheDocument();
   });
 
-  it("handles access_window_closed (immediately after the reservation ends)", async () => {
-    rpcMock.mockResolvedValueOnce({
-      data: null,
-      error: { message: "access_window_closed" },
-    });
+  it("after the end, shows the Guest Report only (no door code) while the 6h window is open", async () => {
+    rpcMock
+      .mockResolvedValueOnce({ data: null, error: { message: "access_window_closed" } })
+      .mockResolvedValueOnce({ data: [makeWindow({ report_is_open: true })], error: null });
 
     renderAt("/accesscode");
     await lookup("OEV-TEST01");
 
-    expect(
-      await screen.findByText(/closed when your reservation ended/i),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Your Reservation Has Ended/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Complete Your Guest Report/i).length).toBeGreaterThan(0);
     expect(screen.queryByText("1234")).not.toBeInTheDocument();
+    expect(rpcMock).toHaveBeenLastCalledWith("get_guest_report_window", {
+      p_reservation_number: "OEV-TEST01",
+      p_email: null,
+    });
+  });
+
+  it("after the 6h window, says the Guest Report closed", async () => {
+    rpcMock
+      .mockResolvedValueOnce({ data: null, error: { message: "access_window_closed" } })
+      .mockResolvedValueOnce({ data: null, error: { message: "report_window_closed" } });
+
+    renderAt("/accesscode");
+    await lookup("OEV-TEST01");
+
+    expect(await screen.findByText(/Guest Report closed 6 hours after/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Complete Your Guest Report/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("1234")).not.toBeInTheDocument();
+  });
+
+  it("after the end, shows 'already submitted' when the report is in", async () => {
+    rpcMock
+      .mockResolvedValueOnce({ data: null, error: { message: "access_window_closed" } })
+      .mockResolvedValueOnce({ data: [makeWindow({ report_submitted: true })], error: null });
+
+    renderAt("/accesscode");
+    await lookup("OEV-TEST01");
+
+    expect(await screen.findByText(/Report Already Submitted/i)).toBeInTheDocument();
   });
 
   it("sends the reservation number to the server verbatim when it carries a # or no dash", async () => {

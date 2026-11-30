@@ -1,4 +1,5 @@
 import type { BookingReadiness, ReadinessRequirement } from "@/hooks/useAdminData";
+import { roleLabel } from "@/lib/staffingRoles";
 
 /**
  * How the admin UI presents pre-event readiness (ClickUp 86e3zjfq6).
@@ -74,11 +75,18 @@ export function describeReadiness(
   const unmet = readiness.unmet ?? [];
   // staff_exempt is always false since 1dfqjx6vh17 (every origin needs its
   // staff to accept); the branch stays only for rows cached before that.
+  // 2026-11-30: the admin can mark "No staff needed" or pick the required
+  // roles (one accepted person per role); otherwise everyone assigned accepts.
+  const requiredRoles = readiness.required_roles ?? [];
   const staffLabel = readiness.staff_exempt
     ? "Staff acceptance not required (external booking)"
-    : readiness.staff_total === 0
-      ? "No staff assigned yet"
-      : `Staff accepted: ${readiness.staff_accepted}/${readiness.staff_total}`;
+    : readiness.staffing_mode === "none"
+      ? "No staff needed for this event"
+      : readiness.staffing_mode === "roles" && requiredRoles.length > 0
+        ? `Required roles: ${requiredRoles.map(roleLabel).join(", ")}`
+        : readiness.staff_total === 0
+          ? "No staff assigned yet"
+          : `Staff accepted: ${readiness.staff_accepted}/${readiness.staff_total}`;
 
   const waitingOnGhl = lifecycle === "confirmed" && readiness.ready === true;
 

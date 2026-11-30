@@ -479,11 +479,13 @@ export default function PayrollItemEditModal({
             )}
             {item.assignment_id && assignmentData?.id === item.assignment_id && (
               <PayOverridePanel
-                key={`${item.assignment_id}:${assignmentData.pay_override_mode ?? "computed"}:${assignmentData.pay_override_amount ?? ""}`}
+                key={`${item.assignment_id}:${assignmentData.pay_override_mode ?? "computed"}:${assignmentData.pay_override_amount ?? ""}:${(assignmentData as { pay_hourly_rate?: number | null }).pay_hourly_rate ?? ""}`}
                 assignmentId={item.assignment_id}
                 currentMode={payModeOf(assignmentData)}
                 currentAmount={assignmentData?.pay_override_amount ?? null}
                 currentReason={assignmentData?.pay_override_reason ?? null}
+                currentRate={(assignmentData as { pay_hourly_rate?: number | null })?.pay_hourly_rate ?? null}
+                currentLabel={(assignmentData as { pay_label?: string | null })?.pay_label ?? null}
                 item={{
                   payroll_item_id: item.payroll_item_id,
                   pay_category: item.pay_category,

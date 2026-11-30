@@ -1,0 +1,177 @@
+// Staffing per booking (Luis, 2026-11-30). The database owns the rule
+// (evaluate_booking_readiness, migration 20261201102000); this file mirrors it
+// so the Staff tab can say what is still missing before the server answers.
+//
+// - no_staff_needed: staff is not required for Pre-Event Ready.
+// - required roles: one ACCEPTED assignment per role. Extra people, or people
+//   in roles that are not required, never block.
+// - neither (every booking before this change): legacy rule, at least one
+//   staff member and every assigned person accepted.
+// No role is required unless the admin picks it, so a cleaner is never
+// required on an external booking by default.
+
+export type StaffRoleKey = "production" | "cleaning" | "assistant" | "bartender";
+
+export const STAFF_ROLE_OPTIONS: { key: StaffRoleKey; label: string; hint: string }[] = [
+  { key: "production", label: "Production", hint: "Producer for the event" },
+  { key: "cleaning", label: "Cleaning", hint: "Custodial / cleaner" },
+  { key: "assistant", label: "Assistant", hint: "Setup and support" },
+  { key: "bartender", label: "Bartender", hint: "Bar vendor or bartender" },
+];
+
+const ROLE_ORDER: StaffRoleKey[] = STAFF_ROLE_OPTIONS.map((o) => o.key);
+
+/** Same mapping as public._staff_role_key. */
+export function roleKeyOf(assignmentRole: string | null | undefined, assignmentType: string | null | undefined): string {
+  const role = assignmentRole ?? "";
+  const type = assignmentType ?? "";
+  if (type === "bar_service" || role === "Bar Vendor" || role === "Bartender") return "bartender";
+  if (role === "Custodial" || role === "cleaner" || type === "cleaning") return "cleaning";
+  if (role === "Production" || type === "production") return "production";
+  if (role === "Assistant") return "assistant";
+  return role.toLowerCase();
+}
+
+export function roleLabel(key: string): string {
+  return STAFF_ROLE_OPTIONS.find((o) => o.key === key)?.label ?? key.charAt(0).toUpperCase() + key.slice(1);
+}
+
+/** Canonical order, no duplicates, unknown keys dropped (the RPC refuses them). */
+export function normalizeRoles(roles: readonly string[]): StaffRoleKey[] {
+  const set = new Set(roles);
+  return ROLE_ORDER.filter((k) => set.has(k));
+}
+
+export interface StaffingAssignment {
+  assignment_role: string;
+  assignment_type: string | null;
+  status: string | null;
+  response_status: string | null;
+}
+
+export type StaffingMode = "none" | "roles" | "legacy";
+
+export interface RoleStatus {
+  key: StaffRoleKey;
+  label: string;
+  state: "accepted" | "pending" | "declined" | "missing";
+}
+
+export interface StaffingView {
+  mode: StaffingMode;
+  /** Whether the staff part of the readiness rule is met. */
+  staffMet: boolean;
+  roles: RoleStatus[];
+  summary: string;
+}
+
+export function evaluateStaffing(input: {
+  noStaffNeeded: boolean;
+  requiredRoles: readonly string[];
+  assignments: readonly StaffingAssignment[];
+}): StaffingView {
+  const active = input.assignments.filter((a) => a.status !== "cancelled");
+  const roles = normalizeRoles(input.requiredRoles);
+
+  if (input.noStaffNeeded) {
+    return { mode: "none", staffMet: true, roles: [], summary: "No staff needed for this event" };
+  }
+
+  if (roles.length === 0) {
+    // Legacy: bar vendors are outside the rule, everyone else must accept.
+    const counted = active.filter((a) => (a.assignment_type ?? "") !== "bar_service");
+    const accepted = counted.filter((a) => a.response_status === "accepted").length;
+    const met = counted.length > 0 && accepted === counted.length;
+    return {
+      mode: "legacy",
+      staffMet: met,
+      roles: [],
+      summary:
+        counted.length === 0
+          ? "No staff assigned yet (every assigned person must accept)"
+          : `Staff accepted: ${accepted}/${counted.length} (every assigned person must accept)`,
+    };
+  }
+
+  const statuses: RoleStatus[] = roles.map((key) => {
+    const inRole = active.filter((a) => roleKeyOf(a.assignment_role, a.assignment_type) === key);
+    const resp = (a: StaffingAssignment) => a.response_status ?? "pending";
+    const state: RoleStatus["state"] = inRole.some((a) => resp(a) === "accepted")
+      ? "accepted"
+      : inRole.some((a) => resp(a) === "pending")
+        ? "pending"
+        : inRole.some((a) => resp(a) === "rejected")
+          ? "declined"
+          : "missing";
+    return { key, label: roleLabel(key), state };
+  });
+  const met = statuses.every((s) => s.state === "accepted");
+  const open = statuses.filter((s) => s.state !== "accepted").map((s) => s.label);
+  return {
+    mode: "roles",
+    staffMet: met,
+    roles: statuses,
+    summary: met ? "Every required role has an accepted person" : `Still needed: ${open.join(", ")}`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Assignment pay (Luis, 2026-11-30): a producer on a Production job defaults
+// to $50/h, stamped when the assignment is created (trg_guard_pay_override);
+// the office can change it until the pay line is paid.
+// ---------------------------------------------------------------------------
+export const PRODUCTION_DEFAULT_RATE = 50;
+export const MAX_HOURLY_RATE = 1000;
+export const MAX_PAY_LABEL = 80;
+
+/** Rate the DB stamps on a new assignment, or null when it stamps none. */
+export function defaultAssignmentRate(assignmentRole: string, staffPayrollType: string | null | undefined): number | null {
+  return assignmentRole === "Production" && staffPayrollType === "hourly" ? PRODUCTION_DEFAULT_RATE : null;
+}
+
+export function validateHourlyRate(rate: string, label = ""): string | null {
+  const n = Number(rate);
+  if (rate.trim() === "" || !Number.isFinite(n) || n <= 0) return "Enter an hourly rate above $0";
+  if (n > MAX_HOURLY_RATE) return `Hourly rate must be $${MAX_HOURLY_RATE} or less`;
+  if (label.trim().length > MAX_PAY_LABEL) return `Label must be ${MAX_PAY_LABEL} characters or less`;
+  return null;
+}
+
+export interface AssignmentPayRow {
+  assignment_role: string;
+  assignment_type: string | null;
+  cleaning_type: string | null;
+  pay_override_mode: string | null;
+  pay_override_amount: number | null;
+  pay_hourly_rate: number | null;
+  pay_label: string | null;
+  staff_payroll_type: string | null;
+  staff_hourly_rate: number | null;
+}
+
+/** One line telling the office what this assignment will pay. */
+export function describeAssignmentPay(a: AssignmentPayRow): string {
+  const label = a.pay_label?.trim() ? ` (${a.pay_label.trim()})` : "";
+  if (a.pay_override_mode === "hourly" && a.pay_hourly_rate != null) {
+    return `$${Number(a.pay_hourly_rate).toFixed(2)}/h${label}`;
+  }
+  if (a.pay_override_mode === "override" && a.pay_override_amount != null) {
+    return `$${Number(a.pay_override_amount).toFixed(2)} agreed${label}`;
+  }
+  if (a.pay_override_mode === "excluded") return "No pay (void)";
+  if (a.staff_payroll_type === "none") return "Not paid through payroll: set a rate";
+  if (a.staff_payroll_type === "hourly") {
+    return `$${Number(a.staff_hourly_rate || PRODUCTION_DEFAULT_RATE).toFixed(2)}/h (staff rate)`;
+  }
+  if (a.assignment_role === "Bar Vendor" || a.assignment_type === "bar_service") {
+    return a.staff_hourly_rate ? `$${Number(a.staff_hourly_rate).toFixed(2)} per event` : "Per event";
+  }
+  if (a.assignment_role === "Assistant") {
+    return `$${Number(a.staff_hourly_rate && a.staff_hourly_rate > 0 ? a.staff_hourly_rate : 80).toFixed(2)} per event`;
+  }
+  if (a.cleaning_type) {
+    const base: Record<string, number> = { touch_up: 40, regular: 80, deep: 150 };
+    return `$${(base[a.cleaning_type] ?? 0).toFixed(2)} cleaning`;
+  }
+  return "Per event";
+}

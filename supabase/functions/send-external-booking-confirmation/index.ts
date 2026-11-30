@@ -16,6 +16,7 @@ import {
   textModule,
 } from "../_shared/email-layout.ts";
 import { eventTypeLabel } from "../_shared/event-types.ts";
+import { bookingTypeLabel } from "../_shared/guest-timeline.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -53,8 +54,9 @@ function formatTime(timeStr: string): string {
   return `${displayHours}:${String(minutes).padStart(2, "0")} ${period}`;
 }
 
-function formatBookingType(bookingType: string): string {
-  return bookingType === "daily" ? "Full Day" : "Hourly";
+// Luis 2026-11-30: daily = "Full Day (1:00 AM - 11:00 PM)", never "24 hours".
+function formatBookingType(bookingType: string, startTime?: string | null, endTime?: string | null): string {
+  return bookingTypeLabel(bookingType, startTime, endTime);
 }
 
 function generateE01HTML(booking: ExternalBookingRow): string {
@@ -67,7 +69,7 @@ function generateE01HTML(booking: ExternalBookingRow): string {
   const formattedEventType = booking.event_type
     ? escapeHtml(eventTypeLabel(booking.event_type, booking.event_type_other))
     : "";
-  const formattedBookingType = booking.booking_type ? formatBookingType(booking.booking_type) : "";
+  const formattedBookingType = booking.booking_type ? formatBookingType(booking.booking_type, booking.start_time, booking.end_time) : "";
   const reservationNumber = escapeHtml(booking.reservation_number || "");
 
   const accessCodeUrl = "https://orlandoeventvenue.org/accesscode";

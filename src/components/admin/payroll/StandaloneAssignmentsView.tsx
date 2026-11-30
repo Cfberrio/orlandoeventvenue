@@ -35,8 +35,12 @@ interface StandaloneAssignment {
   scheduled_date: string;
   scheduled_start_time?: string;
   scheduled_end_time?: string;
-  cleaning_type: string;
+  cleaning_type: string | null;
   celebration_surcharge: number;
+  // 2026-11-30: hourly standalone jobs (no cleaning type).
+  pay_override_mode?: string | null;
+  pay_hourly_rate?: number | null;
+  pay_label?: string | null;
   notes?: string;
   status: string;
   created_at: string;
@@ -78,6 +82,9 @@ export default function StandaloneAssignmentsView({
           scheduled_end_time,
           cleaning_type,
           celebration_surcharge,
+          pay_override_mode,
+          pay_hourly_rate,
+          pay_label,
           notes,
           status,
           created_at,
@@ -93,7 +100,7 @@ export default function StandaloneAssignmentsView({
 
       if (error) throw error;
 
-      setAssignments(data || []);
+      setAssignments((data || []) as unknown as StandaloneAssignment[]);
     } catch (err: any) {
       console.error('Error loading standalone assignments:', err);
       setError('Failed to load standalone assignments');
@@ -156,13 +163,22 @@ export default function StandaloneAssignmentsView({
     }
   };
 
-  const calculateAmount = (cleaningType: string, surcharge: number) => {
+  const calculateAmount = (cleaningType: string | null, surcharge: number) => {
     const baseRates: Record<string, number> = {
       touch_up: 40,
       regular: 80,
       deep: 150,
     };
-    return (baseRates[cleaningType] || 0) + (surcharge || 0);
+    return (baseRates[cleaningType ?? ""] || 0) + (surcharge || 0);
+  };
+
+  const hourlyAmount = (a: StandaloneAssignment) => {
+    if (!a.scheduled_start_time || !a.scheduled_end_time || !a.pay_hourly_rate) return 0;
+    const [sh, sm] = a.scheduled_start_time.split(":").map(Number);
+    const [eh, em] = a.scheduled_end_time.split(":").map(Number);
+    let h = (eh * 60 + em - (sh * 60 + sm)) / 60;
+    if (h < 0) h += 24;
+    return Math.round(h * Number(a.pay_hourly_rate) * 100) / 100;
   };
 
   if (isLoading) {
@@ -227,10 +243,10 @@ export default function StandaloneAssignmentsView({
                   </TableHeader>
                   <TableBody>
                     {assignments.map((assignment) => {
-                      const amount = calculateAmount(
-                        assignment.cleaning_type,
-                        assignment.celebration_surcharge
-                      );
+                      const isHourly = assignment.pay_override_mode === 'hourly';
+                      const amount = isHourly
+                        ? hourlyAmount(assignment)
+                        : calculateAmount(assignment.cleaning_type, assignment.celebration_surcharge);
 
                       return (
                         <TableRow key={assignment.id}>
@@ -247,7 +263,9 @@ export default function StandaloneAssignmentsView({
                           </TableCell>
                           <TableCell>
                             <Badge variant="secondary">
-                              {assignment.cleaning_type.replace(/_/g, ' ')}
+                              {isHourly
+                                ? `${assignment.pay_label || 'Hourly job'} · $${Number(assignment.pay_hourly_rate).toFixed(2)}/h`
+                                : (assignment.cleaning_type ?? '-').replace(/_/g, ' ')}
                             </Badge>
                           </TableCell>
                           <TableCell className="text-right">

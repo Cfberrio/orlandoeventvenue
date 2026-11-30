@@ -53,6 +53,9 @@ serve(async (req) => {
         reminder_sent_at
       `)
       .is('booking_id', null) // Standalone only
+      // 2026-11-30: standalone hourly jobs (setup, bar…) have no cleaning
+      // type and must not get a cleaning reminder.
+      .not('cleaning_type', 'is', null)
       .eq('status', 'assigned')
       .is('reminder_sent_at', null) // Not reminded yet
       .not('scheduled_start_time', 'is', null);

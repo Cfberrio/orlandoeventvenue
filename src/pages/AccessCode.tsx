@@ -46,6 +46,52 @@ interface AccessCodeResult {
 
 const GOOGLE_REVIEW_URL = "https://g.page/r/CU-yUA0El90UEAE/review";
 
+// Guest Report window from get_guest_report_window: opens 1h before the
+// reservation ends, closes 6h after it ends (Luis, 2026-11-30). The server
+// enforces it again on submit.
+interface ReportWindow {
+  booking_id: string;
+  reservation_number: string;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  event_date: string;
+  start_time: string | null;
+  end_time: string | null;
+  event_type: string;
+  event_ended_at: string;
+  report_opens_at: string;
+  report_open_until: string;
+  report_is_open: boolean;
+  report_submitted: boolean;
+}
+
+/** "3:00 PM" in Orlando time, plus the day when it is not the event day. */
+function formatOrlandoTime(iso: string, eventDate?: string | null): string {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+  const day = d.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  if (eventDate && day === eventDate) return time;
+  const label = d.toLocaleDateString("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric" });
+  return `${time} (${label})`;
+}
+
+async function fetchReportWindow(res: string, email: string): Promise<{ row: ReportWindow | null; error: string | null }> {
+  try {
+    const resp = await supabase.rpc(
+      "get_guest_report_window" as never,
+      { p_reservation_number: res || null, p_email: email || null } as never,
+    );
+    if (!resp) return { row: null, error: "no_response" };
+    const { data, error } = resp;
+    if (error) return { row: null, error: error.message || "error" };
+    const row = data ? (Array.isArray(data) ? data[0] : data) : null;
+    return { row: (row as ReportWindow) ?? null, error: null };
+  } catch {
+    return { row: null, error: "network" };
+  }
+}
+
 // Renders step text stored with a "{{code}}" token, swapping it for the
 // guest's actual door code (admin-editable copy in venue_access_content).
 function renderStepText(text: string, code: string) {
@@ -170,12 +216,16 @@ const AccessCode = () => {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AccessCodeResult | null>(null);
   const [reportSubmitted, setReportSubmitted] = useState(false);
+  const [reportWindow, setReportWindow] = useState<ReportWindow | null>(null);
+  const [reportOnly, setReportOnly] = useState(false);
   const autoLookupRan = useRef(false);
 
   const doLookup = async (resInput: string, emailInput: string) => {
     setError(null);
     setResult(null);
     setReportSubmitted(false);
+    setReportWindow(null);
+    setReportOnly(false);
 
     const trimmedRes = resInput.trim();
     const trimmedEmail = emailInput.trim();
@@ -206,9 +256,31 @@ const AccessCode = () => {
         } else if (msg.includes("recurring_code_expired")) {
           setError("This access code has expired. Please contact us to renew your access.");
         } else if (msg.includes("access_window_closed")) {
-          setError(
-            "This access page closed when your reservation ended. Please contact us if you still need help.",
-          );
+          // The door code is gone after the end, but the Guest Report stays
+          // open for 6 hours with the same reservation number.
+          const win = await fetchReportWindow(trimmedRes, trimmedEmail);
+          if (win.row) {
+            setReportWindow(win.row);
+            setReportOnly(true);
+            setResult({
+              code: null,
+              label: null,
+              booking_id: win.row.booking_id,
+              reservation_number: win.row.reservation_number,
+              full_name: win.row.full_name,
+              email: win.row.email,
+              phone: win.row.phone,
+              event_date: win.row.event_date,
+              start_time: win.row.start_time,
+              end_time: win.row.end_time,
+              event_type: win.row.event_type,
+              host_report_step: win.row.report_submitted ? "completed" : null,
+            });
+          } else {
+            setError(
+              "Your reservation has ended and the Guest Report closed 6 hours after the end time. Please contact us if you still need help.",
+            );
+          }
         } else if (msg.includes("access_code_locked_until_event_day")) {
           setError("Your venue access will be released one hour before your event begins. Please return to this page at that time.");
         } else if (msg.includes("reservation_number_or_email_required")) {
@@ -224,7 +296,12 @@ const AccessCode = () => {
         setError("No active reservation found. Please contact us.");
         return;
       }
-      setResult(row as AccessCodeResult);
+      const typed = row as AccessCodeResult;
+      setResult(typed);
+      if (typed.code && !typed.is_recurring) {
+        const win = await fetchReportWindow(typed.reservation_number, "");
+        if (win.row) setReportWindow(win.row);
+      }
     } catch {
       setError("Network error. Please try again.");
     } finally {
@@ -251,6 +328,8 @@ const AccessCode = () => {
     setEmail("");
     setError(null);
     setReportSubmitted(false);
+    setReportWindow(null);
+    setReportOnly(false);
   };
 
   // Submitted thank-you state
@@ -295,6 +374,43 @@ const AccessCode = () => {
             </Button>
           </CardContent>
         </Card>
+      </div>
+    );
+  }
+
+  // STATE 3 — reservation ended: Guest Report only (no door code), up to 6h after the end
+  if (result && reportOnly && reportWindow) {
+    const formBooking: GuestReportFormBooking = {
+      id: result.booking_id,
+      reservation_number: result.reservation_number,
+      full_name: result.full_name,
+      email: result.email,
+      phone: result.phone,
+      event_date: result.event_date,
+    };
+    return (
+      <div className="min-h-screen bg-background py-8 px-4">
+        <div className="max-w-2xl mx-auto space-y-6">
+          <Card>
+            <CardHeader className="text-center">
+              <div className="mx-auto mb-3 w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
+                <Clock className="w-6 h-6 text-primary" />
+              </div>
+              <CardTitle className="text-2xl">Your Reservation Has Ended</CardTitle>
+              <CardDescription className="text-base">
+                Please complete your Guest Report before{" "}
+                <strong>{formatOrlandoTime(reportWindow.report_open_until, result.event_date)}</strong>.
+                The door code is no longer shown.
+              </CardDescription>
+            </CardHeader>
+          </Card>
+          <GuestReportForm booking={formBooking} onSubmitted={() => setReportSubmitted(true)} />
+          <ReservationDetails result={result} />
+          <Button variant="outline" className="w-full" onClick={resetLookup}>
+            Look up another reservation
+          </Button>
+          <HelpFooter />
+        </div>
       </div>
     );
   }
@@ -439,9 +555,31 @@ const AccessCode = () => {
           {!isRecurring && (
             <div className="pt-2">
               <h2 className="text-center text-sm font-semibold uppercase tracking-widest text-muted-foreground mb-4">
-                Before Your Reservation Ends
+                Guest Report
               </h2>
-              <GuestReportForm booking={formBooking} onSubmitted={() => setReportSubmitted(true)} />
+              {reportWindow && !reportWindow.report_is_open ? (
+                <Alert>
+                  <Clock className="h-4 w-4" />
+                  <AlertDescription>
+                    The Guest Report opens at{" "}
+                    <strong>{formatOrlandoTime(reportWindow.report_opens_at, result.event_date)}</strong>, one hour
+                    before your reservation ends, and stays open until{" "}
+                    <strong>{formatOrlandoTime(reportWindow.report_open_until, result.event_date)}</strong>. Come back
+                    to this page with your reservation number at that time.
+                  </AlertDescription>
+                </Alert>
+              ) : (
+                <>
+                  {reportWindow && (
+                    <p className="text-center text-sm text-muted-foreground mb-4">
+                      Open until{" "}
+                      <strong>{formatOrlandoTime(reportWindow.report_open_until, result.event_date)}</strong> (6
+                      hours after your reservation ends).
+                    </p>
+                  )}
+                  <GuestReportForm booking={formBooking} onSubmitted={() => setReportSubmitted(true)} />
+                </>
+              )}
             </div>
           )}
 
