@@ -44,3 +44,10 @@ export async function probeAppRole(userId: string): Promise<RoleProbe> {
 export async function resolveAppRole(userId: string): Promise<AppRole | null> {
   return decideAppRole(await probeAppRole(userId));
 }
+
+/** Where each role lands from /app. The admin mobile view (phase 4) replaces the dashboard here. */
+export const APP_ENTRY_PATH = "/app";
+export const APP_HOMES: Record<AppRole, string> = {
+  admin: "/admin/dashboard",
+  staff: "/staff",
+};

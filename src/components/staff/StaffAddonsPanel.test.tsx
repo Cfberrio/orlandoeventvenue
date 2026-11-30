@@ -61,4 +61,20 @@ describe("StaffAddonsPanel", () => {
     expect(screen.getByText("Manteles")).toBeInTheDocument();
     expect(screen.getByText("4")).toBeInTheDocument();
   });
+
+  it("uses paid add-ons passed in (detail RPC) and can leave the package to the package card", () => {
+    paidAddons.data = undefined; // the hook must not be the source when the prop is given
+    const passed = [{
+      package: "basic", package_start_time: "19:00", package_end_time: "21:00",
+      setup_breakdown: true, tablecloths: false, tablecloth_quantity: 0,
+      bar_package: "none", bar_package_label: null,
+    }];
+    render(
+      <StaffAddonsPanel booking={{ ...base, package: "led", package_start_time: "18:00", package_end_time: "22:00" }}
+        paidAddons={passed} hidePackage />,
+    );
+    expect(screen.queryByText("Paquete AV")).not.toBeInTheDocument();
+    expect(screen.getByText("Added after booking (paid)")).toBeInTheDocument();
+    expect(screen.getByText("Montaje y desmontaje")).toBeInTheDocument();
+  });
 });

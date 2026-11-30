@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -98,10 +98,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error: error as Error | null };
   };
 
-  const signOut = async () => {
+  // Stable identity: useRoleSignIn lists it as an effect dependency.
+  const signOut = useCallback(async () => {
     await supabase.auth.signOut();
     setIsAdmin(false);
-  };
+  }, []);
 
   return (
     <AuthContext.Provider value={{ user, session, isLoading, isAdmin, signIn, signUp, signOut }}>

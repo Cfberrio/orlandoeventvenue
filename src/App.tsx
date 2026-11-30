@@ -43,6 +43,7 @@ import DriverLicenses from "./pages/admin/DriverLicenses";
 import StaffLayout from "./components/staff/StaffLayout";
 import StaffProtectedRoute from "./components/staff/StaffProtectedRoute";
 import StaffLogin from "./pages/staff/StaffLogin";
+import AppEntry from "./pages/app/AppEntry";
 import StaffBookingsList from "./pages/staff/StaffBookingsList";
 import StaffBookingDetail from "./pages/staff/StaffBookingDetail";
 import StaffSchedule from "./pages/staff/StaffSchedule";
@@ -74,6 +75,7 @@ const App = () => (
               <Route path="/invoice-paid" element={<InvoicePayment />} />
               <Route path="/invoice-cancelled" element={<InvoicePayment cancelled />} />
               <Route path="/auth" element={<Auth />} />
+              <Route path="/app" element={<AppEntry />} />
               <Route path="/contact" element={<Navigate to={{ pathname: "/", hash: "#contact" }} replace />} />
               <Route path="/sms-terms" element={<SmsTerms />} />
               <Route path="/privacy-policy" element={<PrivacyPolicy />} />

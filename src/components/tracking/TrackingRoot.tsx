@@ -12,7 +12,8 @@ import { ConsentBanner } from "./ConsentBanner";
  * would pollute the funnel and, worse, feed Meta an audience built out of
  * staff devices — a retargeting list of your own employees.
  */
-const EXCLUDED_PREFIXES = ["/admin", "/staff", "/auth", "/stripe/"];
+// /app = OEV Ops entry (iOS shell): no pixel, no banner, no App Tracking Transparency prompt.
+const EXCLUDED_PREFIXES = ["/admin", "/staff", "/auth", "/app", "/stripe/"];
 
 function isExcluded(pathname: string): boolean {
   return EXCLUDED_PREFIXES.some((p) => pathname === p || pathname.startsWith(p));

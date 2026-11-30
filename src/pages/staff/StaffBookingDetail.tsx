@@ -18,6 +18,7 @@ import { format, parseISO, isToday, isPast } from "date-fns";
 import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import StaffAddonsPanel from "@/components/staff/StaffAddonsPanel";
+import StaffPackageCard from "@/components/staff/StaffPackageCard";
 import { getAssignmentHours } from "@/lib/assignmentHours";
 import { answerBeforeLabel, canSelfUnassign, errorText, isCleaningAssignment } from "@/lib/staffPortal";
 
@@ -67,6 +68,8 @@ export default function StaffBookingDetail() {
         description: "Thanks. The office will see your answer.",
       });
       setShowRejectDialog(false);
+      // A declined booking is no longer yours: it leaves your list and detail.
+      if (response === "rejected") navigate("/staff");
     } catch (error) {
       toast({
         title: "Your answer was not saved",
@@ -187,10 +190,7 @@ export default function StaffBookingDetail() {
           {booking.assignment_response_status === "accepted" && (
             <Badge className="bg-green-100 text-green-800 border-green-300">✓ Accepted</Badge>
           )}
-          {booking.assignment_response_status === "rejected" && (
-            <Badge className="bg-red-100 text-red-800 border-red-300">✗ Rejected</Badge>
-          )}
-          {booking.assignment_id && booking.lifecycle_status !== 'cancelled' && !isPendingResponse && booking.assignment_response_status !== "rejected" && unassignAllowed && (
+          {booking.assignment_id && booking.lifecycle_status !== 'cancelled' && !isPendingResponse && unassignAllowed && (
             <Button
               variant="outline"
               size="sm"
@@ -204,7 +204,7 @@ export default function StaffBookingDetail() {
         </div>
       </div>
 
-      {booking.assignment_id && booking.lifecycle_status !== 'cancelled' && !isPendingResponse && booking.assignment_response_status !== "rejected" && !unassignAllowed && booking.assignment_status !== "completed" && (
+      {booking.assignment_id && booking.lifecycle_status !== 'cancelled' && !isPendingResponse && !unassignAllowed && booking.assignment_status !== "completed" && (
         <p className="text-sm text-muted-foreground">
           Can't make it? Call the office at (407) 974-5979. Unassigning online closes 48 hours before the event.
         </p>
@@ -311,7 +311,11 @@ export default function StaffBookingDetail() {
         </CardContent>
       </Card>
 
-      <StaffAddonsPanel booking={booking} bookingId={booking.id} />
+      {/* paid_addons come with the booking (get_staff_booking_detail): a package
+          bought later by add-on invoice is not on the booking row. */}
+      <StaffPackageCard booking={booking} paidAddons={booking.paid_addons} />
+
+      <StaffAddonsPanel booking={booking} paidAddons={booking.paid_addons} hidePackage />
 
       {/* Generic Hours Card - Catch-all so every assigned role (Custodial, Bar
           Vendor, Production without package times, etc.) sees their effective

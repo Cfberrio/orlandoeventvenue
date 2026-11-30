@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import migrationSql from "../../supabase/migrations/20261130180000_staff_booking_rpcs.sql?raw";
-import { mergeStaffServices, STAFF_FORBIDDEN_BOOKING_COLUMNS, type StaffPaidAddon } from "./staffBooking";
+import listMigrationSql from "../../supabase/migrations/20261130233000_staff_bookings_list_fields.sql?raw";
+import {
+  flattenStaffBookingDetail,
+  mergeStaffServices,
+  STAFF_FORBIDDEN_BOOKING_COLUMNS,
+  toStaffAssignedBooking,
+  type StaffBookingDetail,
+  type StaffBookingListItem,
+  type StaffPaidAddon,
+} from "./staffBooking";
 import { higherPackage, packageIncludes, PRODUCTION_PACKAGES } from "./packageCatalog";
 
 const sql = migrationSql
@@ -149,5 +158,79 @@ describe("mergeStaffServices", () => {
 
   it("ignores tablecloth quantity when tablecloths is off", () => {
     expect(mergeStaffServices({ ...base, tablecloths: false, tablecloth_quantity: 9 }).tablecloths).toBe(0);
+  });
+});
+
+describe("get_staff_bookings list fields (phase 3b migration)", () => {
+  const listSql = listMigrationSql
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("--"))
+    .join("\n");
+
+  it("returns no forbidden column and reads none", () => {
+    const table = listSql.slice(listSql.indexOf("RETURNS TABLE ("), listSql.indexOf("LANGUAGE"));
+    const columns = [...table.matchAll(/^\s+([a-z_]+)\s+[a-z]/gm)].map((m) => m[1]);
+    expect(columns).toEqual(expect.arrayContaining(["bar_package", "response_due_at", "customer_contact_due_at"]));
+    for (const col of columns) expect(STAFF_FORBIDDEN_BOOKING_COLUMNS).not.toContain(col);
+    const refs = [...listSql.matchAll(/\b(?:b|m|a|sm)\.([a-z_]+)/g)].map((m) => m[1]);
+    for (const col of refs) expect(STAFF_FORBIDDEN_BOOKING_COLUMNS, `reads ${col}`).not.toContain(col);
+    expect(listSql).not.toMatch(/\bb\.\*/);
+  });
+
+  it("keeps the caller, cancelled and anon rules", () => {
+    expect(listSql).toContain("sm.user_id = auth.uid()");
+    expect(listSql).toContain("b.lifecycle_status <> 'cancelled'");
+    expect(listSql).toContain("a.response_status IS DISTINCT FROM 'rejected'");
+    expect(listSql).toMatch(/REVOKE ALL ON FUNCTION public\.get_staff_bookings\(date, date\) FROM PUBLIC, anon;/);
+    expect(listSql).toMatch(/GRANT EXECUTE ON FUNCTION public\.get_staff_bookings\(date, date\) TO authenticated, service_role;/);
+    expect(listSql).not.toMatch(/p_staff_id/);
+  });
+});
+
+describe("RPC → page shapes", () => {
+  const listRow: StaffBookingListItem = {
+    booking_id: "b-1", reservation_number: "OEV-1", event_date: "2026-12-05", start_time: "18:00:00",
+    end_time: "23:00:00", booking_type: "daily", event_type: "birthday", event_type_other: null,
+    number_of_guests: 60, full_name: "Ana", company: null, lifecycle_status: "confirmed", package: "basic",
+    package_start_time: "18:00:00", package_end_time: "22:00:00", bar_package: "none", bar_package_label: null,
+    bar_guest_count: null, bar_customer_contacted: false, bar_client_phone_released: false, assignment_id: "a-1",
+    assignment_role: "Production", assignment_type: "production", assignment_status: "assigned",
+    response_status: "accepted", response_due_at: null, customer_contact_due_at: null, customer_contacted: null,
+    scheduled_date: null, scheduled_start_time: "17:00:00", scheduled_end_time: null,
+  };
+
+  it("list row uses the booking id as id", () => {
+    const row = toStaffAssignedBooking(listRow);
+    expect(row.id).toBe("b-1");
+    expect(row.assignment_id).toBe("a-1");
+    expect(row.scheduled_start_time).toBe("17:00:00");
+  });
+
+  it("detail keeps only listed booking keys (an extra money key is dropped)", () => {
+    const detail = {
+      booking: {
+        id: "b-1", reservation_number: "OEV-1", event_date: "2026-12-05", start_time: null, end_time: null,
+        booking_type: "daily", booking_origin: "website", event_type: "birthday", event_type_other: null,
+        number_of_guests: 60, lifecycle_status: "confirmed", full_name: "Ana", company: null, email: "a@x.com",
+        phone: "1", client_notes: null, internal_notes: null, package: "none", package_start_time: null,
+        package_end_time: null, setup_breakdown: false, tablecloths: false, tablecloth_quantity: 0,
+        beer_wine_service: false, bar_package: "none", bar_package_label: null, bar_guest_count: null,
+        bar_client_phone_released: false, bar_customer_contacted: false, bar_customer_contacted_at: null,
+        bar_internal_notes: null, total_amount: 999,
+      },
+      assignment: {
+        id: "a-1", assignment_role: "Production", assignment_type: null, status: "assigned", response_status: "pending",
+        scheduled_date: null, scheduled_start_time: null, scheduled_end_time: null, tasks: null,
+        customer_contact_due_at: null, customer_contacted: false, customer_contacted_at: null,
+      },
+      team: [],
+      paid_addons: [],
+    } as unknown as StaffBookingDetail;
+    const view = flattenStaffBookingDetail(detail);
+    expect(view).not.toHaveProperty("total_amount");
+    expect(view.assignment_response_status).toBe("pending");
+    expect(view.assignment_tasks).toEqual([]);
+    expect(view.phone).toBe("1");
+    for (const key of Object.keys(view)) expect(STAFF_FORBIDDEN_BOOKING_COLUMNS).not.toContain(key);
   });
 });

@@ -17,12 +17,26 @@ function AddonList({ items }: { items: AddonItem[] }) {
   );
 }
 
-export default function StaffAddonsPanel({ booking, bookingId }: { booking: AddonSource; bookingId?: string }) {
-  const items = getVisibleAddons(booking);
+export default function StaffAddonsPanel({
+  booking,
+  bookingId,
+  paidAddons,
+  hidePackage = false,
+}: {
+  booking: AddonSource;
+  bookingId?: string;
+  /** StaffPackageCard already explains the A/V package: list only the other add-ons. */
+  hidePackage?: boolean;
+  /** From get_staff_booking_detail (phase 3b). When given, nothing is fetched. */
+  paidAddons?: AddonSource[];
+}) {
+  const visible = (source: AddonSource) =>
+    getVisibleAddons(source).filter((item) => !hidePackage || item.key !== "package");
+  const items = visible(booking);
   // E-1: add-ons billed after booking and already paid. The booking row keeps
   // its original services, so these come from the paid add-on invoices.
-  const { data: paidAddons } = useStaffPaidAddons(bookingId);
-  const laterItems = (paidAddons ?? []).flatMap((addon) => getVisibleAddons(addon));
+  const { data: fetchedAddons } = useStaffPaidAddons(paidAddons ? undefined : bookingId);
+  const laterItems = (paidAddons ?? fetchedAddons ?? []).flatMap((addon) => visible(addon));
 
   if (items.length === 0 && laterItems.length === 0) return null;
 

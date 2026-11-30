@@ -1,39 +1,18 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useStaffSession } from "./useStaffSession";
-import { isScheduledWork } from "@/lib/staffPortal";
+import {
+  flattenStaffBookingDetail,
+  toStaffAssignedBooking,
+  type StaffAssignedBooking,
+  type StaffBookingDetail as StaffBookingDetailRpc,
+  type StaffBookingListItem,
+  type StaffBookingView,
+} from "@/lib/staffBooking";
 
-export interface StaffBooking {
-  id: string;
-  reservation_number: string | null;
-  event_date: string;
-  start_time: string | null;
-  end_time: string | null;
-  booking_type: string;
-  event_type: string;
-  number_of_guests: number;
-  full_name: string;
-  package: string;
-  package_start_time: string | null;
-  package_end_time: string | null;
-  client_notes: string | null;
-  lifecycle_status: string;
-  assignment_role: string;
-  assignment_id: string;
-  scheduled_start_time: string | null;
-  scheduled_end_time: string | null;
-  // Bar service fields (only meaningful for Bar Vendor assignments)
-  bar_package: string | null;
-  bar_package_label: string | null;
-  bar_guest_count: number | null;
-  bar_customer_contacted: boolean | null;
-  bar_client_phone_released: boolean | null;
-  customer_contact_due_at: string | null;
-  customer_contacted: boolean | null;
-  response_status: string | null;
-  response_due_at: string | null;
-  assignment_type: string | null;
-}
+// Phase 3b (OEV Ops): the list/schedule row now comes from the money-free
+// get_staff_bookings RPC; see src/lib/staffBooking.ts.
+export type StaffBooking = StaffAssignedBooking;
 
 export interface CleaningReport {
   id: string;
@@ -64,127 +43,42 @@ export interface CleaningReport {
   created_at: string;
 }
 
-// Get bookings assigned to current staff member (using staff session)
+// Staff reads go through the money-free RPCs (OEV Ops phase 3b). They resolve
+// the caller from auth.uid(), so no staff id is sent and nobody can read
+// someone else's work. Generated types don't know these RPCs yet.
+const staffRpc = supabase.rpc as unknown as (
+  fn: string,
+  args?: Record<string, unknown>,
+) => Promise<{ data: unknown; error: { message: string } | null }>;
+
+async function fetchStaffBookings(from?: string, to?: string): Promise<StaffBooking[]> {
+  const { data, error } = await staffRpc("get_staff_bookings", { p_from: from ?? null, p_to: to ?? null });
+  if (error) throw error;
+  return ((Array.isArray(data) ? data : []) as StaffBookingListItem[]).map(toStaffAssignedBooking);
+}
+
+// Bookings assigned to the signed-in staff member (not cancelled, not declined).
 export function useStaffAssignedBookings() {
   const { staffMember } = useStaffSession();
-  
+
   return useQuery({
     queryKey: ["staff-assigned-bookings", staffMember?.id],
-    queryFn: async () => {
-      if (!staffMember?.id) return [];
-      
-      const { data, error } = await supabase
-        .from("booking_staff_assignments")
-        .select(`
-          id,
-          assignment_role,
-          assignment_type,
-          status,
-          booking_id,
-          customer_contact_due_at,
-          customer_contacted,
-          response_status,
-          response_due_at,
-          scheduled_start_time,
-          scheduled_end_time,
-          bookings!booking_staff_assignments_booking_id_fkey (
-            id,
-            reservation_number,
-            event_date,
-            start_time,
-            end_time,
-            booking_type,
-            event_type,
-            number_of_guests,
-            full_name,
-            package,
-            package_start_time,
-            package_end_time,
-            client_notes,
-            lifecycle_status,
-            bar_package,
-            bar_package_label,
-            bar_guest_count,
-            bar_customer_contacted,
-            bar_client_phone_released
-          )
-        `)
-        .eq("staff_id", staffMember.id)
-        // ST2-12: a cancelled row (e.g. the 11/19 backfill duplicate) is not work.
-        .neq("status", "cancelled")
-        .order("created_at", { ascending: false });
-      
-      if (error) throw error;
-      
-      // Transform the data to include assignment role and assignment_id with booking
-      // Filter out standalone assignments (no booking linked)
-      return (data || [])
-        .filter((assignment: any) => assignment.bookings != null)
-        .map((assignment: any) => ({
-          ...assignment.bookings,
-          assignment_role: assignment.assignment_role,
-          assignment_id: assignment.id,
-          assignment_type: assignment.assignment_type ?? null,
-          customer_contact_due_at: assignment.customer_contact_due_at,
-          customer_contacted: assignment.customer_contacted,
-          response_status: assignment.response_status ?? null,
-          response_due_at: assignment.response_due_at ?? null,
-          scheduled_start_time: assignment.scheduled_start_time ?? null,
-          scheduled_end_time: assignment.scheduled_end_time ?? null,
-        })) as StaffBooking[];
-    },
+    queryFn: () => fetchStaffBookings(),
     enabled: !!staffMember?.id,
   });
 }
 
-// Get single booking detail for staff (with assignment role)
+// One booking for the signed-in staff member, with their assignment, the team
+// and paid add-ons. null when they are not assigned (or it was cancelled).
 export function useStaffBookingDetail(bookingId: string) {
   const { staffMember } = useStaffSession();
-  
+
   return useQuery({
     queryKey: ["staff-booking-detail", bookingId, staffMember?.id],
-    queryFn: async () => {
-      if (!staffMember?.id) return null;
-      
-      // Get booking data
-      const { data: bookingData, error: bookingError } = await supabase
-        .from("bookings")
-        .select("*")
-        .eq("id", bookingId)
-        .maybeSingle();
-      
-      if (bookingError) throw bookingError;
-      if (!bookingData) return null;
-      
-      // Get assignment row for this staff member (incl. bar customer-contact fields)
-      const { data: assignmentData, error: assignmentError } = await supabase
-        .from("booking_staff_assignments")
-        .select("id, assignment_role, assignment_type, tasks, customer_contact_due_at, customer_contacted, customer_contacted_at, status, response_status, response_due_at, scheduled_start_time, scheduled_end_time")
-        .eq("booking_id", bookingId)
-        .eq("staff_id", staffMember.id)
-        // ST2-12: ignore cancelled rows; never error when a duplicate exists.
-        .neq("status", "cancelled")
-        .order("created_at", { ascending: true })
-        .limit(1)
-        .maybeSingle();
-
-      if (assignmentError) throw assignmentError;
-
-      return {
-        ...bookingData,
-        assignment_role: assignmentData?.assignment_role || null,
-        assignment_id: assignmentData?.id || null,
-        assignment_type: assignmentData?.assignment_type || null,
-        assignment_status: assignmentData?.status || null,
-        assignment_customer_contacted: assignmentData?.customer_contacted ?? false,
-        assignment_customer_contacted_at: assignmentData?.customer_contacted_at ?? null,
-        assignment_customer_contact_due_at: assignmentData?.customer_contact_due_at ?? null,
-        assignment_response_status: assignmentData?.response_status ?? null,
-        assignment_response_due_at: assignmentData?.response_due_at ?? null,
-        assignment_tasks: (assignmentData?.tasks as Array<{ id: string; name: string; completed: boolean }>) || [],
-        scheduled_start_time: assignmentData?.scheduled_start_time ?? null,
-        scheduled_end_time: assignmentData?.scheduled_end_time ?? null,
-      };
+    queryFn: async (): Promise<StaffBookingView | null> => {
+      const { data, error } = await staffRpc("get_staff_booking_detail", { p_booking_id: bookingId });
+      if (error) throw error;
+      return data ? flattenStaffBookingDetail(data as StaffBookingDetailRpc) : null;
     },
     enabled: !!bookingId && !!staffMember?.id,
   });
@@ -314,50 +208,13 @@ export function useRemoveStaffAssignment() {
   });
 }
 
-// Get schedule data for staff (bookings assigned to them in a date range)
+// Schedule: the signed-in staff member's bookings in a date range.
 export function useStaffScheduleData(dateFrom: string, dateTo: string) {
   const { staffMember } = useStaffSession();
-  
+
   return useQuery({
     queryKey: ["staff-schedule-data", staffMember?.id, dateFrom, dateTo],
-    queryFn: async () => {
-      if (!staffMember?.id) return { bookings: [] };
-      
-      // First, get all bookings in the date range
-      const { data: bookingsData, error: bookingsError } = await supabase
-        .from("bookings")
-        .select("id, reservation_number, event_date, start_time, end_time, booking_type, event_type, number_of_guests, full_name, lifecycle_status")
-        .gte("event_date", dateFrom)
-        .lte("event_date", dateTo);
-      
-      if (bookingsError) throw bookingsError;
-      
-      // Get all assignments for this staff member
-      const { data: assignmentsData, error: assignmentsError } = await supabase
-        .from("booking_staff_assignments")
-        .select("booking_id, assignment_role, status, response_status")
-        .eq("staff_id", staffMember.id)
-        .not("booking_id", "is", null);
-      
-      if (assignmentsError) throw assignmentsError;
-      
-      // ST2-13: only work the staff member still has (not cancelled, not declined).
-      
-      // Create a map of booking_id -> assignment_role
-      const assignmentMap = new Map(
-        (assignmentsData || []).filter(isScheduledWork).map(a => [a.booking_id, a.assignment_role])
-      );
-      
-      // Filter bookings to only include those assigned to this staff member
-      const bookings = (bookingsData || [])
-        .filter(booking => assignmentMap.has(booking.id) && booking.lifecycle_status !== "cancelled")
-        .map(booking => ({
-          ...booking,
-          assignment_role: assignmentMap.get(booking.id),
-        }));
-      
-      return { bookings };
-    },
+    queryFn: async () => ({ bookings: await fetchStaffBookings(dateFrom, dateTo) }),
     enabled: !!staffMember?.id && !!dateFrom && !!dateTo,
   });
 }

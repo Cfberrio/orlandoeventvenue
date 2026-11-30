@@ -35,13 +35,22 @@
     <link rel="manifest" href="/site.webmanifest" />
     <meta name="theme-color" content="#0284c7" />
 
-  <!-- Google Analytics 4 (gtag.js) -->
-  <script async src="https://www.googletagmanager.com/gtag/js?id=G-8D4SSYMCNP"></script>
+  <!-- Google Analytics 4 (gtag.js). Not loaded on the back office (admin,
+       staff, login, the OEV Ops app): same prefixes as EXCLUDED_PREFIXES in
+       src/components/tracking/TrackingRoot.tsx. gtag() stays defined so
+       analytics.ts calls are harmless no-ops there. -->
   <script>
     window.dataLayer = window.dataLayer || [];
     function gtag(){dataLayer.push(arguments);}
-    gtag('js', new Date());
-    gtag('config', 'G-8D4SSYMCNP');
+    (function () {
+      if (/^\/(admin|staff|auth|app)(\/|$)|^\/stripe\//i.test(location.pathname)) return;
+      var s = document.createElement('script');
+      s.async = true;
+      s.src = 'https://www.googletagmanager.com/gtag/js?id=G-8D4SSYMCNP';
+      document.head.appendChild(s);
+      gtag('js', new Date());
+      gtag('config', 'G-8D4SSYMCNP');
+    })();
   </script>
 </head>
 

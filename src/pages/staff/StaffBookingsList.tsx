@@ -19,7 +19,7 @@ import { format, parseISO } from "date-fns";
 import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { getAssignmentHours } from "@/lib/assignmentHours";
-import { answerBeforeLabel, canSelfUnassign, errorText } from "@/lib/staffPortal";
+import { answerBeforeLabel, canSelfUnassign, errorText, sortPast, sortUpcoming } from "@/lib/staffPortal";
 
 const lifecycleColors: Record<string, string> = {
   pending: "bg-yellow-500/10 text-yellow-600 border-yellow-500/20",
@@ -37,12 +37,14 @@ export default function StaffBookingsList() {
 
   // C-10: compare calendar days, so today's event is Upcoming only (never in both lists)
   const todayStr = format(new Date(), "yyyy-MM-dd");
-  const upcomingBookings = bookings?.filter(b =>
+  // Sorted by event date (the query orders by assignment date): today and the
+  // next event on top, past work newest first.
+  const upcomingBookings = sortUpcoming(bookings?.filter(b =>
     b.event_date >= todayStr && b.lifecycle_status !== 'cancelled'
-  ) || [];
-  const pastBookings = bookings?.filter(b =>
+  ) || []);
+  const pastBookings = sortPast(bookings?.filter(b =>
     b.event_date < todayStr || b.lifecycle_status === 'cancelled'
-  ) || [];
+  ) || []);
 
   if (isLoading) {
     return (

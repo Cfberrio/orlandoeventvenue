@@ -115,3 +115,13 @@ export function safeStaffNext(next: string | null | undefined): string {
   }
   return next;
 }
+
+/** Phase 3: today and the next event first; past work newest first. */
+export function sortUpcoming<T extends { event_date: string; start_time?: string | null }>(rows: T[]): T[] {
+  const key = (r: T) => `${r.event_date} ${r.start_time ?? "99:99"}`;
+  return [...rows].sort((a, b) => key(a).localeCompare(key(b)));
+}
+
+export function sortPast<T extends { event_date: string; start_time?: string | null }>(rows: T[]): T[] {
+  return sortUpcoming(rows).reverse();
+}

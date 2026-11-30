@@ -42,11 +42,19 @@ export interface StaffBookingListItem {
   package: string;
   package_start_time: string | null;
   package_end_time: string | null;
+  bar_package: string | null;
+  bar_package_label: string | null;
+  bar_guest_count: number | null;
+  bar_customer_contacted: boolean | null;
+  bar_client_phone_released: boolean | null;
   assignment_id: string;
   assignment_role: string;
   assignment_type: string | null;
   assignment_status: string | null;
   response_status: string | null;
+  response_due_at: string | null;
+  customer_contact_due_at: string | null;
+  customer_contacted: boolean | null;
   scheduled_date: string | null;
   scheduled_start_time: string | null;
   scheduled_end_time: string | null;
@@ -179,3 +187,110 @@ export function mergeStaffServices(
     bar,
   };
 }
+
+/**
+ * One row of the staff list/schedule, in the shape the /staff pages use
+ * (booking fields + the caller's assignment). Phase 3b: built from
+ * get_staff_bookings, so it carries no money column.
+ */
+export interface StaffAssignedBooking {
+  id: string;
+  reservation_number: string | null;
+  event_date: string;
+  start_time: string | null;
+  end_time: string | null;
+  booking_type: string;
+  event_type: string;
+  number_of_guests: number;
+  full_name: string;
+  package: string;
+  package_start_time: string | null;
+  package_end_time: string | null;
+  lifecycle_status: string;
+  bar_package: string | null;
+  bar_package_label: string | null;
+  bar_guest_count: number | null;
+  bar_customer_contacted: boolean | null;
+  bar_client_phone_released: boolean | null;
+  assignment_id: string;
+  assignment_role: string;
+  assignment_type: string | null;
+  response_status: string | null;
+  response_due_at: string | null;
+  customer_contact_due_at: string | null;
+  customer_contacted: boolean | null;
+  scheduled_start_time: string | null;
+  scheduled_end_time: string | null;
+}
+
+export function toStaffAssignedBooking(row: StaffBookingListItem): StaffAssignedBooking {
+  return {
+    id: row.booking_id,
+    reservation_number: row.reservation_number,
+    event_date: row.event_date,
+    start_time: row.start_time,
+    end_time: row.end_time,
+    booking_type: row.booking_type,
+    event_type: row.event_type,
+    number_of_guests: row.number_of_guests,
+    full_name: row.full_name,
+    package: row.package,
+    package_start_time: row.package_start_time,
+    package_end_time: row.package_end_time,
+    lifecycle_status: row.lifecycle_status,
+    bar_package: row.bar_package,
+    bar_package_label: row.bar_package_label,
+    bar_guest_count: row.bar_guest_count,
+    bar_customer_contacted: row.bar_customer_contacted,
+    bar_client_phone_released: row.bar_client_phone_released,
+    assignment_id: row.assignment_id,
+    assignment_role: row.assignment_role,
+    assignment_type: row.assignment_type,
+    response_status: row.response_status,
+    response_due_at: row.response_due_at,
+    customer_contact_due_at: row.customer_contact_due_at,
+    customer_contacted: row.customer_contacted,
+    scheduled_start_time: row.scheduled_start_time,
+    scheduled_end_time: row.scheduled_end_time,
+  };
+}
+
+/**
+ * get_staff_booking_detail flattened into the shape the booking detail page
+ * and the cleaning report form use. Built field by field from the RPC, so a
+ * money column can never ride along.
+ */
+const STAFF_DETAIL_BOOKING_KEYS = [
+  "id", "reservation_number", "event_date", "start_time", "end_time", "booking_type", "booking_origin",
+  "event_type", "event_type_other", "number_of_guests", "lifecycle_status", "full_name", "company", "email",
+  "phone", "client_notes", "internal_notes", "package", "package_start_time", "package_end_time",
+  "setup_breakdown", "tablecloths", "tablecloth_quantity", "beer_wine_service", "bar_package",
+  "bar_package_label", "bar_guest_count", "bar_client_phone_released", "bar_customer_contacted",
+  "bar_customer_contacted_at", "bar_internal_notes",
+] as const satisfies ReadonlyArray<keyof StaffBookingDetail["booking"]>;
+
+type StaffDetailBooking = Pick<StaffBookingDetail["booking"], (typeof STAFF_DETAIL_BOOKING_KEYS)[number]>;
+
+export function flattenStaffBookingDetail(detail: StaffBookingDetail) {
+  const { booking: b, assignment: a } = detail;
+  // Copy only the listed keys: anything else in the payload is dropped.
+  const booking = Object.fromEntries(STAFF_DETAIL_BOOKING_KEYS.map((k) => [k, b[k] ?? null])) as StaffDetailBooking;
+  return {
+    ...booking,
+    assignment_id: a.id,
+    assignment_role: a.assignment_role,
+    assignment_type: a.assignment_type,
+    assignment_status: a.status,
+    assignment_response_status: a.response_status,
+    assignment_customer_contacted: a.customer_contacted ?? false,
+    assignment_customer_contacted_at: a.customer_contacted_at,
+    assignment_customer_contact_due_at: a.customer_contact_due_at,
+    assignment_tasks: a.tasks ?? [],
+    scheduled_start_time: a.scheduled_start_time,
+    scheduled_end_time: a.scheduled_end_time,
+    team: detail.team ?? [],
+    paid_addons: detail.paid_addons ?? [],
+  };
+}
+
+export type StaffBookingView = ReturnType<typeof flattenStaffBookingDetail>;

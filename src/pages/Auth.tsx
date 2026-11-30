@@ -1,15 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
-import { useStaffSession } from '@/hooks/useStaffSession';
+import { useRoleSignIn } from '@/hooks/useRoleSignIn';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
-import { supabase } from '@/integrations/supabase/client';
-import { resolveAppRole, ROLE_HOME } from '@/lib/appEntry';
 import EmailCodeLogin, { CODE_LENGTH } from '@/components/auth/EmailCodeLogin';
+import RouteRetry from '@/components/auth/RouteRetry';
 import { z } from 'zod';
 
 // One login (OEV Ops phase 2, 2026-11-30). The office signs in with an
@@ -30,94 +28,9 @@ export default function Auth() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [exchanging, setExchanging] = useState(false);
-  const { signIn, signOut, user, isLoading } = useAuth();
-  const { refreshSession: refreshStaffSession } = useStaffSession();
-  const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const { signIn } = useAuth();
   const { toast } = useToast();
-  const tokenHandled = useRef(false);
-  const routing = useRef<Promise<boolean> | null>(null);
-
-  /**
-   * Sends the signed-in account to its side; signs out an account with no
-   * access (resolves false). The auth listener and the sign-in handler can
-   * both call it; the second caller shares the first call's answer.
-   */
-  const routeByRole = useCallback(
-    (userId: string): Promise<boolean> => {
-      if (routing.current) return routing.current;
-      const run = (async () => {
-        try {
-          const role = await resolveAppRole(userId);
-          // Load the staff profile first, or the portal guard sees no staff
-          // member yet and bounces to /staff/login.
-          if (role === 'staff') await refreshStaffSession();
-          if (role) {
-            navigate(ROLE_HOME[role], { replace: true });
-            return true;
-          }
-          await signOut();
-          toast({
-            title: 'No access',
-            description: "This account doesn't have access to the dashboard or the staff portal.",
-            variant: 'destructive',
-          });
-          return false;
-        } catch {
-          toast({
-            title: 'Connection error',
-            description: "You're signed in, but we couldn't load your account. Check your connection and reload.",
-            variant: 'destructive',
-          });
-          return true;
-        } finally {
-          routing.current = null;
-        }
-      })();
-      routing.current = run;
-      return run;
-    },
-    [navigate, signOut, toast, refreshStaffSession],
-  );
-
-  // Already signed in → their side of the app.
-  useEffect(() => {
-    if (!isLoading && user && !exchanging) void routeByRole(user.id);
-  }, [user, isLoading, exchanging, routeByRole]);
-
-  const finishCodeSignIn = useCallback(async (): Promise<boolean> => {
-    const { data } = await supabase.auth.getSession();
-    return data.session ? routeByRole(data.session.user.id) : false;
-  }, [routeByRole]);
-
-  // Email button: /auth?token_hash=…
-  useEffect(() => {
-    const tokenHash = searchParams.get('token_hash');
-    if (!tokenHash || tokenHandled.current) return;
-    tokenHandled.current = true;
-    const cleaned = new URLSearchParams(searchParams);
-    cleaned.delete('token_hash');
-    setSearchParams(cleaned, { replace: true });
-
-    (async () => {
-      setExchanging(true);
-      try {
-        const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'email' });
-        if (error) {
-          toast({
-            title: 'Link expired',
-            description: 'This sign-in link is no longer valid. Enter your email to get a new code.',
-            variant: 'destructive',
-          });
-          return;
-        }
-        await finishCodeSignIn();
-      } finally {
-        setExchanging(false);
-      }
-    })();
-  }, [searchParams, setSearchParams, toast, finishCodeSignIn]);
+  const { exchanging, finishSignIn, user, isLoading, routeFailed, retry, signOut } = useRoleSignIn();
 
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -144,8 +57,7 @@ export default function Auth() {
         });
         return;
       }
-      const { data } = await supabase.auth.getSession();
-      if (data.session) await routeByRole(data.session.user.id);
+      await finishSignIn();
     } finally {
       setIsSubmitting(false);
     }
@@ -176,16 +88,20 @@ export default function Auth() {
           <CardDescription>{description}</CardDescription>
         </CardHeader>
         <CardContent>
-          {mode === 'code' ? (
-            <EmailCodeLogin
-              onVerified={finishCodeSignIn}
-              busy={exchanging}
-              onStepChange={setCodeStep}
-              emailPlaceholder="admin@orlandoeventvenue.org"
-              sentHint={(sentTo) => (
-                <>
-                  If <span className="font-medium text-foreground">{sentTo}</span> has access, a code is on its way.
-                  For the admin account, the code goes to the business Gmail inbox.
+          {routeFailed && user ? (
+            <RouteRetry onRetry={retry} onSignOut={signOut} />
+          ) : (
+          <>
+            {mode === 'code' ? (
+              <EmailCodeLogin
+                onVerified={finishSignIn}
+                busy={exchanging}
+                onStepChange={setCodeStep}
+                emailPlaceholder="admin@orlandoeventvenue.org"
+                sentHint={(sentTo) => (
+                  <>
+                    If <span className="font-medium text-foreground">{sentTo}</span> has access, a code is on its way.
+                    For the admin account, the code goes to the business Gmail inbox.
                 </>
               )}
             />
@@ -232,6 +148,8 @@ export default function Auth() {
               {mode === 'code' ? 'Sign in with password instead' : 'Email me a login code instead'}
             </button>
           </div>
+          </>
+          )}
         </CardContent>
       </Card>
     </div>
