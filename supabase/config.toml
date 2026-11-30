@@ -157,3 +157,6 @@ verify_jwt = false
 
 [functions.cleanup-driver-licenses]
 verify_jwt = false
+
+[functions.staff-login-code]
+verify_jwt = false

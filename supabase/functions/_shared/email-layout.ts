@@ -85,6 +85,8 @@ export interface ShellOptions {
   footerNote?: string;
   /** Accent color override for top bar + chip (e.g. BRAND.danger for cancellations) */
   accent?: string;
+  /** Drop "Please keep it for your records." — for short-lived mail like login codes. Default false. */
+  ephemeral?: boolean;
 }
 
 /**
@@ -148,7 +150,7 @@ export function emailShell(opts: ShellOptions): string {
       <a href="${CONTACT.siteUrl}" style="color:${BRAND.accentBright};font-weight:bold;text-decoration:none;letter-spacing:.5px;">${CONTACT.site}</a>
     </p>
     <p style="margin:14px 0 0;font-size:10.5px;line-height:1.6;color:rgba(255,255,255,.4);font-family:${FONT};">
-      This is an automated email. Please keep it for your records.${opts.footerNote ? `<br>${opts.footerNote}` : ""}
+      This is an automated email.${opts.ephemeral ? "" : " Please keep it for your records."}${opts.footerNote ? `<br>${opts.footerNote}` : ""}
     </p>
   </td></tr>
 </table>

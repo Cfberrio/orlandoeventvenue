@@ -1,7 +1,15 @@
-import { useState, useEffect, createContext, useContext, ReactNode } from "react";
+import { useState, useEffect, useCallback, createContext, useContext, ReactNode } from "react";
+import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
-interface StaffMember {
+// Staff portal session (2026-11-30): a real Supabase Auth session obtained
+// with an emailed one-time code (see StaffLogin + the staff-login-code edge
+// function), resolved to the staff_members row linked through user_id.
+// The old localStorage "staff_session" object is no longer trusted.
+
+const LEGACY_STORAGE_KEY = "staff_session";
+
+export interface StaffMember {
   id: string;
   full_name: string;
   email: string;
@@ -12,68 +20,91 @@ interface StaffMember {
 interface StaffSessionContextType {
   staffMember: StaffMember | null;
   isLoading: boolean;
-  logout: () => void;
-  refreshSession: () => Promise<void>;
+  logout: () => Promise<void>;
+  /** Re-reads the auth session; resolves the staff member (null when not staff), rejects on a lookup error. */
+  refreshSession: () => Promise<StaffMember | null>;
 }
 
 const StaffSessionContext = createContext<StaffSessionContextType | undefined>(undefined);
+
+async function resolveStaffMember(session: Session | null): Promise<StaffMember | null> {
+  if (!session?.user) return null;
+  const { data, error } = await supabase
+    .from("staff_members")
+    .select("id, full_name, email, role, is_active")
+    .eq("user_id", session.user.id)
+    .eq("is_active", true)
+    .maybeSingle();
+  // Throw, don't return null: a network error is not "not staff", and the
+  // login page must not sign someone out over a dropped connection.
+  if (error) throw error;
+  if (!data) return null;
+  return {
+    id: data.id,
+    full_name: data.full_name,
+    email: data.email,
+    role: data.role,
+    logged_in_at: session.user.last_sign_in_at ?? new Date().toISOString(),
+  };
+}
 
 export function StaffSessionProvider({ children }: { children: ReactNode }) {
   const [staffMember, setStaffMember] = useState<StaffMember | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const refreshSession = async () => {
-    setIsLoading(true);
+  // silent: re-resolve without flipping isLoading, so StaffProtectedRoute
+  // does not swap the page for a spinner on background auth events.
+  const load = useCallback(async (session: Session | null, silent = false): Promise<StaffMember | null> => {
+    if (!silent) setIsLoading(true);
     try {
-      const stored = localStorage.getItem("staff_session");
-      if (!stored) {
-        setStaffMember(null);
-        return;
-      }
-
-      const session = JSON.parse(stored) as StaffMember;
-      
-      // Verify the staff member still exists and is active
-      const { data, error } = await supabase
-        .from("staff_members")
-        .select("id, full_name, email, role, is_active")
-        .eq("id", session.id)
-        .eq("is_active", true)
-        .maybeSingle();
-
-      if (error || !data) {
-        // Staff member no longer valid, clear session
-        localStorage.removeItem("staff_session");
-        setStaffMember(null);
-        return;
-      }
-
-      // Update session with latest data
-      const updatedSession = {
-        ...session,
-        full_name: data.full_name,
-        email: data.email,
-        role: data.role,
-      };
-      localStorage.setItem("staff_session", JSON.stringify(updatedSession));
-      setStaffMember(updatedSession);
-    } catch (error) {
-      console.error("Error refreshing staff session:", error);
-      localStorage.removeItem("staff_session");
+      const member = await resolveStaffMember(session);
+      setStaffMember(member);
+      return member;
+    } catch (err) {
+      console.error("Error resolving staff member:", err);
+      // Background refresh: keep whoever is signed in. Explicit refresh: let the caller decide.
+      if (silent) return null;
       setStaffMember(null);
+      throw err;
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
-  };
+  }, []);
 
-  const logout = () => {
-    localStorage.removeItem("staff_session");
+  const refreshSession = useCallback(async () => {
+    const { data } = await supabase.auth.getSession();
+    return load(data.session);
+  }, [load]);
+
+  const logout = useCallback(async () => {
     setStaffMember(null);
-  };
+    // local: end this device's session only (default "global" would also
+    // sign the account out on every other device).
+    await supabase.auth.signOut({ scope: "local" });
+  }, []);
 
   useEffect(() => {
-    refreshSession();
-  }, []);
+    try {
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+    } catch {
+      // storage unavailable (private mode) — nothing to clean
+    }
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      // INITIAL_SESSION is handled by refreshSession below; a token refresh or
+      // profile update does not change who the staff member is.
+      if (event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED" || event === "USER_UPDATED") return;
+      // Defer the query: calling supabase inside this callback can deadlock.
+      setTimeout(() => {
+        void load(session, true);
+      }, 0);
+    });
+
+    refreshSession().catch(() => {
+      // already logged in load(); StaffProtectedRoute sends them to login
+    });
+    return () => subscription.unsubscribe();
+  }, [load, refreshSession]);
 
   return (
     <StaffSessionContext.Provider value={{ staffMember, isLoading, logout, refreshSession }}>

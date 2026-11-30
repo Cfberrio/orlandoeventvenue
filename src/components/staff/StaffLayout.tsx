@@ -30,8 +30,8 @@ export default function StaffLayout() {
     });
   }, [staffMember?.role]);
 
-  const handleSignOut = () => {
-    logout();
+  const handleSignOut = async () => {
+    await logout();
     navigate("/staff/login");
   };
 

@@ -35,6 +35,7 @@ export default defineConfig({
       "supabase/functions/_tests/readiness-every-origin.test.ts",
       "supabase/functions/_tests/return-url.test.ts",
       "supabase/functions/_tests/reports-second-pass.test.ts",
+      "supabase/functions/_tests/staff-login.test.ts",
     ],
   },
 });
