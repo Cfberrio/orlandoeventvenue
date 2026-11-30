@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const read = (p: string) => readFileSync(resolve(process.cwd(), p), "utf8");
-const MIG = read("supabase/migrations/20261201103000_edit_services_catalog.sql");
+const MIG = read("supabase/migrations/20261201113000_edit_services_catalog.sql");
 const FN = read("supabase/functions/update-booking-services/index.ts");
 const ADDON = read("supabase/functions/create-addon-invoice/index.ts");
 const CONFIG = read("supabase/config.toml");

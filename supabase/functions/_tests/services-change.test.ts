@@ -100,7 +100,7 @@ describe("package window (E-1)", () => {
   });
 
   it("the database enforces the same window", () => {
-    const mig = read("supabase/migrations/20261201103000_edit_services_catalog.sql");
+    const mig = read("supabase/migrations/20261201113000_edit_services_catalog.sql");
     expect(mig).toMatch(/v_ps < v_b\.start_time OR v_pe > v_b\.end_time/);
     expect(mig).toMatch(/must be inside the event window/);
   });
