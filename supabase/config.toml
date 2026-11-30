@@ -160,3 +160,6 @@ verify_jwt = false
 
 [functions.staff-login-code]
 verify_jwt = false
+
+[functions.send-push]
+verify_jwt = false

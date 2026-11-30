@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, createContext, useContext, ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { oevPush } from "@/lib/mobile/oevPush";
 
 // Staff portal session (2026-11-30): a real Supabase Auth session obtained
 // with an emailed one-time code (see StaffLogin + the staff-login-code edge
@@ -77,6 +78,9 @@ export function StaffSessionProvider({ children }: { children: ReactNode }) {
   }, [load]);
 
   const logout = useCallback(async () => {
+    // OEV Ops app: retire this phone's push token while the session still
+    // exists. No-op on the website.
+    await oevPush.retirePushForSignOut();
     setStaffMember(null);
     // local: end this device's session only (default "global" would also
     // sign the account out on every other device).

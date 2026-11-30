@@ -1,0 +1,174 @@
+/**
+ * OEV Ops push (phase 5b, 2026-11-30).
+ *
+ * Production locations:
+ * - APNs helpers:  supabase/functions/_shared/apns.ts
+ * - sender:        supabase/functions/send-push/index.ts
+ * - migration:     supabase/migrations/20261201090000_ops_push.sql
+ */
+
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import {
+  OEV_APNS_TOPIC,
+  apnsHost,
+  buildApnsRequest,
+  buildPushPayload,
+  classifyApnsResponse,
+  createApnsJwt,
+  deliveryStatus,
+  isRetryableStatus,
+  safePushPath,
+  tokenTail,
+} from "../_shared/apns.ts";
+
+const root = new URL("../../../", import.meta.url);
+const read = (path: string) => readFileSync(new URL(path, root), "utf8");
+const migration = read("supabase/migrations/20261201090000_ops_push.sql")
+  .split("\n")
+  .filter((l) => !l.trim().startsWith("--"))
+  .join("\n");
+const sender = read("supabase/functions/send-push/index.ts");
+const config = read("supabase/config.toml");
+
+const b64url = (s: string) => Buffer.from(s.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+
+describe("APNs helpers", () => {
+  it("signs a provider JWT that verifies with the key's public half", async () => {
+    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64");
+    // Stored the way a multi-line secret often is: literal "\n".
+    const p8 = `-----BEGIN PRIVATE KEY-----\\n${pkcs8.match(/.{1,64}/g)!.join("\\n")}\\n-----END PRIVATE KEY-----`;
+    const jwt = await createApnsJwt({ keyP8: p8, keyId: "5NQFTP4UU6", teamId: "Y4F76C6B36" }, 1_800_000_000);
+    const [h, p, s] = jwt.split(".");
+    expect(JSON.parse(b64url(h).toString())).toEqual({ alg: "ES256", kid: "5NQFTP4UU6" });
+    expect(JSON.parse(b64url(p).toString())).toEqual({ iss: "Y4F76C6B36", iat: 1_800_000_000 });
+    const ok = await crypto.subtle.verify(
+      { name: "ECDSA", hash: "SHA-256" },
+      pair.publicKey,
+      b64url(s),
+      new TextEncoder().encode(`${h}.${p}`),
+    );
+    expect(ok).toBe(true);
+  });
+
+  it("always targets com.trellis.oev, on the token's own APNs host", () => {
+    const dev = buildApnsRequest({ token: "tok", environment: "development", jwt: "j", payload: {}, nowSeconds: 100 });
+    const prod = buildApnsRequest({ token: "tok", environment: "production", jwt: "j", payload: {}, nowSeconds: 100 });
+    expect(dev.url).toBe("https://api.sandbox.push.apple.com/3/device/tok");
+    expect(prod.url).toBe(`${apnsHost("production")}/3/device/tok`);
+    const headers = prod.init.headers as Record<string, string>;
+    expect(headers["apns-topic"]).toBe(OEV_APNS_TOPIC);
+    expect(OEV_APNS_TOPIC).toBe("com.trellis.oev");
+    expect(headers["apns-push-type"]).toBe("alert");
+    expect(headers["apns-expiration"]).toBe(String(100 + 86_400));
+  });
+
+  it("payload carries title, body and a safe in-app path only", () => {
+    expect(buildPushPayload({ title: "T", body: "B", path: "/staff/bookings/abc-123" })).toEqual({
+      aps: { alert: { title: "T", body: "B" }, sound: "default" },
+      path: "/staff/bookings/abc-123",
+    });
+    expect(buildPushPayload({ title: "T", body: "B", path: "https://evil.example" })).not.toHaveProperty("path");
+    expect(safePushPath("/admin/../auth")).toBeNull();
+    expect(safePushPath("/book")).toBeNull();
+  });
+
+  it("dead tokens are retired; provider problems are not the device's fault", () => {
+    expect(classifyApnsResponse(200, null)).toEqual({ ok: true });
+    expect(classifyApnsResponse(410, "Unregistered")).toMatchObject({ deactivate: true });
+    expect(classifyApnsResponse(400, "BadDeviceToken")).toMatchObject({ deactivate: true });
+    expect(classifyApnsResponse(403, "InvalidProviderToken")).toMatchObject({ deactivate: false });
+    expect(isRetryableStatus(0) && isRetryableStatus(503) && isRetryableStatus(429)).toBe(true);
+    expect(isRetryableStatus(400)).toBe(false);
+    expect(deliveryStatus(0, 0)).toBe("no_devices");
+    expect(deliveryStatus(2, 1)).toBe("partial");
+    expect(tokenTail("abcdefghijkl")).toBe("…ghijkl");
+  });
+});
+
+describe("send-push", () => {
+  it("is registered public (the DB kick carries no JWT)", () => {
+    expect(config).toMatch(/\[functions\.send-push\]\s*\nverify_jwt = false/);
+  });
+
+  it("sends only what the outbox holds: claims atomically, ignores the body", () => {
+    expect(sender).toContain('rpc("claim_push_outbox"');
+    expect(sender).toContain("await req.body?.cancel()");
+    expect(sender).not.toMatch(/req\.json\(\)/);
+  });
+
+  it("stops starting rows before the wall clock and hands them back as pending", () => {
+    expect(sender).toContain("RUN_DEADLINE_MS = 60_000");
+    expect(sender).toMatch(/update\(\{ status: "pending" \}\)/);
+  });
+
+  it("finishes a row only from 'sending' and checks every write's error", () => {
+    expect(sender).toContain('.eq("status", "sending")');
+    const writes = sender.match(/\.update\(/g)?.length ?? 0;
+    const checks = sender.match(/if \(error\) console\.error/g)?.length ?? 0;
+    expect(writes).toBe(3); // finish, release after the deadline, retire a dead token
+    expect(checks).toBe(writes);
+  });
+
+  it("never reads the topic from a secret and never logs a full token or key", () => {
+    expect(sender).not.toContain("APNS_BUNDLE_ID\")");
+    const tokenLogs = sender.split("\n").filter((l) => /console\.\w+\(/.test(l) && l.includes("push_token"));
+    expect(tokenLogs.length).toBeGreaterThan(0);
+    for (const line of tokenLogs) expect(line).toContain("tokenTail(device.push_token)");
+    expect(sender).not.toMatch(/console\.\w+\([^)]*keyP8/);
+  });
+});
+
+describe("push migration", () => {
+  it("device registry: own rows only, writes through the two RPCs", () => {
+    expect(migration).toContain("ALTER TABLE public.push_device ENABLE ROW LEVEL SECURITY");
+    expect(migration).toContain("USING (user_id = auth.uid())");
+    expect(migration).toMatch(/REVOKE ALL ON public\.push_device FROM PUBLIC, anon, authenticated;/);
+    expect(migration).toMatch(/GRANT SELECT ON public\.push_device TO authenticated;/);
+    expect(migration).toMatch(/REVOKE ALL ON FUNCTION public\.register_push_device\(text, text, text, text\) FROM PUBLIC, anon;/);
+  });
+
+  it("outbox is service-role only and claimed with SKIP LOCKED", () => {
+    expect(migration).toContain("ALTER TABLE public.push_outbox ENABLE ROW LEVEL SECURITY");
+    expect(migration).toMatch(/REVOKE ALL ON public\.push_outbox FROM PUBLIC, anon, authenticated;/);
+    expect(migration).toContain("FOR UPDATE SKIP LOCKED");
+    expect(migration).toMatch(/GRANT EXECUTE ON FUNCTION public\.claim_push_outbox\(integer\) TO service_role;/);
+    expect(migration).toContain("ON CONFLICT (dedupe_key) DO NOTHING");
+  });
+
+  it("a push problem can never fail the booking update", () => {
+    const trigger = migration.slice(
+      migration.indexOf("FUNCTION public.tg_booking_payment_push()"),
+      migration.indexOf("CREATE TRIGGER booking_payment_push"),
+    );
+    expect(trigger).toContain("EXCEPTION WHEN OTHERS");
+    expect(trigger).toContain("RETURN NULL");
+    expect(migration).toContain("AFTER UPDATE OF payment_status ON public.bookings");
+  });
+
+  it("lock-screen text never carries client data or money", () => {
+    const pushes = migration.slice(migration.indexOf("FUNCTION public.tg_booking_payment_push()"));
+    // reservation_number too: /accesscode turns it into contact details and the door code.
+    for (const field of ["full_name", "email", "phone", "total_amount", "balance_amount", "deposit_amount", "company", "reservation_number", "event_type_other"]) {
+      expect(pushes, field).not.toMatch(new RegExp(`NEW\\.${field}|b\\.${field}`));
+    }
+  });
+
+  it("9 AM Orlando reminder: cron at both UTC hours, guarded by the Orlando hour, deduped by date", () => {
+    expect(migration).toContain("'0 13,14 * * *'");
+    expect(migration).toContain("extract(hour FROM v_now) <> 9");
+    expect(migration).toContain("'staff_tomorrow:' || v_tomorrow::text");
+    expect(migration).toContain("a.response_status IS DISTINCT FROM 'rejected'");
+  });
+
+  it("tomorrow counts real bookings only (no unpaid leads)", () => {
+    const fn = migration.slice(migration.indexOf("FUNCTION public.queue_tomorrow_push"));
+    expect(fn.match(/payment_status::text NOT IN \('pending', 'failed', 'refunded'\)/g)?.length).toBe(2);
+  });
+
+  it("a 10-minute sweep wakes send-push when rows wait for a retry", () => {
+    expect(migration).toContain("'ops-push-sweep-10min', '*/10 * * * *', 'SELECT public.sweep_push_outbox();'");
+    expect(migration).toMatch(/GRANT EXECUTE ON FUNCTION public\.sweep_push_outbox\(\) TO service_role;/);
+  });
+});

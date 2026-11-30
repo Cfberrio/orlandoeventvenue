@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
+import { oevPush } from '@/lib/mobile/oevPush';
 
 interface AuthContextType {
   user: User | null;
@@ -100,6 +101,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Stable identity: useRoleSignIn lists it as an effect dependency.
   const signOut = useCallback(async () => {
+    // OEV Ops app: this phone stops getting this account's pushes first
+    // (needs the session). No-op on the website.
+    await oevPush.retirePushForSignOut();
     await supabase.auth.signOut();
     setIsAdmin(false);
   }, []);
