@@ -3,16 +3,46 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
 
+// OEV Ops iOS build (phase 5): `bun run mobile:build` sets
+// OEV_BUILD_TARGET=mobile. Output goes to dist-mobile/ (Capacitor's webDir) and
+// the Lovable-generated Supabase client is swapped for the native one, whose
+// sessions live in app storage. The website build (what Lovable publishes) is
+// unchanged: no target, no extra alias, default outDir.
+const isMobileBuild = process.env.OEV_BUILD_TARGET === "mobile";
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   server: {
     host: "::",
     port: 8080,
   },
-  plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),
-  resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
+  plugins: [
+    react(),
+    mode === "development" && componentTagger(),
+    // The app draws under the status bar (contentInset handles the top); the
+    // public site keeps its viewport, so its safe-area CSS stays at 0.
+    isMobileBuild && {
+      name: "oev-mobile-viewport",
+      transformIndexHtml: (html: string) =>
+        html.replace(
+          'content="width=device-width, initial-scale=1.0"',
+          'content="width=device-width, initial-scale=1.0, viewport-fit=cover"',
+        ),
     },
+  ].filter(Boolean),
+  resolve: {
+    alias: [
+      // Exact match only: "@/integrations/supabase/types" etc. stay as they are.
+      ...(isMobileBuild
+        ? [
+            {
+              find: /^@\/integrations\/supabase\/client$/,
+              replacement: path.resolve(__dirname, "./src/integrations/supabase/native-client.ts"),
+            },
+          ]
+        : []),
+      { find: "@", replacement: path.resolve(__dirname, "./src") },
+    ],
   },
+  build: isMobileBuild ? { outDir: "dist-mobile", emptyOutDir: true } : undefined,
 }));

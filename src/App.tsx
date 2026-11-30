@@ -45,6 +45,7 @@ import StaffLayout from "./components/staff/StaffLayout";
 import StaffProtectedRoute from "./components/staff/StaffProtectedRoute";
 import StaffLogin from "./pages/staff/StaffLogin";
 import AppEntry from "./pages/app/AppEntry";
+import { NativeRouteGuard } from "./components/mobile/NativeRouteGuard";
 import StaffBookingsList from "./pages/staff/StaffBookingsList";
 import StaffBookingDetail from "./pages/staff/StaffBookingDetail";
 import StaffSchedule from "./pages/staff/StaffSchedule";
@@ -69,6 +70,7 @@ const App = () => (
                 survives every navigation. It excludes /admin and /staff
                 itself — see TrackingRoot. */}
             <TrackingRoot />
+            <NativeRouteGuard />
             <Routes>
               <Route path="/" element={<Index />} />
               <Route path="/book" element={<Book />} />

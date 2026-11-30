@@ -6,6 +6,7 @@ import { initPixelIfAllowed, pixelPageView } from "@/lib/tracking/pixel";
 import { captureTestEventCode } from "@/lib/tracking/testMode";
 import { track } from "@/lib/tracking/track";
 import { ConsentBanner } from "./ConsentBanner";
+import { isNativePlatform } from "@/lib/mobile/platform";
 
 /**
  * Back-office prefixes that are never measured. The team's own navigation
@@ -25,7 +26,8 @@ function isExcluded(pathname: string): boolean {
  */
 export function TrackingRoot() {
   const { pathname } = useLocation();
-  const excluded = isExcluded(pathname);
+  // The iOS app (OEV Ops) is never measured: no pixel, banner or ATT prompt.
+  const excluded = isNativePlatform() || isExcluded(pathname);
 
   useEffect(
     () =>

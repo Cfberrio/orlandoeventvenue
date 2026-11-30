@@ -1,0 +1,67 @@
+import { describe, expect, it, vi } from "vitest";
+import vite from "../../../vite.config.ts?raw";
+import nativeClient from "../../integrations/supabase/native-client.ts?raw";
+import cap from "../../../capacitor.config.ts?raw";
+import infoPlist from "../../../ios/App/App/Info.plist?raw";
+import indexHtml from "../../../index.html?raw";
+import { isAllowedNativePath } from "@/components/mobile/NativeRouteGuard";
+import { apnsEnvironment, notifyNativeReady } from "./native-shell";
+
+describe("native route guard (OEV Ops app)", () => {
+  it("allows the team side only", () => {
+    for (const p of ["/app", "/admin/pipeline", "/admin/bookings/123", "/staff", "/staff/bookings/1", "/ADMIN/dashboard"]) {
+      expect(isAllowedNativePath(p), p).toBe(true);
+    }
+    for (const p of ["/", "/book", "/auth", "/staff/login", "/pricing", "/apple", "/administrator", "/staffing"]) {
+      expect(isAllowedNativePath(p), p).toBe(false);
+    }
+  });
+});
+
+describe("native shell bridge", () => {
+  it("posts oevReady only when the shell is there", () => {
+    const postMessage = vi.fn();
+    notifyNativeReady({ webkit: { messageHandlers: { oevReady: { postMessage } } } });
+    expect(postMessage).toHaveBeenCalledWith(true);
+    expect(() => notifyNativeReady({})).not.toThrow();
+  });
+
+  it("reads the APNs environment the shell published, nothing else", () => {
+    expect(apnsEnvironment({ OEVNative: { apnsEnvironment: "production" } })).toBe("production");
+    expect(apnsEnvironment({ OEVNative: { apnsEnvironment: "development" } })).toBe("development");
+    expect(apnsEnvironment({ OEVNative: { apnsEnvironment: "staging" } })).toBeNull();
+    expect(apnsEnvironment({})).toBeNull();
+  });
+});
+
+describe("mobile build wiring", () => {
+  it("swaps the generated client for the native one, exact path, mobile only", () => {
+    expect(vite).toContain("find: /^@\\/integrations\\/supabase\\/client$/");
+    expect(vite).toContain("native-client.ts");
+    expect(vite).toMatch(/isMobileBuild\s*\?\s*\[/);
+    expect(vite).toContain('outDir: "dist-mobile"');
+  });
+
+  it("the native client keeps sessions in app storage and never imports the generated client", () => {
+    expect(nativeClient).toContain("storage: authStorage()");
+    expect(nativeClient).not.toMatch(/from ["']@\/integrations\/supabase\/client["']/);
+    expect(nativeClient).not.toContain("brokeredPreviewStorage");
+  });
+
+  it("capacitor ships the bundled build for com.trellis.oev", () => {
+    expect(cap).toContain('appId: "com.trellis.oev"');
+    expect(cap).toContain('webDir: "dist-mobile"');
+    expect(cap).not.toMatch(/server:\s*\{\s*url:\s*["']http/);
+  });
+
+  it("the iOS app can open the camera and library (cleaning report photos/videos)", () => {
+    for (const key of ["NSCameraUsageDescription", "NSMicrophoneUsageDescription", "NSPhotoLibraryUsageDescription"]) {
+      expect(infoPlist).toContain(`<key>${key}</key>`);
+    }
+  });
+
+  it("the public site keeps its viewport; only the mobile build adds viewport-fit=cover", () => {
+    expect(indexHtml).not.toContain("viewport-fit=cover");
+    expect(vite).toContain("viewport-fit=cover");
+  });
+});

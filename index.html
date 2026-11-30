@@ -43,6 +43,9 @@
     window.dataLayer = window.dataLayer || [];
     function gtag(){dataLayer.push(arguments);}
     (function () {
+      // The iOS app (OEV Ops) never loads GA: the shell injects window.Capacitor first.
+      if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) return;
+      if (location.protocol === 'capacitor:') return;
       if (/^\/(admin|staff|auth|app)(\/|$)|^\/stripe\//i.test(location.pathname)) return;
       var s = document.createElement('script');
       s.async = true;
