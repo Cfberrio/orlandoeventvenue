@@ -167,6 +167,24 @@ describe("push migration", () => {
     expect(fn.match(/payment_status::text NOT IN \('pending', 'failed', 'refunded'\)/g)?.length).toBe(2);
   });
 
+  it("follow-up: pending/invoiced/failed -> paid is a new booking; refunded and cancelled never push", () => {
+    const fix = read("supabase/migrations/20261201100000_push_trigger_unpaid_origin.sql")
+      .split("\n")
+      .filter((l) => !l.trim().startsWith("--"))
+      .join("\n");
+    expect(fix).toContain("COALESCE(OLD.payment_status::text, 'pending') IN ('pending', 'invoiced', 'failed')");
+    expect(fix).not.toMatch(/IN \([^)]*'refunded'[^)]*\)\s*\n\s*AND NEW\.payment_status/);
+    expect(fix).toContain("NEW.status::text IN ('cancelled', 'declined')");
+    expect(fix).toContain("COALESCE(NEW.lifecycle_status, '') = 'cancelled'");
+    expect(fix).toContain("OLD.payment_status::text = 'deposit_paid' AND NEW.payment_status::text = 'fully_paid'");
+    expect(fix).toContain("EXCEPTION WHEN OTHERS");
+    expect(fix).toContain("v_kind || ':' || NEW.id::text || ':' || v_admin::text");
+    expect(fix).toMatch(/REVOKE ALL ON FUNCTION public\.tg_booking_payment_push\(\) FROM PUBLIC, anon, authenticated;/);
+    for (const field of ["full_name", "email", "phone", "total_amount", "balance_amount", "deposit_amount", "company", "reservation_number", "event_type_other"]) {
+      expect(fix, field).not.toMatch(new RegExp(`NEW\\.${field}`));
+    }
+  });
+
   it("a 10-minute sweep wakes send-push when rows wait for a retry", () => {
     expect(migration).toContain("'ops-push-sweep-10min', '*/10 * * * *', 'SELECT public.sweep_push_outbox();'");
     expect(migration).toMatch(/GRANT EXECUTE ON FUNCTION public\.sweep_push_outbox\(\) TO service_role;/);
