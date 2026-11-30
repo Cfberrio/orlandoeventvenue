@@ -9,7 +9,7 @@ const HOURLY_FEATURES = [
   "4-hour minimum",
 ];
 const DAILY_FEATURES = [
-  "Full 24-hour access",
+  "Access from 1 AM to 11 PM",
   "90 chairs + 10 tables",
   "Prep kitchen",
   "Two bathrooms",

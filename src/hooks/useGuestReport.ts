@@ -2,16 +2,6 @@ import { useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 
-interface BookingInfo {
-  id: string;
-  reservation_number: string;
-  full_name: string;
-  email: string;
-  phone: string;
-  event_date: string;
-  event_type: string;
-}
-
 interface GuestReportData {
   guest_name: string;
   guest_email: string;
@@ -34,33 +24,24 @@ interface ReviewData {
   comment: string;
 }
 
+/** Guest-facing text for submit_guest_report errors (window enforced on the server). */
+export function guestReportErrorMessage(message: string | undefined | null): string {
+  const msg = message || '';
+  if (msg.includes('report_window_not_open')) {
+    return 'The Guest Report opens one hour before your reservation ends. Please submit it then.';
+  }
+  if (msg.includes('report_window_closed')) {
+    return 'The Guest Report closed 6 hours after your reservation ended. Please contact us at 407-974-5979.';
+  }
+  if (msg.includes('reservation_inactive')) {
+    return 'This reservation is no longer active. Please contact us at 407-974-5979.';
+  }
+  return 'Failed to submit report. Please try again.';
+}
+
 export const useGuestReport = () => {
   const { toast } = useToast();
-  const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-
-  const lookupBooking = async (reservationNumber: string): Promise<BookingInfo | null> => {
-    setLoading(true);
-    try {
-      const { data, error } = await supabase
-        .from('bookings')
-        .select('id, reservation_number, full_name, email, phone, event_date, event_type')
-        .eq('reservation_number', reservationNumber.toUpperCase())
-        .maybeSingle();
-
-      if (error) {
-        console.error('Error looking up booking:', error);
-        return null;
-      }
-
-      return data;
-    } catch (err) {
-      console.error('Booking lookup failed:', err);
-      return null;
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const uploadMedia = async (
     bookingId: string,
@@ -157,7 +138,7 @@ export const useGuestReport = () => {
         console.error('Report submission error:', submitError);
         toast({
           title: 'Error',
-          description: 'Failed to submit report. Please try again.',
+          description: guestReportErrorMessage(submitError.message),
           variant: 'destructive',
         });
         return false;
@@ -221,9 +202,7 @@ export const useGuestReport = () => {
   };
 
   return {
-    loading,
     submitting,
-    lookupBooking,
     submitReport,
   };
 };

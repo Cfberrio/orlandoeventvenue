@@ -126,7 +126,7 @@ const BookingTypeStep = ({ data, updateData, onNext }: BookingTypeStepProps) => 
                       htmlFor="daily"
                       className="flex-1 cursor-pointer"
                     >
-                      <div className="font-semibold">Daily Rental (24 hours)</div>
+                      <div className="font-semibold">Daily Rental (1 AM – 11 PM)</div>
                       <div className="text-sm text-muted-foreground">
                         ${p.daily_rate} for full day
                       </div>
