@@ -4795,6 +4795,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_active_staff: { Args: { _user_id: string }; Returns: boolean }
       is_admin_or_staff: { Args: { _user_id: string }; Returns: boolean }
       lifecycle_moves_due: {
         Args: never
