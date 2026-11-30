@@ -4,12 +4,12 @@ import { buildPricingRates, FALLBACK_RATES } from "@/lib/bookingPricing";
 
 export interface VenuePricingItem {
   id: string;
-  category: "rental" | "package" | "service" | "fee";
+  category: "rental" | "package" | "service" | "bar_service" | "fee";
   item_key: string;
   label: string;
   description: string | null;
   price: number;
-  price_unit: "per_hour" | "per_unit" | "flat" | "percentage";
+  price_unit: "per_hour" | "per_unit" | "per_guest" | "flat" | "percentage";
   extra_fee: number;
   is_active: boolean;
   sort_order: number;

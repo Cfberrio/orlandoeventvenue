@@ -125,6 +125,10 @@ verify_jwt = false
 [functions.create-addon-invoice]
 verify_jwt = false
 
+# E-1 (86e40ach2): admin-only; authorizeAdminOrService checks the caller.
+[functions.update-booking-services]
+verify_jwt = false
+
 [functions.create-invoice]
 verify_jwt = false
 

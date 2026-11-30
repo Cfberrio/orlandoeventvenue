@@ -25,6 +25,12 @@ export interface PricingRates {
   tablecloth_cleaning_fee: number;
   deposit_percentage: number;
   processing_fee: number;
+  /**
+   * E-2: catalog labels by item_key (e.g. package_basic -> "Basic A/V Package"),
+   * so a label edited on the admin Pricing page reaches the invoice lines.
+   * Optional: rates stored in older snapshots have none.
+   */
+  labels?: Record<string, string>;
 }
 
 export interface CouponTerms {
@@ -128,6 +134,7 @@ export interface VenuePricingRow {
   item_key: string;
   price: number | string;
   extra_fee?: number | string | null;
+  label?: string | null;
 }
 
 /** Active venue_pricing rows -> rates. Unknown keys are ignored. */
@@ -135,6 +142,9 @@ export function buildPricingRates(rows: VenuePricingRow[]): PricingRates {
   const map: PricingRates = { ...FALLBACK_RATES };
   for (const row of rows) {
     const price = Number(row.price);
+    if (typeof row.label === "string" && row.label.trim() !== "" && row.item_key.startsWith("package_")) {
+      map.labels = { ...(map.labels ?? {}), [row.item_key]: row.label.trim() };
+    }
     switch (row.item_key) {
       case "hourly_rate": map.hourly_rate = price; break;
       case "daily_rate": map.daily_rate = price; break;
@@ -249,6 +259,12 @@ const PACKAGE_LABELS: Record<Exclude<PackageKey, "none">, string> = {
   workshop: "Workshop/Streaming Package",
 };
 
+/** Catalog label of a package when the rates carry one, else the default. */
+export function packageLabel(pkg: PackageKey, rates?: Pick<PricingRates, "labels"> | null): string {
+  if (pkg === "none") return "Package";
+  return rates?.labels?.[`package_${pkg}`] || PACKAGE_LABELS[pkg] || "Package";
+}
+
 // ---------------------------------------------------------------------------
 // The calculation
 // ---------------------------------------------------------------------------
@@ -294,7 +310,7 @@ export function computeBookingPrice(
   const lineDefs: Array<{ key: LineKey; label: string; gross: number }> = [
     { key: "base_rental", label: "Base Rental", gross: baseCents },
     { key: "cleaning_fee", label: "Cleaning Fee", gross: cleaningCents },
-    { key: "package", label: pkg === "none" ? "Package" : PACKAGE_LABELS[pkg], gross: packageCents },
+    { key: "package", label: packageLabel(pkg, rates), gross: packageCents },
     { key: "bar", label: input.barLabel ? `Bar Service: ${input.barLabel}` : "Bar Service", gross: barCents },
     { key: "add_ons", label: "Add-ons & Optional Services", gross: addOnCents },
   ];

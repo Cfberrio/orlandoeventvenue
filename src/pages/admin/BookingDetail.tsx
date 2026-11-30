@@ -4,6 +4,7 @@ import { RecordPaymentDialog } from "@/components/admin/RecordPaymentDialog";
 import { RefundReviewCard } from "@/components/admin/RefundReviewCard";
 import { EventCloseCard } from "@/components/admin/EventCloseCard";
 import { RescheduleReviewCards } from "@/components/admin/RescheduleReviewCards";
+import { EditServicesCard } from "@/components/admin/EditServicesDialog";
 import { amountDue, type ChargeableBooking, type ChargedAddon, formatMoney, paymentRows, totalCharged } from "@/lib/paymentSummary";
 import { supabase } from "@/integrations/supabase/client";
 import { validateProductionTimes, type ProductionPackage } from "./productionValidation";
@@ -970,6 +971,7 @@ export default function BookingDetail() {
           <EventCloseCard booking={booking} />
           <RefundReviewCard booking={booking} />
           <RescheduleReviewCards booking={booking} />
+          <EditServicesCard booking={booking} />
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Contact Information */}
             <Card className="border-l-4 border-l-blue-500">

@@ -42,6 +42,9 @@ const TWIN_FIELDS = [
   "tablecloth_quantity",
   "bar_package",
   "bar_guest_count",
+  // E-1: a services-change adjustment is only the twin of itself.
+  "money_review_id",
+  "adjustment_amount",
 ] as const;
 
 type AddonInvoiceRow = Record<string, unknown> & { id: string; booking_id: string };
@@ -349,6 +352,51 @@ serve(withBuild(async (req: Request) => {
       );
     }
 
+    // E-1 (86e40ach2): a services-change adjustment carries ONE generic line
+    // whose amount must equal the services price review it was created from
+    // (admin_create_services_invoice). Nothing else may ride on it, and the
+    // amount is never taken from the browser.
+    const adjustmentAmount = invoice.adjustment_amount == null ? null : Number(invoice.adjustment_amount);
+    if (adjustmentAmount != null) {
+      const hasOtherItems =
+        (invoice.package && invoice.package !== "none") ||
+        invoice.setup_breakdown ||
+        (invoice.tablecloths && Number(invoice.tablecloth_quantity) > 0) ||
+        ((invoice as { bar_package?: string }).bar_package ?? "none") !== "none";
+      if (hasOtherItems || !invoice.money_review_id || !(adjustmentAmount >= 0.5)) {
+        return new Response(
+          JSON.stringify({ error: "This adjustment invoice is malformed. Create it again from the booking." }),
+          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+      const { data: review, error: reviewError } = await supabase
+        .from("booking_money_reviews")
+        .select("id, booking_id, kind, status, decision, details, decision_details")
+        .eq("id", invoice.money_review_id)
+        .maybeSingle();
+      if (reviewError || !review) {
+        return new Response(
+          JSON.stringify({ error: "Could not load the price difference this invoice charges. No link was sent." }),
+          { status: reviewError ? 500 : 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+      const reviewDelta = Math.round(Number(review.details?.delta ?? 0) * 100);
+      if (
+        review.booking_id !== invoice.booking_id ||
+        review.kind !== "services_price" ||
+        review.status !== "resolved" ||
+        review.decision !== "charged_separately" ||
+        review.decision_details?.invoice_id !== invoice.id ||
+        reviewDelta !== Math.round(adjustmentAmount * 100) ||
+        Math.round(Number(invoice.total_amount) * 100) !== reviewDelta
+      ) {
+        return new Response(
+          JSON.stringify({ error: "This invoice no longer matches the price difference it was created for. No link was sent." }),
+          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+    }
+
     // M-18 (86e40ach2): the server prices the package and the bar from the
     // live price list; it used to charge whatever the browser stored on the
     // row (bar rates were hardcoded in the dialog). A mismatch means the
@@ -488,6 +536,24 @@ serve(withBuild(async (req: Request) => {
         cat: "bar_service", type: barPackage, amount: barSubtotal, qty: barGuestCount, unit: barRate,
         label: `Bar Service: ${barLabel}`,
       });
+    }
+
+    if (adjustmentAmount != null) {
+      const adjustmentLabel = String(invoice.adjustment_label || "Service changes").slice(0, 200);
+      const adjustmentCents = Math.round(adjustmentAmount * 100);
+      stripeLineItems.push({
+        price_data: {
+          currency: "usd",
+          product_data: {
+            name: adjustmentLabel,
+            description: `Difference after updating the services of your event on ${event_date}`,
+          },
+          unit_amount: adjustmentCents,
+        },
+        quantity: 1,
+      });
+      emailLineItems.push({ label: adjustmentLabel, amount: `$${(adjustmentCents / 100).toFixed(2)}` });
+      pricedLines.push({ cat: "addon", type: "service_change", amount: adjustmentCents / 100, label: adjustmentLabel });
     }
 
     if (stripeLineItems.length === 0) {

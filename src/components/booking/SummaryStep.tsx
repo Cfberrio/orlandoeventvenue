@@ -8,6 +8,7 @@ import { Edit, Tag, Check, X, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { usePricing } from "@/hooks/usePricing";
 import { useBarPackages, getBarLabel } from "@/hooks/useBarPackages";
+import { serviceLabel } from "@/lib/serviceCatalog";
 import { checkCouponForBooking, computeBookingPrice, feeCentsFor, toCents, type CouponTerms } from "@/lib/bookingPricing";
 
 interface SummaryStepProps {
@@ -19,7 +20,7 @@ interface SummaryStepProps {
 }
 
 const SummaryStep = ({ data, updateData, onNext, onBack, goToStep }: SummaryStepProps) => {
-  const { pricing: p, isLoading: pricingLoading } = usePricing();
+  const { pricing: p, items: catalog, isLoading: pricingLoading } = usePricing();
   const { packages: barPackages } = useBarPackages();
   const [discountCode, setDiscountCode] = useState("");
   // Terms of the validated code. The dollar amount is computed by the shared
@@ -127,11 +128,12 @@ const SummaryStep = ({ data, updateData, onNext, onBack, goToStep }: SummaryStep
     });
   }, [data, updateData, appliedDiscount, p, pricingLoading]);
 
+  // E-2: names come from the admin Pricing page (catalog).
   const packageNames: Record<string, string> = {
     none: "No Package",
-    basic: "Basic Package",
-    led: "LED Package",
-    workshop: "Workshop Package",
+    basic: serviceLabel(catalog, "package_basic"),
+    led: serviceLabel(catalog, "package_led"),
+    workshop: serviceLabel(catalog, "package_workshop"),
   };
 
   const eventTypeNames: Record<string, string> = {
@@ -232,10 +234,10 @@ const SummaryStep = ({ data, updateData, onNext, onBack, goToStep }: SummaryStep
                   <span> ({data.packageStartTime} - {data.packageEndTime})</span>
                 )}
               </p>
-              {data.setupBreakdown && <p>• Setup & Breakdown of Chairs/Tables</p>}
+              {data.setupBreakdown && <p>• {serviceLabel(catalog, "setup_breakdown")}</p>}
               {data.tablecloths && (
                 <p>
-                  • Tablecloth Rental ({data.tableclothQuantity} tablecloths)
+                  • {serviceLabel(catalog, "tablecloth_rental")} ({data.tableclothQuantity} tablecloths)
                 </p>
               )}
               {data.barPackage && data.barPackage !== "none" && (

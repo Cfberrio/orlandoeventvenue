@@ -65,7 +65,7 @@ export async function authorizeCaller(
 export async function loadPricingRates(supabase: Supabase): Promise<PricingRates> {
   const { data, error } = await supabase
     .from("venue_pricing")
-    .select("item_key, price, extra_fee")
+    .select("item_key, price, extra_fee, label")
     .eq("is_active", true);
   if (error) throw new Error(`venue_pricing read failed: ${error.message}`);
   return buildPricingRates(data ?? []);
@@ -82,12 +82,16 @@ export function requiredPriceKeys(b: {
   setup_breakdown?: boolean | null;
   tablecloths?: boolean | null;
   tablecloth_quantity?: number | null;
+  bar_package?: string | null;
 }): string[] {
   const keys = ["cleaning_fee", "deposit_percentage", "processing_fee"];
   keys.push(b.booking_type === "daily" ? "daily_rate" : "hourly_rate");
   if (b.package && b.package !== "none") keys.push(`package_${b.package}`);
   if (b.setup_breakdown) keys.push("setup_breakdown");
   if (b.tablecloths && Number(b.tablecloth_quantity || 0) > 0) keys.push("tablecloth_rental");
+  // E-2: a bar package turned off in Pricing must not be charged at the old
+  // hardcoded rate get_bar_package_rate falls back to.
+  if (b.bar_package && b.bar_package !== "none") keys.push(b.bar_package);
   return keys;
 }
 
