@@ -12,7 +12,7 @@
 /**
  * Guest Report window (Luis 2026-11-30): opens this many hours before the
  * event end and stays open this many hours after it. Same numbers as
- * get_guest_report_window / submit_guest_report (20261130190000).
+ * get_guest_report_window / submit_guest_report (20261201100000).
  */
 export const GUEST_REPORT_OPENS_HOURS_BEFORE_END = 1;
 export const GUEST_REPORT_WINDOW_HOURS = 6;
