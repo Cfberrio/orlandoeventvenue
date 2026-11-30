@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { likeLiteral } from "../_shared/like-literal.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { authorizeInternalCaller, callerRefusal } from "../_shared/caller-auth.ts";
 
@@ -25,11 +26,6 @@ const MAX_LEADS_PER_RUN = 50;
 // send-discount-email (UPDATE popup_leads SET email_N_sent_at = now() WHERE
 // email_N_sent_at IS NULL RETURNING), so two overlapping runs can never send
 // the same email twice. The coupon and recipient come from the lead row there.
-
-/** Escape LIKE wildcards so an address with _ or % matches only itself. */
-function likeLiteral(value: string): string {
-  return value.replace(/[\\%_]/g, (c) => `\\${c}`);
-}
 
 /** Case-insensitive: has this address booked (any booking not cancelled)? */
 async function hasBooked(supabase: any, email: string): Promise<boolean> {

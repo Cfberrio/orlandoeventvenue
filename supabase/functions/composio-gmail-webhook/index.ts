@@ -4,6 +4,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { emailBodyToText } from "../_shared/email-body.ts";
+import { likeLiteral } from "../_shared/like-literal.ts";
 import { loadVenueServices } from "../_shared/venue-grounding.ts";
 import {
   type ContactFormFields,
@@ -212,7 +213,7 @@ async function loadOevBookingContext(supabase: any, email: string) {
   try {
     const { data } = await supabase.from("bookings")
       .select("reservation_number, event_date, start_time, end_time, booking_type, event_type, number_of_guests, status, payment_status, total_amount, deposit_amount, balance_amount, lifecycle_status")
-      .ilike("email", email).gte("event_date", since).order("event_date").limit(5);
+      .ilike("email", likeLiteral(email)).gte("event_date", since).order("event_date").limit(5);
     return data?.length ? data : null;
   } catch (e) { console.error("booking context error", e); return null; }
 }

@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { likeLiteral } from "../_shared/like-literal.ts";
 
 const GHL_BASE = "https://services.leadconnectorhq.com";
 const GHL_VERSION = "2021-07-28";
@@ -245,7 +246,7 @@ async function loadOevBookingContext(supabase: any, contact: any) {
   try {
     if (email) {
       const { data } = await supabase.from("bookings").select(sel)
-        .ilike("email", email).gte("event_date", since)
+        .ilike("email", likeLiteral(email)).gte("event_date", since)
         .order("event_date").limit(5);
       rows = data ?? [];
     }
