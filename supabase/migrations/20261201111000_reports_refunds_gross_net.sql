@@ -700,7 +700,7 @@ DECLARE
   v_def text := pg_get_functiondef('public.admin_record_refund_decision(uuid, numeric, text, text, timestamptz, text)'::regprocedure);
   v_cap_anchor text := E'  IF p_amount >= v_total - 0.01 THEN\n';
   v_ins_anchor text := E'  PERFORM public._sync_cancelled_payment_status(p_booking_id);\n';
-  v_cap text := E'  -- booking_refunds (20261201101000) is the one record of refunded money.\n'
+  v_cap text := E'  -- booking_refunds (20261201111000) is the one record of refunded money.\n'
     || E'  IF p_amount > 0 THEN\n'
     || E'    IF p_method = ''stripe'' AND EXISTS (SELECT 1 FROM public.booking_refunds br\n'
     || E'               WHERE br.stripe_refund_id = v_reference AND br.booking_id <> p_booking_id) THEN\n'

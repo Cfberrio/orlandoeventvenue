@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 // against production by supabase/tests/staffing_roles_scenarios.sql (S1-S14,
 // always rolls back); these checks keep the migration from silently regressing.
 const read = (p: string) => readFileSync(resolve(process.cwd(), p), "utf8");
-const mig = read("supabase/migrations/20261201102000_staffing_roles_pay_rates.sql");
+const mig = read("supabase/migrations/20261201112000_staffing_roles_pay_rates.sql");
 const section = (from: string, to: string) => mig.slice(mig.indexOf(from), mig.indexOf(to, mig.indexOf(from)));
 
 describe("readiness: staffing per booking", () => {

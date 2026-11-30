@@ -1,5 +1,5 @@
 // Staffing per booking (Luis, 2026-11-30). The database owns the rule
-// (evaluate_booking_readiness, migration 20261201102000); this file mirrors it
+// (evaluate_booking_readiness, migration 20261201112000); this file mirrors it
 // so the Staff tab can say what is still missing before the server answers.
 //
 // - no_staff_needed: staff is not required for Pre-Event Ready.

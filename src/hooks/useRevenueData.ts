@@ -6,7 +6,7 @@ import { type CancelledReservation, type RefundMethod, toCancelledReservation } 
  * Revenue Data Hook
  *
  * Every Reports number comes from one ledger in the DB
- * (_revenue_ledger_unchecked, migrations 20261119140000 + 20261201101000),
+ * (_revenue_ledger_unchecked, migrations 20261119140000 + 20261201111000),
  * dated by the Orlando day the money moved:
  *   Collected (net) = booking revenue lines + standalone/recurring invoices
  *   Card fees       = what guests paid on top (deposit/balance/add-on/invoice)

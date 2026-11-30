@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 // (daily = monthly = export = summary to the cent; refund cap, idempotency,
 // grants). These checks keep the migration from regressing.
 const read = (p: string) => readFileSync(resolve(process.cwd(), p), "utf8");
-const mig = read("supabase/migrations/20261201101000_reports_refunds_gross_net.sql");
+const mig = read("supabase/migrations/20261201111000_reports_refunds_gross_net.sql");
 const section = (from: string, to: string) => {
   const start = mig.indexOf(from);
   expect(start).toBeGreaterThanOrEqual(0);

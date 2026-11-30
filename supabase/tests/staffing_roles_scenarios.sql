@@ -1,6 +1,6 @@
 -- =============================================================================
 -- Regression scenarios: staffing per booking + assignment pay rates (2026-11-30)
--- Migration under test: supabase/migrations/20261201102000_staffing_roles_pay_rates.sql
+-- Migration under test: supabase/migrations/20261201112000_staffing_roles_pay_rates.sql
 --
 -- SAFE TO RUN AGAINST PRODUCTION: the block ALWAYS ends in RAISE EXCEPTION,
 -- so every row it creates (test bookings, assignments, pay lines, events,

@@ -1,5 +1,5 @@
 // Revenue Reports money buckets (Luis, 2026-11-30). Pure functions, no I/O.
-// The database is the authority (migration 20261201101000); this mirrors its
+// The database is the authority (migration 20261201111000); this mirrors its
 // rules so the views add up the same way and the refund form can say no early.
 //
 //   Net    = booking revenue + invoices (website / internal money OEV collected)

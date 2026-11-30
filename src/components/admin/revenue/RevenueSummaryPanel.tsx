@@ -48,7 +48,7 @@ export default function RevenueSummaryPanel({ summary, isLoading, error }: Props
     `Bookings ${money(s.booking_revenue)} (${s.booking_count})`,
     `Invoices ${money(s.invoice_revenue)} (${s.invoice_count})`,
   ];
-  // Older DB (before 20261201101000) has no cancelled_* columns: fall back.
+  // Older DB (before 20261201111000) has no cancelled_* columns: fall back.
   const cancelledCollected = Number(s.cancelled_collected ?? s.cancelled_unrecorded_amount ?? 0);
   const cancelledRefunded = Number(s.cancelled_refunded ?? 0);
   const cancelledHeld = heldAmount(cancelledCollected, cancelledRefunded);
