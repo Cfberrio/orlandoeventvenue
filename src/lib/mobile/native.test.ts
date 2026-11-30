@@ -4,7 +4,7 @@ import nativeClient from "../../integrations/supabase/native-client.ts?raw";
 import cap from "../../../capacitor.config.ts?raw";
 import infoPlist from "../../../ios/App/App/Info.plist?raw";
 import indexHtml from "../../../index.html?raw";
-import { isAllowedNativePath } from "@/components/mobile/NativeRouteGuard";
+import { isAllowedNativePath } from "./nativeRoutes";
 import { apnsEnvironment, notifyNativeReady } from "./native-shell";
 
 describe("native route guard (OEV Ops app)", () => {

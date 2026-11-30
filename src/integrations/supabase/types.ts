@@ -2667,6 +2667,102 @@ export type Database = {
         }
         Relationships: []
       }
+      push_device: {
+        Row: {
+          active: boolean
+          app_id: string
+          created_at: string
+          deactivated_reason: string | null
+          environment: string
+          id: string
+          last_seen_at: string
+          platform: string
+          push_token: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          active?: boolean
+          app_id: string
+          created_at?: string
+          deactivated_reason?: string | null
+          environment: string
+          id?: string
+          last_seen_at?: string
+          platform: string
+          push_token: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          active?: boolean
+          app_id?: string
+          created_at?: string
+          deactivated_reason?: string | null
+          environment?: string
+          id?: string
+          last_seen_at?: string
+          platform?: string
+          push_token?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      push_outbox: {
+        Row: {
+          attempts: number
+          body: string
+          claimed_at: string | null
+          created_at: string
+          dedupe_key: string
+          devices_attempted: number
+          devices_ok: number
+          id: string
+          kind: string
+          last_error: string | null
+          path: string
+          sent_at: string | null
+          status: string
+          title: string
+          user_id: string
+        }
+        Insert: {
+          attempts?: number
+          body: string
+          claimed_at?: string | null
+          created_at?: string
+          dedupe_key: string
+          devices_attempted?: number
+          devices_ok?: number
+          id?: string
+          kind: string
+          last_error?: string | null
+          path: string
+          sent_at?: string | null
+          status?: string
+          title: string
+          user_id: string
+        }
+        Update: {
+          attempts?: number
+          body?: string
+          claimed_at?: string | null
+          created_at?: string
+          dedupe_key?: string
+          devices_attempted?: number
+          devices_ok?: number
+          id?: string
+          kind?: string
+          last_error?: string | null
+          path?: string
+          sent_at?: string | null
+          status?: string
+          title?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       recurring_access_codes: {
         Row: {
           created_at: string
@@ -4008,6 +4104,7 @@ export type Database = {
         Args: { p_role: string; p_type: string }
         Returns: boolean
       }
+      _kick_push: { Args: never; Returns: undefined }
       _kick_staff_notices: { Args: never; Returns: undefined }
       _lifecycle_transition_allowed: {
         Args: { p_from: string; p_to: string }
@@ -4031,6 +4128,17 @@ export type Database = {
           p_start: string
         }
         Returns: Json
+      }
+      _queue_push: {
+        Args: {
+          p_body: string
+          p_dedupe_key: string
+          p_kind: string
+          p_path: string
+          p_title: string
+          p_user_id: string
+        }
+        Returns: boolean
       }
       _queue_staff_notice: {
         Args: {
@@ -4305,6 +4413,32 @@ export type Database = {
         }
         Returns: boolean
       }
+      claim_push_outbox: {
+        Args: { p_limit?: number }
+        Returns: {
+          attempts: number
+          body: string
+          claimed_at: string | null
+          created_at: string
+          dedupe_key: string
+          devices_attempted: number
+          devices_ok: number
+          id: string
+          kind: string
+          last_error: string | null
+          path: string
+          sent_at: string | null
+          status: string
+          title: string
+          user_id: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "push_outbox"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       claim_recurring_invoice: {
         Args: { p_expected_next_send: string; p_invoice_id: string }
         Returns: boolean
@@ -4370,6 +4504,7 @@ export type Database = {
           wifi_password: string
         }[]
       }
+      get_admin_login_user_id: { Args: { p_email: string }; Returns: string }
       get_bar_package_label: { Args: { p_package: string }; Returns: string }
       get_bar_package_rate: { Args: { p_package: string }; Returns: number }
       get_daily_generated_revenue: {
@@ -4753,6 +4888,46 @@ export type Database = {
           payment_days: number
         }[]
       }
+      get_staff_booking_detail: {
+        Args: { p_booking_id: string }
+        Returns: Json
+      }
+      get_staff_bookings: {
+        Args: { p_from?: string; p_to?: string }
+        Returns: {
+          assignment_id: string
+          assignment_role: string
+          assignment_status: string
+          assignment_type: string
+          bar_client_phone_released: boolean
+          bar_customer_contacted: boolean
+          bar_guest_count: number
+          bar_package: string
+          bar_package_label: string
+          booking_id: string
+          booking_type: string
+          company: string
+          customer_contact_due_at: string
+          customer_contacted: boolean
+          end_time: string
+          event_date: string
+          event_type: string
+          event_type_other: string
+          full_name: string
+          lifecycle_status: string
+          number_of_guests: number
+          package: string
+          package_end_time: string
+          package_start_time: string
+          reservation_number: string
+          response_due_at: string
+          response_status: string
+          scheduled_date: string
+          scheduled_end_time: string
+          scheduled_start_time: string
+          start_time: string
+        }[]
+      }
       get_staff_payroll_line_items: {
         Args: { p_end_date: string; p_staff_id: string; p_start_date: string }
         Returns: {
@@ -4836,6 +5011,7 @@ export type Database = {
         Args: { p_assignment_id: string; p_is_historical?: boolean }
         Returns: undefined
       }
+      queue_tomorrow_push: { Args: { p_force?: boolean }; Returns: number }
       recompute_booking_readiness: {
         Args: { p_booking_id: string; p_source?: string }
         Returns: Json
@@ -4843,6 +5019,15 @@ export type Database = {
       recurring_month_occurrence: {
         Args: { p_day: number; p_month_start: string }
         Returns: string
+      }
+      register_push_device: {
+        Args: {
+          p_app_id: string
+          p_environment: string
+          p_platform: string
+          p_token: string
+        }
+        Returns: undefined
       }
       reschedule_booking: {
         Args: {
@@ -4908,6 +5093,7 @@ export type Database = {
         }
         Returns: Json
       }
+      sweep_push_outbox: { Args: never; Returns: boolean }
       transition_booking: {
         Args: {
           p_booking_id: string
@@ -4917,6 +5103,15 @@ export type Database = {
           p_to: string
         }
         Returns: Json
+      }
+      unregister_push_device: {
+        Args: {
+          p_app_id: string
+          p_platform: string
+          p_reason?: string
+          p_token: string
+        }
+        Returns: boolean
       }
       unsubscribe_lead: { Args: { p_token: string }; Returns: Json }
       untracked_driver_license_objects: {

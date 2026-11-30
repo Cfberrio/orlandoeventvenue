@@ -46,6 +46,7 @@ import StaffProtectedRoute from "./components/staff/StaffProtectedRoute";
 import StaffLogin from "./pages/staff/StaffLogin";
 import AppEntry from "./pages/app/AppEntry";
 import { NativeRouteGuard } from "./components/mobile/NativeRouteGuard";
+import { NativePush } from "./components/mobile/NativePush";
 import StaffBookingsList from "./pages/staff/StaffBookingsList";
 import StaffBookingDetail from "./pages/staff/StaffBookingDetail";
 import StaffSchedule from "./pages/staff/StaffSchedule";
@@ -71,6 +72,7 @@ const App = () => (
                 itself — see TrackingRoot. */}
             <TrackingRoot />
             <NativeRouteGuard />
+            <NativePush />
             <Routes>
               <Route path="/" element={<Index />} />
               <Route path="/book" element={<Book />} />

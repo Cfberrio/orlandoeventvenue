@@ -41,6 +41,7 @@ export default defineConfig({
       "supabase/functions/_tests/like-literal.test.ts",
       "supabase/functions/_tests/services-change.test.ts",
       "supabase/functions/_tests/edit-services-catalog.test.ts",
+      "supabase/functions/_tests/ops-push.test.ts",
     ],
   },
 });
