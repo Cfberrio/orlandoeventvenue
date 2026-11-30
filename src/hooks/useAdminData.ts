@@ -215,6 +215,11 @@ export interface StaffAssignment {
   response_at?: string | null;
   response_due_at?: string | null;
   auto_rejected?: boolean | null;
+  // E-6 + 2026-11-30: pay agreed on the assignment (admin_set_assignment_pay).
+  pay_override_mode?: "override" | "excluded" | "hourly" | null;
+  pay_override_amount?: number | null;
+  pay_hourly_rate?: number | null;
+  pay_label?: string | null;
   created_at: string;
   updated_at: string;
   staff_member?: StaffMember;
@@ -657,6 +662,8 @@ export interface ReadinessRequirement {
   code: "checklist_incomplete" | "no_staff" | "staff_pending" | "staff_rejected" | string;
   message: string;
   staff?: string[];
+  /** Required roles with nobody pending or accepted (staffing per booking). */
+  roles?: string[];
 }
 
 export interface BookingReadiness {
@@ -665,6 +672,10 @@ export interface BookingReadiness {
   staff_exempt: boolean;
   staff_total: number;
   staff_accepted: number;
+  /** none = "No staff needed", roles = per-role rule, legacy = everyone assigned accepts. */
+  staffing_mode?: "none" | "roles" | "legacy";
+  required_roles?: string[];
+  no_staff_needed?: boolean;
   lifecycle_status: string;
   unmet: ReadinessRequirement[];
 }

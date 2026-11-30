@@ -11,7 +11,7 @@ import { Users, Plus, Edit, Filter } from "lucide-react";
 import { useStaffMembers, useCreateStaffMember, useUpdateStaffMember } from "@/hooks/useAdminData";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
-import { PAYROLL_TYPES, payExplanation, rateField, staffPayValues, validateStaffPay, type PayrollType } from "@/lib/staffPay";
+import { PAYROLL_TYPES, payExplanation, rateField, staffPayValues, staffRoleOptions, validateStaffPay, type PayrollType } from "@/lib/staffPay";
 import { staffSaveErrorMessage } from "@/lib/staffForm";
 
 const staffRoles = ["Custodial", "Production", "Assistant", "Bar Vendor"];
@@ -292,7 +292,9 @@ export default function Staff() {
                       {staff.payroll_type === "hourly" ? (
                         `$${Number(staff.hourly_rate ?? 0).toFixed(2)}/h`
                       ) : staff.payroll_type === "per_assignment" ? (
-                        staff.role === "Bar Vendor" ? `$${Number(staff.hourly_rate ?? 0).toFixed(2)} per event` : "Per event"
+                        staff.role === "Bar Vendor" || (staff.role === "Assistant" && Number(staff.hourly_rate ?? 0) > 0)
+                          ? `$${Number(staff.hourly_rate ?? 0).toFixed(2)} per event`
+                          : "Per event"
                       ) : (
                         <span className="text-amber-600">Not paid</span>
                       )}
@@ -334,9 +336,10 @@ export default function Staff() {
                                   <SelectValue placeholder="Select role" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  {staffRoles.map((role) => (
+                                  {staffRoleOptions(staffRoles, formRole).map((role) => (
                                     <SelectItem key={role} value={role}>
                                       {role.replace(/_/g, " ")}
+                                      {!staffRoles.includes(role) && " (old role: pick Custodial or another)"}
                                     </SelectItem>
                                   ))}
                                 </SelectContent>

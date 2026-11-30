@@ -93,6 +93,11 @@ export interface StandaloneAssignmentData {
   celebration_surcharge?: number;
   notes?: string;
   status: 'assigned' | 'in_progress' | 'completed';
+  /**
+   * 2026-11-30: a non-cleaning job paid by the hour (e.g. setup, bar, extra
+   * production). Pay = scheduled hours x rate, shown under this label.
+   */
+  hourly?: { rate: number; label: string; role: string };
 }
 
 export function usePayrollData() {
@@ -158,15 +163,19 @@ export function usePayrollData() {
    * Create standalone assignment
    */
   const createStandaloneAssignment = async (data: StandaloneAssignmentData) => {
+    const hourly = data.hourly;
     const { data: assignment, error } = await supabase
       .from('booking_staff_assignments')
       .insert({
         booking_id: null, // Standalone
         staff_id: data.staff_id,
-        assignment_type: 'cleaning',
-        assignment_role: 'cleaner',
-        cleaning_type: data.cleaning_type,
-        celebration_surcharge: data.celebration_surcharge || 0,
+        assignment_type: hourly ? 'support' : 'cleaning',
+        assignment_role: hourly ? hourly.role : 'cleaner',
+        cleaning_type: hourly ? null : data.cleaning_type,
+        celebration_surcharge: hourly ? 0 : data.celebration_surcharge || 0,
+        ...(hourly
+          ? { pay_override_mode: 'hourly', pay_hourly_rate: hourly.rate, pay_label: hourly.label.trim() }
+          : {}),
         scheduled_date: data.scheduled_date,
         scheduled_start_time: data.scheduled_start_time,
         scheduled_end_time: data.scheduled_end_time,

@@ -84,6 +84,7 @@ import {
   type StaffAssignment,
 } from "@/hooks/useAdminData";
 import PreEventReadinessCard from "@/components/admin/PreEventReadinessCard";
+import BookingStaffingCard from "@/components/admin/BookingStaffingCard";
 import { readinessToastText } from "@/lib/bookingReadiness";
 import CreateAddonInvoiceDialog from "@/components/admin/CreateAddonInvoiceDialog";
 import BookingEditDialog from "@/components/admin/BookingEditDialog";
@@ -1509,6 +1510,7 @@ export default function BookingDetail() {
 
         {/* Staff Assignments Tab */}
         <TabsContent value="staff">
+          <BookingStaffingCard bookingId={booking.id} />
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center justify-between">

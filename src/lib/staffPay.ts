@@ -6,6 +6,14 @@
 // - per_assignment: Bar Vendor gets hourly_rate as a flat fee per event;
 //   Assistant gets $80; Custodial is paid by cleaning type ($40/$80/$150).
 // - none: no payroll lines are ever generated.
+//
+// 2026-11-30 fixes:
+// - staff_members.hourly_rate is NOT NULL (default 0). E-5 sent null for
+//   "none" and "per event" (non-bar), so every save of those staff failed
+//   with 23502 and the office could not enter pay for the "none" staff.
+//   Unused rates are now stored as 0.
+// - Assistant on "per event" may carry its own flat fee (empty = $80), the
+//   same rule as populate_staff_payroll_items.
 
 export type PayrollType = "none" | "hourly" | "per_assignment";
 
@@ -15,10 +23,15 @@ export const PAYROLL_TYPES: { value: PayrollType; label: string }[] = [
   { value: "none", label: "Not paid through payroll" },
 ];
 
+export const ASSISTANT_DEFAULT_FEE = 80;
+
 /** Whether the rate field applies, and what it means, for this pay type + role. */
-export function rateField(payrollType: PayrollType, role: string): { label: string } | null {
+export function rateField(payrollType: PayrollType, role: string): { label: string; optional?: boolean } | null {
   if (payrollType === "hourly") return { label: "Hourly rate ($ per hour) *" };
   if (payrollType === "per_assignment" && role === "Bar Vendor") return { label: "Flat fee per event ($) *" };
+  if (payrollType === "per_assignment" && role === "Assistant") {
+    return { label: `Flat fee per event ($, empty = $${ASSISTANT_DEFAULT_FEE})`, optional: true };
+  }
   return null;
 }
 
@@ -33,7 +46,9 @@ export function payExplanation(payrollType: PayrollType, role: string, rate: num
   if (role === "Bar Vendor") {
     return rate && rate > 0 ? `Paid a flat $${rate.toFixed(2)} per event.` : "Enter the flat fee per event.";
   }
-  if (role === "Assistant") return "Paid a flat $80 per event.";
+  if (role === "Assistant") {
+    return `Paid a flat $${(rate && rate > 0 ? rate : ASSISTANT_DEFAULT_FEE).toFixed(2)} per event.`;
+  }
   if (role === "Custodial") return "Paid by cleaning type: touch-up $40, regular $80, deep $150 (+ celebration surcharge).";
   return "This role has no per-event rate: payroll will create no lines. Use Hourly instead.";
 }
@@ -55,6 +70,7 @@ export function validateStaffPay(input: StaffPayInput): string | null {
   }
   const field = rateField(input.payrollType, input.role);
   if (!field) return null;
+  if (field.optional && input.rate.trim() === "") return null;
   const n = Number(input.rate);
   if (input.rate.trim() === "" || !Number.isFinite(n) || n <= 0) {
     return input.payrollType === "hourly" ? "Enter an hourly rate above $0" : "Enter a flat fee above $0";
@@ -63,11 +79,20 @@ export function validateStaffPay(input: StaffPayInput): string | null {
   return null;
 }
 
-/** Values to store: the rate is kept only where payroll reads it. */
-export function staffPayValues(input: StaffPayInput): { payroll_type: PayrollType; hourly_rate: number | null } {
+/**
+ * Values to store: the rate is kept only where payroll reads it. The column is
+ * NOT NULL, so an unused rate is 0 (never null).
+ */
+export function staffPayValues(input: StaffPayInput): { payroll_type: PayrollType; hourly_rate: number } {
   const field = rateField(input.payrollType, input.role);
+  const n = Number(input.rate);
   return {
     payroll_type: input.payrollType,
-    hourly_rate: field ? Math.round(Number(input.rate) * 100) / 100 : null,
+    hourly_rate: field && input.rate.trim() !== "" && Number.isFinite(n) ? Math.round(n * 100) / 100 : 0,
   };
+}
+
+/** Role options for the form; a legacy role on an existing record stays selectable. */
+export function staffRoleOptions(base: readonly string[], current: string | null | undefined): string[] {
+  return current && !base.includes(current) ? [...base, current] : [...base];
 }
