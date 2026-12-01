@@ -51,7 +51,7 @@ async function notifyStaffOfReschedule(
 
   const { data: rows, error } = await supabase
     .from("booking_staff_assignments")
-    .select("id, assignment_role, response_status, status, scheduled_start_time, scheduled_end_time, staff_members(full_name, email)")
+    .select("id, assignment_role, response_status, status, scheduled_start_time, scheduled_end_time, staff_members!booking_staff_assignments_staff_id_fkey(full_name, email)")
     .eq("booking_id", bookingId)
     .not("status", "in", "(cancelled,completed)");
   if (error) return { ok: false, detail: error.message };

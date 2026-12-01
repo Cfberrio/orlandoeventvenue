@@ -351,7 +351,7 @@ async function getStaffForCalendarSync(
     .select(`
       staff_id,
       assignment_role,
-      staff_members!inner(email, full_name)
+      staff_members!booking_staff_assignments_staff_id_fkey!inner(email, full_name)
     `)
     .eq("booking_id", bookingId);
 

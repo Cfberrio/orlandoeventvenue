@@ -4,6 +4,7 @@ import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 import { getFrontendUrl } from "../_shared/config.ts";
 import { LEAD_SILENCE_THRESHOLD_DAYS, leadSilenceDays } from "../_shared/lead-silence.ts";
 import { authorizeInternalCaller, callerRefusal } from "../_shared/caller-auth.ts";
+import { allowedHostReportJobs, policyAllows } from "../_shared/guest-timeline.ts";
 
 /**
  * What the HTTP response may carry (X2-07): counts and reservation numbers
@@ -191,17 +192,24 @@ serve(async (req) => {
     // =====================================================
     // 3. HIGH: Bookings sin balance payment jobs
     // =====================================================
-    const { data: bookingsNoBalance } = await supabase
+    const { data: bookingsNoBalanceRaw } = await supabase
       .from("bookings")
-      .select("id, reservation_number, event_date, full_name, email")
+      .select("id, reservation_number, event_date, full_name, email, booking_policies(requires_payment, send_balance_emails)")
       .eq("payment_status", "deposit_paid")
       .neq("status", "cancelled")
       .eq("lifecycle_status", "pre_event_ready")
       .is("balance_payment_url", null)
       .order("event_date", { ascending: true })
-      .limit(20);
+      .limit(100);
+    // A policy that does not collect the balance automatically
+    // (WEBSITE_MANUAL_BALANCE*: the admin invoices it) has no balance jobs by design.
+    // deno-lint-ignore no-explicit-any
+    const bookingsNoBalance = (bookingsNoBalanceRaw ?? []).filter((b: any) => {
+      const policy = Array.isArray(b.booking_policies) ? b.booking_policies[0] : b.booking_policies;
+      return policy?.requires_payment !== false && policyAllows(policy, "send_balance_emails");
+    });
 
-    if (bookingsNoBalance && bookingsNoBalance.length > 0) {
+    if (bookingsNoBalance.length > 0) {
       // Check which ones actually don't have scheduled jobs
       const bookingIds = bookingsNoBalance.map(b => b.id);
       const { data: existingJobs } = await supabase
@@ -235,16 +243,24 @@ serve(async (req) => {
     // 4. HIGH: Bookings sin host report jobs
     // =====================================================
     const today = new Date().toISOString().split('T')[0];
-    const { data: bookingsNoHost } = await supabase
+    const { data: bookingsNoHostRaw } = await supabase
       .from("bookings")
-      .select("id, reservation_number, event_date, full_name, email")
+      .select("id, reservation_number, event_date, full_name, email, booking_policies(include_host_report, send_pre_event_30d, send_pre_event_7d, send_pre_event_1d)")
       .neq("status", "cancelled")
       .in("lifecycle_status", ["pre_event_ready", "in_progress"])
       .gte("event_date", today)
       .order("event_date", { ascending: true })
-      .limit(20);
+      .limit(100);
+    // Skip bookings whose policy turns every 30/7/1-day step off (extra days of
+    // a series, external blocks): no host report jobs is the expected state.
+    // deno-lint-ignore no-explicit-any
+    const bookingsNoHost = (bookingsNoHostRaw ?? []).filter((b: any) => {
+      const policy = Array.isArray(b.booking_policies) ? b.booking_policies[0] : b.booking_policies;
+      const allowed = allowedHostReportJobs(policy);
+      return allowed.has("host_report_pre_start") || allowed.has("host_report_during") || allowed.has("host_report_post");
+    });
 
-    if (bookingsNoHost && bookingsNoHost.length > 0) {
+    if (bookingsNoHost.length > 0) {
       const bookingIds = bookingsNoHost.map(b => b.id);
       
       // Check for existing host reports
@@ -435,7 +451,8 @@ serve(async (req) => {
     if (policyMismatches && policyMismatches.length > 0) {
       const wrongPolicy = policyMismatches.filter(b => {
         const policy = (b.booking_policies as any)?.policy_name;
-        return policy && policy !== "WEBSITE_FULL_FLOW";
+        // WEBSITE_FULL_FLOW and its manual-balance variants are all valid.
+        return policy && !String(policy).startsWith("WEBSITE_");
       });
 
       if (wrongPolicy.length > 0) {
@@ -444,7 +461,7 @@ serve(async (req) => {
           type: "policy_mismatch",
           severity: "HIGH",
           count: wrongPolicy.length,
-          description: `${wrongPolicy.length} website bookings have incorrect policy (not WEBSITE_FULL_FLOW). Manual review required.`,
+          description: `${wrongPolicy.length} website bookings have a non-website policy. Manual review required.`,
           bookings: wrongPolicy.slice(0, 5).map(b => ({
             reservation_number: b.reservation_number,
             event_date: b.event_date,
