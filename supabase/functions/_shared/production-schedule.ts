@@ -1,0 +1,237 @@
+// Production Schedule request email: who gets it and what it says.
+// Pure module (no Deno / supabase imports) so the edge vitest suite can load it.
+//
+// Rules (Cristian 2026-12-02):
+//   * automatic: bookings with a production package, fully paid, event within
+//     the next 7 days, schedule not yet submitted, once per booking;
+//   * manual (office "Resend" button): any active production booking, any
+//     number of times;
+//   * never after the editing deadline (24 hours before the event starts):
+//     the page would be read-only.
+
+import {
+  BRAND,
+  displayTitle,
+  emailShell,
+  escapeHtml,
+  gap,
+  heroModule,
+  numberedList,
+  para,
+  primaryButton,
+  referenceModule,
+  signature,
+  stepsRow,
+  textModule,
+} from "./email-layout.ts";
+
+export const PRODUCTION_PAGE_URL = "https://orlandoeventvenue.org/production";
+export const PRODUCTION_REQUEST_KIND = "production_schedule_request";
+export const PRODUCTION_REQUEST_DAYS_BEFORE = 7;
+
+export const PACKAGE_LABELS: Record<string, string> = {
+  basic: "Basic Production",
+  led: "LED Production",
+  workshop: "Workshop Production",
+};
+
+export function productionScheduleUrl(token: string): string {
+  return `${PRODUCTION_PAGE_URL}?t=${encodeURIComponent(token)}`;
+}
+
+/** Calendar date (YYYY-MM-DD) in Orlando for a given instant. */
+export function orlandoDate(now: Date): string {
+  return now.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+}
+
+/** Whole days from Orlando "today" to the event date (0 = event is today). */
+export function daysUntilEvent(eventDate: string, now: Date): number {
+  const today = Date.parse(`${orlandoDate(now)}T00:00:00Z`);
+  const event = Date.parse(`${eventDate}T00:00:00Z`);
+  return Math.round((event - today) / 86_400_000);
+}
+
+export interface ProductionRequestInput {
+  mode: "auto" | "manual";
+  status: string | null;
+  lifecycle_status: string | null;
+  package: string | null;
+  payment_status: string | null;
+  email: string | null;
+  event_date: string;
+  /** Any add-on invoice still waiting for payment. */
+  addonInvoicePending: boolean;
+  scheduleStatus: string | null;
+  /** ISO instant; guests can edit until then. */
+  editDeadline: string | null;
+  now: Date;
+}
+
+/** Null = send. Otherwise the reason it is skipped (logged on the booking). */
+export function productionRequestSkipReason(i: ProductionRequestInput): string | null {
+  if (i.status === "cancelled" || i.status === "declined" || i.lifecycle_status === "cancelled") {
+    return "booking_inactive";
+  }
+  if (!i.package || i.package === "none") return "no_production_package";
+  if (!i.email || !i.email.trim()) return "no_email";
+  if (!i.editDeadline || i.now.getTime() >= Date.parse(i.editDeadline)) return "editing_closed";
+  if (i.mode === "manual") return null;
+
+  if (i.payment_status !== "fully_paid") return "not_fully_paid";
+  if (i.addonInvoicePending) return "addon_invoice_pending";
+  if (i.scheduleStatus === "submitted") return "already_submitted";
+  const days = daysUntilEvent(i.event_date, i.now);
+  if (days > PRODUCTION_REQUEST_DAYS_BEFORE) return "too_early";
+  if (days < 0) return "event_passed";
+  return null;
+}
+
+/** "Saturday, December 12, 2026" */
+export function formatEventDate(eventDate: string): string {
+  return new Date(`${eventDate}T12:00:00Z`).toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+}
+
+/** "18:30:00" -> "6:30 PM" */
+export function formatClock(time: string | null | undefined): string | null {
+  if (!time) return null;
+  const m = /^(\d{1,2}):(\d{2})/.exec(time);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const suffix = h >= 12 ? "PM" : "AM";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${m[2]} ${suffix}`;
+}
+
+/** "Friday, Dec 11 at 6:30 PM" in Orlando time. */
+export function formatDeadline(iso: string): string {
+  const d = new Date(iso);
+  const day = d.toLocaleDateString("en-US", {
+    timeZone: "America/New_York",
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+  });
+  const time = d.toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+  return `${day} at ${time}`;
+}
+
+export interface ProductionEmailInput {
+  fullName: string | null;
+  reservationNumber: string | null;
+  eventDate: string;
+  startTime: string | null;
+  endTime: string | null;
+  packageName: string | null;
+  url: string;
+  editDeadline: string;
+}
+
+export const PRODUCTION_EMAIL_SUBJECT = "Your Event Is Almost Here: Plan What Plays on the Screen";
+
+export function buildProductionRequestEmail(i: ProductionEmailInput): { subject: string; html: string } {
+  const firstName = escapeHtml((i.fullName || "").trim().split(/\s+/)[0] || "there");
+  const deadline = escapeHtml(formatDeadline(i.editDeadline));
+  const start = formatClock(i.startTime);
+  const end = formatClock(i.endTime);
+  const timeLabel = start && end ? `${start} – ${end}` : start || "See your booking";
+  const pkg = PACKAGE_LABELS[i.packageName || ""] || "Production";
+
+  const body =
+    heroModule({
+      eyebrow: "Production Schedule",
+      display: displayTitle("Let's plan your show", { size: 34 }),
+      lede: `Tell our production technician what to show on the screen, what to play and when. It takes about 10 minutes.`,
+      cta: primaryButton("Plan My Schedule", i.url),
+    }) +
+    gap() +
+    stepsRow([
+      { icon: "🎬", label: "Add moments", detail: "Each video, slideshow, song or lighting cue" },
+      { icon: "📤", label: "Upload or link", detail: "Upload files or paste a YouTube or Drive link" },
+      { icon: "✅", label: "Submit", detail: "We test everything before your event" },
+    ]) +
+    gap() +
+    textModule(
+      `<p style="margin:0;font-size:16px;font-family:Arial,Helvetica,sans-serif;color:${BRAND.text};">Hi <strong>${firstName}</strong>,</p>` +
+        para(
+          `Your event at Orlando Event Venue is coming up, and your ${escapeHtml(pkg)} package is ready. To make sure every video, slide and song runs at the right moment, please fill out your Production Schedule.`,
+        ) +
+        para(`A few tips so everything looks great on our screen:`) +
+        numberedList([
+          `Use horizontal (16:9) content. 1920×1080 looks best.`,
+          `Videos in MP4, slides in PDF or PowerPoint, photos in PNG or JPG.`,
+          `Playing music? List the songs and tell us if you need clean versions.`,
+        ]) +
+        para(
+          `You can save as you go and make changes until <strong>${deadline}</strong> (24 hours before your event). After that, call or text us for last-minute changes.`,
+        ) +
+        para(
+          `If the button doesn't work, go to <a href="${PRODUCTION_PAGE_URL}" style="color:${BRAND.accent};text-decoration:none;font-weight:bold;">orlandoeventvenue.org/production</a> and enter your reservation number.`,
+        ) +
+        signature({ phone: true }),
+    ) +
+    gap() +
+    referenceModule([
+      ["Reservation Number", escapeHtml(i.reservationNumber || "")],
+      ["Event Date", formatEventDate(i.eventDate)],
+      ["Event Time", timeLabel],
+      ["Production Package", escapeHtml(pkg)],
+    ]);
+
+  const html = emailShell({
+    title: PRODUCTION_EMAIL_SUBJECT,
+    preview: "Upload your videos, slides and music in one place. About 10 minutes.",
+    greeting: `${firstName}, your event is almost here!`,
+    chip: { label: "Plan My Schedule", url: i.url },
+    body,
+  });
+  return { subject: PRODUCTION_EMAIL_SUBJECT, html };
+}
+
+// ---------------------------------------------------------------------------
+// Upload rules (shared with the page through src/lib/productionSchedule.ts)
+// ---------------------------------------------------------------------------
+export const PRODUCTION_MAX_FILE_BYTES = 500 * 1024 * 1024;
+export const PRODUCTION_MAX_FILES_PER_BOOKING = 60;
+
+export const PRODUCTION_ALLOWED_TYPES: Record<string, string> = {
+  "video/mp4": "mp4",
+  "video/quicktime": "mov",
+  "video/webm": "webm",
+  "video/x-m4v": "m4v",
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/gif": "gif",
+  "image/webp": "webp",
+  "image/heic": "heic",
+  "application/pdf": "pdf",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+  "application/vnd.ms-powerpoint": "ppt",
+  "audio/mpeg": "mp3",
+  "audio/mp3": "mp3",
+  "audio/wav": "wav",
+  "audio/x-wav": "wav",
+  "audio/mp4": "m4a",
+  "audio/x-m4a": "m4a",
+  "audio/aac": "aac",
+};
+
+/** Safe storage file name: keeps letters, digits, dot, dash, underscore. */
+export function safeFileName(name: string): string {
+  const base = (name || "file").split(/[\\/]/).pop() || "file";
+  const cleaned = base.normalize("NFKD").replace(/[^\w.-]+/g, "_").replace(/_+/g, "_").replace(/^[._]+/, "");
+  return (cleaned || "file").slice(-100);
+}
+
+export function uploadRefusal(input: { contentType: string; size: number; existingFiles: number }): string | null {
+  if (!PRODUCTION_ALLOWED_TYPES[input.contentType]) return "unsupported_type";
+  if (!Number.isFinite(input.size) || input.size <= 0) return "empty_file";
+  if (input.size > PRODUCTION_MAX_FILE_BYTES) return "file_too_large";
+  if (input.existingFiles >= PRODUCTION_MAX_FILES_PER_BOOKING) return "too_many_files";
+  return null;
+}

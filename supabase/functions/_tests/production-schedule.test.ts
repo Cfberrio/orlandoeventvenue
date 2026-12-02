@@ -1,0 +1,120 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildProductionRequestEmail,
+  daysUntilEvent,
+  formatClock,
+  productionRequestSkipReason,
+  productionScheduleUrl,
+  safeFileName,
+  uploadRefusal,
+  type ProductionRequestInput,
+} from "../_shared/production-schedule.ts";
+
+// 2026-12-02 15:00 UTC = 10:00 AM Orlando
+const NOW = new Date("2026-12-02T15:00:00Z");
+
+const base = (over: Partial<ProductionRequestInput> = {}): ProductionRequestInput => ({
+  mode: "auto",
+  status: "confirmed",
+  lifecycle_status: "pre_event_ready",
+  package: "led",
+  payment_status: "fully_paid",
+  email: "guest@example.com",
+  event_date: "2026-12-08",
+  addonInvoicePending: false,
+  scheduleStatus: "not_started",
+  editDeadline: "2026-12-07T23:00:00Z",
+  now: NOW,
+  ...over,
+});
+
+describe("daysUntilEvent", () => {
+  it("counts Orlando calendar days", () => {
+    expect(daysUntilEvent("2026-12-02", NOW)).toBe(0);
+    expect(daysUntilEvent("2026-12-09", NOW)).toBe(7);
+    // 03:00 UTC on Dec 3 is still Dec 2 in Orlando
+    expect(daysUntilEvent("2026-12-03", new Date("2026-12-03T03:00:00Z"))).toBe(1);
+  });
+});
+
+describe("productionRequestSkipReason (auto)", () => {
+  it("sends a fully paid production booking within 7 days", () => {
+    expect(productionRequestSkipReason(base())).toBeNull();
+    expect(productionRequestSkipReason(base({ event_date: "2026-12-09", editDeadline: "2026-12-08T23:00:00Z" }))).toBeNull();
+  });
+  it("waits until 7 days before", () => {
+    expect(productionRequestSkipReason(base({ event_date: "2026-12-10", editDeadline: "2026-12-09T23:00:00Z" }))).toBe("too_early");
+  });
+  it("needs full payment and no pending add-on invoice", () => {
+    expect(productionRequestSkipReason(base({ payment_status: "deposit_paid" }))).toBe("not_fully_paid");
+    expect(productionRequestSkipReason(base({ addonInvoicePending: true }))).toBe("addon_invoice_pending");
+  });
+  it("skips cancelled, no package, no email, already submitted", () => {
+    expect(productionRequestSkipReason(base({ status: "cancelled" }))).toBe("booking_inactive");
+    expect(productionRequestSkipReason(base({ lifecycle_status: "cancelled" }))).toBe("booking_inactive");
+    expect(productionRequestSkipReason(base({ package: "none" }))).toBe("no_production_package");
+    expect(productionRequestSkipReason(base({ email: "  " }))).toBe("no_email");
+    expect(productionRequestSkipReason(base({ scheduleStatus: "submitted" }))).toBe("already_submitted");
+  });
+  it("never sends once editing is closed", () => {
+    expect(productionRequestSkipReason(base({ editDeadline: "2026-12-02T14:59:00Z" }))).toBe("editing_closed");
+    expect(productionRequestSkipReason(base({ editDeadline: null }))).toBe("editing_closed");
+  });
+});
+
+describe("productionRequestSkipReason (manual)", () => {
+  it("ignores payment, timing and submitted state", () => {
+    expect(
+      productionRequestSkipReason(
+        base({ mode: "manual", payment_status: "deposit_paid", event_date: "2027-01-30", editDeadline: "2027-01-29T23:00:00Z", scheduleStatus: "submitted" }),
+      ),
+    ).toBeNull();
+  });
+  it("still refuses inactive bookings and closed editing", () => {
+    expect(productionRequestSkipReason(base({ mode: "manual", status: "declined" }))).toBe("booking_inactive");
+    expect(productionRequestSkipReason(base({ mode: "manual", editDeadline: "2026-12-01T00:00:00Z" }))).toBe("editing_closed");
+  });
+});
+
+describe("email", () => {
+  it("links to the token URL and escapes the guest name", () => {
+    const url = productionScheduleUrl("11111111-2222-3333-4444-555555555555");
+    const { html, subject } = buildProductionRequestEmail({
+      fullName: "<b>Ana</b> Lopez",
+      reservationNumber: "OEV-ABC123",
+      eventDate: "2026-12-08",
+      startTime: "18:00:00",
+      endTime: "22:00:00",
+      packageName: "led",
+      url,
+      editDeadline: "2026-12-07T23:00:00Z",
+    });
+    expect(subject).toMatch(/Screen/);
+    expect(html).toContain("https://orlandoeventvenue.org/production?t=11111111-2222-3333-4444-555555555555");
+    expect(html).not.toContain("<b>Ana</b>");
+    expect(html).toContain("OEV-ABC123");
+    expect(html).toContain("LED Production");
+    expect(html).toContain("6:00 PM – 10:00 PM");
+    expect(html).toContain("Monday, Dec 7 at 6:00 PM");
+  });
+  it("formats clock times", () => {
+    expect(formatClock("00:30:00")).toBe("12:30 AM");
+    expect(formatClock("12:00")).toBe("12:00 PM");
+    expect(formatClock(null)).toBeNull();
+  });
+});
+
+describe("uploads", () => {
+  it("accepts supported types up to 500 MB", () => {
+    expect(uploadRefusal({ contentType: "video/mp4", size: 400 * 1024 * 1024, existingFiles: 0 })).toBeNull();
+    expect(uploadRefusal({ contentType: "video/mp4", size: 501 * 1024 * 1024, existingFiles: 0 })).toBe("file_too_large");
+    expect(uploadRefusal({ contentType: "text/html", size: 10, existingFiles: 0 })).toBe("unsupported_type");
+    expect(uploadRefusal({ contentType: "image/png", size: 0, existingFiles: 0 })).toBe("empty_file");
+    expect(uploadRefusal({ contentType: "image/png", size: 10, existingFiles: 60 })).toBe("too_many_files");
+  });
+  it("sanitizes file names", () => {
+    expect(safeFileName("../../etc/passwd")).toBe("passwd");
+    expect(safeFileName("Mi Video Final (1).mp4")).toBe("Mi_Video_Final_1_.mp4");
+    expect(safeFileName("")).toBe("file");
+  });
+});

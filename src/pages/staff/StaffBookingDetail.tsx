@@ -19,6 +19,7 @@ import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import StaffAddonsPanel from "@/components/staff/StaffAddonsPanel";
 import StaffPackageCard from "@/components/staff/StaffPackageCard";
+import StaffProductionScheduleCard from "@/components/production/StaffProductionScheduleCard";
 import { getAssignmentHours } from "@/lib/assignmentHours";
 import { answerBeforeLabel, canSelfUnassign, errorText, isCleaningAssignment } from "@/lib/staffPortal";
 
@@ -314,6 +315,14 @@ export default function StaffBookingDetail() {
       {/* paid_addons come with the booking (get_staff_booking_detail): a package
           bought later by add-on invoice is not on the booking row. */}
       <StaffPackageCard booking={booking} paidAddons={booking.paid_addons} />
+
+      <StaffProductionScheduleCard
+        bookingId={booking.id}
+        hasProduction={
+          (!!booking.package && booking.package !== "none") ||
+          (booking.paid_addons ?? []).some((a) => !!a.package && a.package !== "none")
+        }
+      />
 
       <StaffAddonsPanel booking={booking} paidAddons={booking.paid_addons} hidePackage />
 

@@ -21,6 +21,7 @@ import { lazy, Suspense } from "react";
 const VirtualTour = lazy(() => import("./pages/VirtualTour"));
 import NotFound from "./pages/NotFound";
 import AccessCode from "./pages/AccessCode";
+import ProductionSchedule from "./pages/ProductionSchedule";
 import Unsubscribe from "./pages/Unsubscribe";
 import AdminLayout from "./components/admin/AdminLayout";
 import ProtectedRoute from "./components/admin/ProtectedRoute";
@@ -142,6 +143,7 @@ const App = () => (
 
               {/* Public access code + post-event guest report (unified) */}
               <Route path="/accesscode" element={<AccessCode />} />
+              <Route path="/production" element={<ProductionSchedule />} />
               <Route path="/unsubscribe" element={<Unsubscribe />} />
               
               

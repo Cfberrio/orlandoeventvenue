@@ -167,3 +167,9 @@ verify_jwt = false
 
 [functions.send-push]
 verify_jwt = false
+
+[functions.send-production-schedule-request]
+verify_jwt = false
+
+[functions.production-media-upload]
+verify_jwt = false

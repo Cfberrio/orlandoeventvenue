@@ -64,6 +64,7 @@ import {
   Pencil
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import ProductionScheduleCard from "@/components/production/ProductionScheduleCard";
 import { format, parseISO, isBefore } from "date-fns";
 import {
   useBooking,
@@ -1195,6 +1196,10 @@ export default function BookingDetail() {
                 </CardContent>
               </Card>
             )}
+
+            {/* Production Schedule (guest run of show). Renders only when the
+                booking has a production package (own or paid add-on). */}
+            <ProductionScheduleCard bookingId={booking.id} />
 
             {/* Financial Summary */}
             <Card className="border-l-4 border-l-green-500">
