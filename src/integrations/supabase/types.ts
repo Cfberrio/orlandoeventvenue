@@ -234,6 +234,7 @@ export type Database = {
           setup_breakdown: boolean
           stripe_payment_intent_id: string | null
           stripe_session_id: string | null
+          tablecloth_color: string | null
           tablecloth_quantity: number
           tablecloths: boolean
           total_amount: number
@@ -272,6 +273,7 @@ export type Database = {
           setup_breakdown?: boolean
           stripe_payment_intent_id?: string | null
           stripe_session_id?: string | null
+          tablecloth_color?: string | null
           tablecloth_quantity?: number
           tablecloths?: boolean
           total_amount: number
@@ -309,6 +311,7 @@ export type Database = {
           setup_breakdown?: boolean
           stripe_payment_intent_id?: string | null
           stripe_session_id?: string | null
+          tablecloth_color?: string | null
           tablecloth_quantity?: number
           tablecloths?: boolean
           total_amount?: number
@@ -857,6 +860,67 @@ export type Database = {
           updated_at?: string | null
         }
         Relationships: []
+      }
+      booking_prep_checks: {
+        Row: {
+          booking_id: string
+          done_at: string
+          done_by_staff_id: string | null
+          id: string
+          item: string
+        }
+        ComputedFields: never
+        Insert: {
+          booking_id: string
+          done_at?: string
+          done_by_staff_id?: string | null
+          id?: string
+          item: string
+        }
+        Update: {
+          booking_id?: string
+          done_at?: string
+          done_by_staff_id?: string | null
+          id?: string
+          item?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "booking_prep_checks_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "booking_prep_checks_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "v_bar_service_bookings"
+            referencedColumns: ["booking_id"]
+          },
+          {
+            foreignKeyName: "booking_prep_checks_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "v_paid_booking_attribution"
+            referencedColumns: ["booking_id"]
+          },
+          {
+            foreignKeyName: "booking_prep_checks_done_by_staff_id_fkey"
+            columns: ["done_by_staff_id"]
+            isOneToOne: false
+            referencedRelation: "booking_custodial_staff"
+            referencedColumns: ["staff_id"]
+          },
+          {
+            foreignKeyName: "booking_prep_checks_done_by_staff_id_fkey"
+            columns: ["done_by_staff_id"]
+            isOneToOne: false
+            referencedRelation: "staff_members"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       booking_price_basis: {
         Row: {
@@ -1474,6 +1538,7 @@ export type Database = {
           status: Database["public"]["Enums"]["booking_status"]
           stripe_payment_intent_id: string | null
           stripe_session_id: string | null
+          tablecloth_color: string | null
           tablecloth_quantity: number
           tablecloths: boolean
           taxes_fees: number
@@ -1571,6 +1636,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["booking_status"]
           stripe_payment_intent_id?: string | null
           stripe_session_id?: string | null
+          tablecloth_color?: string | null
           tablecloth_quantity?: number
           tablecloths?: boolean
           taxes_fees?: number
@@ -1667,6 +1733,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["booking_status"]
           stripe_payment_intent_id?: string | null
           stripe_session_id?: string | null
+          tablecloth_color?: string | null
           tablecloth_quantity?: number
           tablecloths?: boolean
           taxes_fees?: number
@@ -5424,6 +5491,7 @@ export type Database = {
           package: string
           package_end_time: string
           package_start_time: string
+          prep: Json
           reservation_number: string
           response_due_at: string
           response_status: string
@@ -5587,6 +5655,10 @@ export type Database = {
           p_response: string
           p_staff_id: string
         }
+        Returns: Json
+      }
+      staff_set_prep_check: {
+        Args: { p_booking_id: string; p_done: boolean; p_item: string }
         Returns: Json
       }
       staff_submit_cleaning_report: {
