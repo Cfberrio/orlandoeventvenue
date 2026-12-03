@@ -236,7 +236,6 @@ export type Database = {
           stripe_session_id: string | null
           tablecloth_color: string | null
           tablecloth_quantity: number
-          tablecloth_color: string | null
           tablecloths: boolean
           total_amount: number
           total_charged: number | null
@@ -276,7 +275,6 @@ export type Database = {
           stripe_session_id?: string | null
           tablecloth_color?: string | null
           tablecloth_quantity?: number
-          tablecloth_color?: string | null
           tablecloths?: boolean
           total_amount: number
           total_charged?: number | null
@@ -315,7 +313,6 @@ export type Database = {
           stripe_session_id?: string | null
           tablecloth_color?: string | null
           tablecloth_quantity?: number
-          tablecloth_color?: string | null
           tablecloths?: boolean
           total_amount?: number
           total_charged?: number | null
@@ -1543,7 +1540,6 @@ export type Database = {
           stripe_session_id: string | null
           tablecloth_color: string | null
           tablecloth_quantity: number
-          tablecloth_color: string | null
           tablecloths: boolean
           taxes_fees: number
           total_amount: number
@@ -1642,7 +1638,6 @@ export type Database = {
           stripe_session_id?: string | null
           tablecloth_color?: string | null
           tablecloth_quantity?: number
-          tablecloth_color?: string | null
           tablecloths?: boolean
           taxes_fees?: number
           total_amount: number
@@ -1740,7 +1735,6 @@ export type Database = {
           stripe_session_id?: string | null
           tablecloth_color?: string | null
           tablecloth_quantity?: number
-          tablecloth_color?: string | null
           tablecloths?: boolean
           taxes_fees?: number
           total_amount?: number
