@@ -15,6 +15,7 @@ import { BookingFormData } from "@/pages/Book";
 import { useBookedDates, isDateFullyBooked, isTimeRangeAvailable } from "@/hooks/useBookedDates";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { DAILY_WINDOW_LABEL } from "@/lib/dailyWindow";
 
 const formSchema = z.object({
   bookingType: z.enum(["hourly", "daily"]),
@@ -126,7 +127,7 @@ const BookingTypeStep = ({ data, updateData, onNext }: BookingTypeStepProps) => 
                       htmlFor="daily"
                       className="flex-1 cursor-pointer"
                     >
-                      <div className="font-semibold">Daily Rental (1 AM – 11 PM)</div>
+                      <div className="font-semibold">Daily Rental ({DAILY_WINDOW_LABEL})</div>
                       <div className="text-sm text-muted-foreground">
                         ${p.daily_rate} for full day
                       </div>

@@ -126,7 +126,7 @@ function formatCurrency(amount: number): string {
   }).format(amount);
 }
 
-// CM2-06: the stored daily window (e.g. "Full Day (1:00 AM - 11:00 PM)"), not "24 hours".
+// CM2-06: the stored daily window (e.g. "Full Day (12:01 AM - 11:59 PM)"), not "24 hours".
 function formatBookingType(bookingType: string, startTime?: string | null, endTime?: string | null): string {
   return bookingTypeLabel(bookingType, startTime, endTime);
 }

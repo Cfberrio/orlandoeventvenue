@@ -223,9 +223,10 @@ serve(withBuild(async (req) => {
       });
     }
 
-    // Reminder anchor in Orlando time. CM2-06: daily bookings are stored
-    // 01:00-23:00, so anchoring on start_time fired the 30/7/1-day steps at
-    // 1-2 AM. Daily bookings use 10:00 AM; hourly ones keep their start time.
+    // Reminder anchor in Orlando time. CM2-06: daily bookings start right
+    // after midnight (00:01), so anchoring on start_time would fire the
+    // 30/7/1-day steps at night. Daily bookings use 10:00 AM; hourly ones
+    // keep their start time.
     const anchorTime = reminderAnchorTime(booking.booking_type, booking.start_time);
     const eventStartOrlando: Date = orlandoLocalToUTC(booking.event_date, anchorTime);
     console.log(`${booking.booking_type} booking - reminder anchor (Orlando): ${anchorTime}`);
@@ -321,7 +322,7 @@ serve(withBuild(async (req) => {
     // (A reschedule to another day reopens it in the reschedule_booking RPC.)
     if (booking.one_hour_report !== "true") {
       // CM2-02: one end rule (_booking_event_end_at, also used by the Event
-      // Page). A daily booking stored until 23:00 used to get this at 22:59.
+      // Page). A daily booking ending 23:59 gets this at 22:59.
       const endLocal = eventEndLocal(booking.event_date, booking.start_time, booking.end_time);
       const eventEndOrlando: Date = orlandoLocalToUTC(endLocal.date, endLocal.time);
 

@@ -10,6 +10,7 @@ import { usePricing } from "@/hooks/usePricing";
 import { useBarPackages, getBarLabel } from "@/hooks/useBarPackages";
 import { serviceLabel } from "@/lib/serviceCatalog";
 import { checkCouponForBooking, computeBookingPrice, feeCentsFor, toCents, type CouponTerms } from "@/lib/bookingPricing";
+import { DAILY_WINDOW_LABEL } from "@/lib/dailyWindow";
 
 interface SummaryStepProps {
   data: Partial<BookingFormData>;
@@ -175,7 +176,7 @@ const SummaryStep = ({ data, updateData, onNext, onBack, goToStep }: SummaryStep
             <div className="space-y-1 text-sm">
               <p>
                 <span className="text-muted-foreground">Type:</span>{" "}
-                {data.bookingType === "hourly" ? "Hourly Rental" : "Daily Rental (1 AM – 11 PM)"}
+                {data.bookingType === "hourly" ? "Hourly Rental" : `Daily Rental (${DAILY_WINDOW_LABEL})`}
               </p>
               <p>
                 <span className="text-muted-foreground">Date:</span>{" "}

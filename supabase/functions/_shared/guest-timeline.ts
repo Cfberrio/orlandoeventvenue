@@ -18,8 +18,18 @@ export const GUEST_REPORT_OPENS_HOURS_BEFORE_END = 1;
 export const GUEST_REPORT_WINDOW_HOURS = 6;
 
 /**
- * Daily bookings are stored 01:00-23:00, so reminders anchored on the start
- * time fired at 1-2 AM. Reminders for daily bookings use this time instead.
+ * Full-day (daily) window: the whole event day, 12:01 AM - 11:59 PM Orlando
+ * time (Luis 2026-12-03, ClickUp 86e40ach2; was 01:00-23:00). Mirrors
+ * src/lib/dailyWindow.ts and admin_create_blocking_booking (external full days;
+ * internal ones store no times and render as "Full day").
+ */
+export const DAILY_START_TIME = "00:01:00";
+export const DAILY_END_TIME = "23:59:00";
+
+/**
+ * Daily bookings start right after midnight, so reminders anchored on the
+ * start time would fire in the middle of the night. Reminders for daily
+ * bookings use this time instead.
  */
 export const DAILY_REMINDER_TIME = "10:00:00";
 
@@ -105,7 +115,7 @@ export function format12h(t: string | null | undefined): string {
   return `${hour}:${String(m || 0).padStart(2, "0")} ${suffix}`;
 }
 
-/** Event time range as the guest should read it ("1:00 AM - 11:00 PM"), or "Full day". */
+/** Event time range as the guest should read it ("12:01 AM - 11:59 PM"), or "Full day". */
 export function eventTimeRange(startTime: string | null | undefined, endTime: string | null | undefined): string {
   return startTime && endTime ? `${format12h(startTime)} - ${format12h(endTime)}` : "Full day";
 }

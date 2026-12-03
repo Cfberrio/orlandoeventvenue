@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { BookingFormData } from "@/pages/Book";
 import { format, parseISO, isWithinInterval } from "date-fns";
+import { DAILY_END_TIME, DAILY_START_TIME } from "@/lib/dailyWindow";
 
 interface CreateBookingResult {
   bookingId: string;
@@ -194,12 +195,12 @@ export const useCreateBooking = () => {
       const existingPendingBooking = existingPendingBookings?.[0] || null;
 
       // Map form data to database columns
-      // Daily bookings default to 01:00 - 23:00 range
+      // Daily bookings cover the whole event day, 12:01 AM - 11:59 PM (Luis 2026-12-03)
       const bookingFields = {
         booking_type: bookingType,
         event_date: eventDateStr,
-        start_time: formData.bookingType === "hourly" ? formData.startTime : "01:00",
-        end_time: formData.bookingType === "hourly" ? formData.endTime : "23:00",
+        start_time: formData.bookingType === "hourly" ? formData.startTime : DAILY_START_TIME,
+        end_time: formData.bookingType === "hourly" ? formData.endTime : DAILY_END_TIME,
         number_of_guests: formData.numberOfGuests || 1,
         event_type: formData.eventType,
         event_type_other: formData.eventType === "other" ? formData.eventTypeOther : null,

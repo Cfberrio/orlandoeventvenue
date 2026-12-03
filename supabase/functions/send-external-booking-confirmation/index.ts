@@ -54,7 +54,7 @@ function formatTime(timeStr: string): string {
   return `${displayHours}:${String(minutes).padStart(2, "0")} ${period}`;
 }
 
-// Luis 2026-11-30: daily = "Full Day (1:00 AM - 11:00 PM)", never "24 hours".
+// Luis 2026-12-03: daily = "Full Day (12:01 AM - 11:59 PM)" (the stored window), never "24 hours".
 function formatBookingType(bookingType: string, startTime?: string | null, endTime?: string | null): string {
   return bookingTypeLabel(bookingType, startTime, endTime);
 }

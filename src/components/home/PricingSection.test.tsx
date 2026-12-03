@@ -26,5 +26,7 @@ describe("PricingSection", () => {
       "/book?type=daily",
     );
     expect(screen.getByText("Most Popular")).toBeInTheDocument();
+    // Luis 2026-12-03: the full day is 12:01 AM - 11:59 PM, not 1 AM - 11 PM.
+    expect(screen.getByText("Access from 12:01 AM – 11:59 PM")).toBeInTheDocument();
   });
 });

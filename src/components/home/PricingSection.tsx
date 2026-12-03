@@ -1,5 +1,6 @@
 import { Loader2 } from "lucide-react";
 import { usePricing } from "@/hooks/usePricing";
+import { DAILY_WINDOW_LABEL } from "@/lib/dailyWindow";
 
 const HOURLY_FEATURES = [
   "Flexible scheduling",
@@ -9,7 +10,7 @@ const HOURLY_FEATURES = [
   "4-hour minimum",
 ];
 const DAILY_FEATURES = [
-  "Access from 1 AM to 11 PM",
+  `Access from ${DAILY_WINDOW_LABEL}`,
   "90 chairs + 10 tables",
   "Prep kitchen",
   "Two bathrooms",

@@ -307,10 +307,11 @@ serve(async (req) => {
     let requestedEndTime: string;
     
     if (bookingType === 'daily') {
-      windowStart = toEasternISO(body.date, '09:00');
-      windowEnd = toEasternISO(body.date, '23:00');
-      requestedStartTime = '09:00';
-      requestedEndTime = '23:00';
+      // Full day = 12:01 AM - 11:59 PM (Luis 2026-12-03, 86e40ach2).
+      windowStart = toEasternISO(body.date, '00:01');
+      windowEnd = toEasternISO(body.date, '23:59');
+      requestedStartTime = '00:01';
+      requestedEndTime = '23:59';
     } else {
       windowStart = toEasternISO(body.date, startTime);
       const [h, m] = startTime.split(':').map(Number);

@@ -63,7 +63,7 @@ export const VENUE_FACTS = {
 
   booking_rules: [
     "Hourly bookings have a 4-hour minimum.",
-    "The daily rate covers 1 AM to 11 PM on the event day (not 24 hours).",
+    "The daily rate covers the whole event day, 12:01 AM to 11:59 PM.",
     "The booked block includes the client's own setup and breakdown time.",
     "A 50% deposit holds the date; no date is held without a reservation.",
     "Guest-count changes are allowed up to 3 days before the event; after that no refund, because inventory is already purchased.",

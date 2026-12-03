@@ -128,7 +128,7 @@ Limpieza en cascada al cancelar:
 | `internal` | wizard admin | `confirmed` directo (salta pending_review) |
 | `external` | wizard admin | `confirmed` directo |
 
-- **Daily vs Hourly:** daily = bloque día completo (01:00–23:00, sin slots); hourly = rango horario, permite múltiples por día.
+- **Daily vs Hourly:** daily = bloque día completo (00:01–23:59, sin slots; 01:00–23:00 hasta 2026-12-03); hourly = rango horario, permite múltiples por día.
 - **Blocked slots (`availability_blocks`):** se crean al confirmar booking, se borran al cancelar. Tipos `daily`/`hourly`, con `booking_id` dueño.
 - **Reschedule:** RPC `reschedule_booking(...)` — actualiza fecha/hora, mueve bloques de disponibilidad, registra evento. Solo en ciertos estados.
 

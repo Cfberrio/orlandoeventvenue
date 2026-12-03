@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { eventTypeLabel } from "../_shared/event-types.ts";
 import { authorizeInternalCaller, callerRefusal } from "../_shared/caller-auth.ts";
+import { DAILY_END_TIME, DAILY_START_TIME } from "../_shared/guest-timeline.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -125,14 +126,15 @@ function calculateTimes(booking: BookingData): { startTime: string; endTime: str
     startTimeStr = booking.start_time;
     endTimeStr = booking.end_time;
   } else if (booking.booking_type === "daily") {
-    // Daily: block entire day (00:00:00 - 23:59:59)
-    startTimeStr = "00:00:00";
-    endTimeStr = "23:59:59";
+    // Daily: the whole event day, 12:01 AM - 11:59 PM, the same window the
+    // guest booked and sees in every email (Luis 2026-12-03, 86e40ach2).
+    startTimeStr = DAILY_START_TIME;
+    endTimeStr = DAILY_END_TIME;
   } else {
     // Unknown booking type: block entire day as fallback
     console.log(`Unknown booking_type: ${booking.booking_type}, using daily fallback`);
-    startTimeStr = "00:00:00";
-    endTimeStr = "23:59:59";
+    startTimeStr = DAILY_START_TIME;
+    endTimeStr = DAILY_END_TIME;
   }
 
   const startISO = zonedDateTimeToUtcISOString(booking.event_date, startTimeStr, TIMEZONE);
