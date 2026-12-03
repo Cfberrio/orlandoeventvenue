@@ -183,12 +183,13 @@ async function processBooking(
       html: sanitizeForSmtp(html),
     });
   } catch (sendError) {
+    // Release first: a hung close() must not keep the claim forever.
+    if (releaseClaim) await releaseClaim();
     try {
       await client.close();
     } catch (_e) {
       // ignore
     }
-    if (releaseClaim) await releaseClaim();
     const message = sendError instanceof Error ? sendError.message : String(sendError);
     await logEvent(supabase, bookingId, "production_schedule_request_failed", { error: message, mode, actor });
     return { booking_id: bookingId, status: "failed", reason: message };

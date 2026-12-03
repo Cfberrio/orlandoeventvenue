@@ -252,6 +252,7 @@ serve(withBuild(async (req) => {
       return respond(500, { ok: false, error: "Email service not configured" });
     }
 
+    let sent = false;
     try {
       const client = new SMTPClient({
         connection: {
@@ -268,11 +269,18 @@ serve(withBuild(async (req) => {
         content: `Low rating alert: ${data.rating}/5 stars for reservation ${data.reservation_number}`,
         html: generateAlertEmailHTML(data),
       });
+      sent = true;
       await client.close();
     } catch (sendError) {
-      console.error("Low rating alert send failed:", sendError);
-      await release();
-      return respond(500, { ok: false, error: "Alert could not be sent" });
+      if (sent) {
+        // Delivered; only closing the connection failed. Keep the claim, or
+        // a retry sends the alert a second time.
+        console.error("SMTP close failed after the low rating alert was sent:", sendError);
+      } else {
+        console.error("Low rating alert send failed:", sendError);
+        await release();
+        return respond(500, { ok: false, error: "Alert could not be sent" });
+      }
     }
 
     console.log("Low rating alert sent successfully for:", data.reservation_number);

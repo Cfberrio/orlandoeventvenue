@@ -1,6 +1,16 @@
 import { supabase } from "@/integrations/supabase/client";
 import { MAX_FILE_BYTES, resolveFileType, type MomentFile } from "@/lib/productionSchedule";
 
+export const TOO_LARGE_MESSAGE =
+  "That file is too large to upload here. Please compress it, or paste a YouTube or Google Drive link instead.";
+
+/** True when Storage rejected the upload for its size. */
+export function isTooLargeResponse(status: number, body: string): boolean {
+  if (status === 413) return true;
+  if (status < 400) return false;
+  return /"statusCode"\s*:\s*"?413|payload too large|exceeded the maximum allowed size|entity too large/i.test(body || "");
+}
+
 /**
  * Uploads one file for the Production Schedule page:
  *   1. production-media-upload registers the path and returns a signed upload URL;
@@ -46,7 +56,9 @@ export async function uploadProductionFile(
     };
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) resolve();
-      else if (xhr.status === 413) reject(new Error("That file is too large for upload. Please paste a YouTube or Google Drive link instead."));
+      // Storage can answer an over-limit file with HTTP 413 or with HTTP 400
+      // and "statusCode":"413" / "Payload too large" in the body.
+      else if (isTooLargeResponse(xhr.status, xhr.responseText)) reject(new Error(TOO_LARGE_MESSAGE));
       else reject(new Error("The upload failed. Please check your connection and try again."));
     };
     xhr.onerror = () => reject(new Error("The upload failed. Please check your connection and try again."));

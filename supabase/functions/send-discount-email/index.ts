@@ -288,6 +288,7 @@ serve(withBuild(async (req) => {
     );
     const subject = SUBJECT_LINES[emailNumber];
 
+    let sent = false;
     try {
       const client = new SMTPClient({
         connection: {
@@ -304,11 +305,18 @@ serve(withBuild(async (req) => {
         content: "Your Event Planning Kit from Orlando Event Venue. View this email in an HTML-compatible client.",
         html: emailHTML,
       });
+      sent = true;
       await client.close();
     } catch (sendError) {
-      console.error(`Kit email #${emailNumber} failed for lead ${lead.id}:`, sendError);
-      await releaseClaim();
-      return respond(500, { ok: false, error: "Email could not be sent" });
+      if (sent) {
+        // Delivered; only closing the connection failed. Keep the claim, or
+        // the next run sends this email a second time.
+        console.error(`SMTP close failed after kit email #${emailNumber} for lead ${lead.id}:`, sendError);
+      } else {
+        console.error(`Kit email #${emailNumber} failed for lead ${lead.id}:`, sendError);
+        await releaseClaim();
+        return respond(500, { ok: false, error: "Email could not be sent" });
+      }
     }
 
     console.log(`Kit email #${emailNumber} sent for lead ${lead.id}`);

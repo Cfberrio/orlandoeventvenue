@@ -282,25 +282,30 @@ serve(withBuild(async (req) => {
       );
     }
 
-    const client = new SMTPClient({
-      connection: {
-        hostname: "smtp.gmail.com",
-        port: 465,
-        tls: true,
-        auth: {
-          username: gmailUser,
-          password: gmailPassword,
-        },
-      },
-    });
-
-    const emailHTML = sanitizeForSmtp(generateGuestFeedbackHTML(
-      booking.reservation_number,
-      booking.full_name,
-      booking.event_date
-    ));
-
+    // Everything between the claim and a delivered send sits in this try, so
+    // any failure before delivery releases the claim. Only a failed send
+    // releases it: a failure closing the connection after a delivered send
+    // must not, or the next run sends the email a second time.
+    let sent = false;
     try {
+      const client = new SMTPClient({
+        connection: {
+          hostname: "smtp.gmail.com",
+          port: 465,
+          tls: true,
+          auth: {
+            username: gmailUser,
+            password: gmailPassword,
+          },
+        },
+      });
+
+      const emailHTML = sanitizeForSmtp(generateGuestFeedbackHTML(
+        booking.reservation_number,
+        booking.full_name,
+        booking.event_date
+      ));
+
       await client.send({
         from: gmailUser,
         to: booking.email,
@@ -308,16 +313,21 @@ serve(withBuild(async (req) => {
         content: "Please view this email in an HTML-compatible email client.",
         html: emailHTML,
       });
+      sent = true;
       await client.close();
     } catch (sendError) {
-      await releaseClaim();
-      throw sendError;
+      if (sent) {
+        console.error("SMTP close failed after a delivered send:", sendError);
+      } else {
+        await releaseClaim();
+        throw sendError;
+      }
     }
 
     console.log("Guest feedback email sent successfully");
 
-    // Log success event
-    await supabase.from("booking_events").insert({
+    // Log success event. The email is out: a logging failure is reported, not thrown.
+    const { error: sentEventError } = await supabase.from("booking_events").insert({
       booking_id: booking_id,
       event_type: "guest_feedback_email_sent",
       channel: "email",
@@ -327,6 +337,7 @@ serve(withBuild(async (req) => {
         sent_at: new Date().toISOString(),
       },
     });
+    if (sentEventError) console.error("booking_events insert failed (guest_feedback_email_sent):", sentEventError);
 
     return new Response(
       JSON.stringify({ 
