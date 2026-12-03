@@ -23,7 +23,7 @@ import {
   sanitizeForSmtp,
   textModule,
 } from "../_shared/email-layout.ts";
-import { CANCELLATION_POLICY, NOT_CONFIRMED_REFUND } from "../_shared/cancellation-policy.ts";
+import { CANCELLATION_POLICY_URL } from "../_shared/cancellation-policy.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -70,7 +70,7 @@ function generateCancellationEmailHTML(booking: BookingData): string {
         ["Event Date", eventDate],
         ["Event Type", escapeHtml(eventTypeLabel(booking.event_type, booking.event_type_other))],
       ]) +
-      para(`Any refund follows our cancellation policy. ${CANCELLATION_POLICY} ${NOT_CONFIRMED_REFUND}`) +
+      para(`If any refund applies, we will confirm the amount with you. Our cancellation policy is here: <a href="${CANCELLATION_POLICY_URL}" style="color:${BRAND.accent};text-decoration:none;">orlandoeventvenue.org/terms-of-use</a>`) +
       para(`If you have any questions or would like to rebook, please contact us:`) +
       para(
         `<strong>Email:</strong> <a href="mailto:${CONTACT.email}" style="color:${BRAND.accent};text-decoration:none;">${CONTACT.email}</a><br>` +

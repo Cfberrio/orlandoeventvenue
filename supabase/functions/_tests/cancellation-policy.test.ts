@@ -31,7 +31,7 @@ describe("cancellation policy wording", () => {
   });
 
   it("states the approved rule: 10% of what was paid plus the card fee", () => {
-    expect(edge.CANCELLATION_POLICY).toMatch(/10% of the amount you paid plus the card processing fee is non-refundable/);
+    expect(edge.CANCELLATION_POLICY).toMatch(/10% of what you paid \(before the card processing fee\) is non-refundable, and so is the card processing fee/);
     expect(edge.CANCELLATION_POLICY).not.toMatch(/deposit/i);
     expect(edge.NOT_CONFIRMED_REFUND).not.toMatch(/deposit/i);
   });
@@ -41,13 +41,19 @@ describe("cancellation policy wording", () => {
     ["src/components/booking/ContactPoliciesStep.tsx", "@/lib/cancellationPolicy"],
     ["src/components/home/FaqSection.tsx", "@/lib/cancellationPolicy"],
     ["src/pages/TermsOfUse.tsx", "@/lib/cancellationPolicy"],
-    ["supabase/functions/cancel-booking/index.ts", "../_shared/cancellation-policy.ts"],
     ["supabase/functions/send-booking-confirmation/index.ts", "../_shared/cancellation-policy.ts"],
     ["supabase/functions/_shared/venue-facts.ts", "./cancellation-policy.ts"],
   ])("%s uses the shared wording", (file, mod) => {
     const src = read(file);
     expect(src).toContain(mod);
     expect(src).toMatch(/CANCELLATION_POLICY\b/);
+  });
+
+  it("cancellation email links the policy instead of quoting the guest-cancel rule (OEV cancels too)", () => {
+    const src = read("supabase/functions/cancel-booking/index.ts");
+    expect(src).toContain("CANCELLATION_POLICY_URL");
+    expect(src).not.toMatch(/\$\{CANCELLATION_POLICY\}/);
+    expect(edge.CANCELLATION_POLICY_URL).toBe("https://orlandoeventvenue.org/terms-of-use#cancellation-policy");
   });
 
   it("checkout no longer promises a full refund on any unconfirmed cancellation", () => {

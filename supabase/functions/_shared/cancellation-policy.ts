@@ -12,7 +12,11 @@
 export const CANCELLATION_POLICY_TITLE = "Cancellation policy";
 
 export const CANCELLATION_POLICY =
-  "If you cancel, 10% of the amount you paid plus the card processing fee is non-refundable. " +
-  "The rest is refunded to your original payment method.";
+  "If you cancel, 10% of what you paid (before the card processing fee) is non-refundable, " +
+  "and so is the card processing fee. The rest is refunded to your original payment method.";
 
 export const NOT_CONFIRMED_REFUND = "If we don't confirm your booking, you get a full refund.";
+
+// Linked from the cancellation email, which also goes out when OEV cancels, so it
+// points to the policy instead of quoting the guest-cancel rule.
+export const CANCELLATION_POLICY_URL = "https://orlandoeventvenue.org/terms-of-use#cancellation-policy";
