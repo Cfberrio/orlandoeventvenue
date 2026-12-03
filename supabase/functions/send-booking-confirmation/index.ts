@@ -23,6 +23,7 @@ import { eventTypeLabel } from "../_shared/event-types.ts";
 
 import { withBuild } from "../_shared/build-info.ts";
 import { depositSplit, splitLabel } from "../_shared/deposit-split.ts";
+import { CANCELLATION_POLICY, CANCELLATION_POLICY_TITLE } from "../_shared/cancellation-policy.ts";
 
 // "First N%" from the booking's real split; a 0/100 split reads oddly, so say "First Payment".
 function firstPaymentLabel(b: { deposit_amount?: number | string | null; total_amount?: number | string | null }): string {
@@ -207,6 +208,7 @@ function generateEmailHTML(booking: BookingEmailData, hasPdf: boolean): string {
       linkButton("https://orlandoeventvenue.org/accesscode", "Open Your Event Page") +
       para(`Your reservation number: <strong>${escapeHtml(booking.reservation_number)}</strong>`) +
       para(`If anything has changed, reply here or call 407 974 5979.`) +
+      para(`<strong>${CANCELLATION_POLICY_TITLE}:</strong> ${CANCELLATION_POLICY}`) +
       signature(),
     ) +
     gap() +

@@ -15,7 +15,7 @@ import { LicenseUploadError, uploadLicenseFile, validateLicenseFile } from "@/li
 import LicenseCapture from "./LicenseCapture";
 import { fitSavedSignature, shouldResizeSignatureCanvas } from "@/lib/signatureCanvas";
 import { toast } from "sonner";
-
+import { CANCELLATION_POLICY, CANCELLATION_POLICY_TITLE, NOT_CONFIRMED_REFUND } from "@/lib/cancellationPolicy";
 
 const venueRules = [
   "Bar service available as a paid add-on. No outside alcohol or outside bartenders permitted: $250 fee",
@@ -367,6 +367,12 @@ const ContactPoliciesStep = ({ data, updateData, onNext, onBack }: ContactPolici
             </ul>
           </ScrollArea>
 
+          <div className="rounded-lg border p-4 bg-muted/30 text-sm" data-testid="cancellation-policy">
+            <p className="font-semibold mb-1">{CANCELLATION_POLICY_TITLE}</p>
+            <p className="text-foreground">{CANCELLATION_POLICY}</p>
+            <p className="text-muted-foreground mt-1">{NOT_CONFIRMED_REFUND}</p>
+          </div>
+
           <FormField
             control={form.control}
             name="agreeToRules"
@@ -380,7 +386,7 @@ const ContactPoliciesStep = ({ data, updateData, onNext, onBack }: ContactPolici
                 </FormControl>
                 <div className="space-y-1 leading-none">
                   <FormLabel className="text-sm font-medium cursor-pointer">
-                    I have read and agree to the Venue Rules & Fee Schedule for this booking. *
+                    I have read and agree to the Venue Rules & Fee Schedule and the Cancellation Policy for this booking. *
                   </FormLabel>
                 </div>
               </FormItem>
@@ -555,7 +561,7 @@ const ContactPoliciesStep = ({ data, updateData, onNext, onBack }: ContactPolici
             )}
 
             <p className="text-xs text-muted-foreground mt-4 leading-relaxed">
-              By initialing and signing, I agree to the Orlando Event Venue Terms & Conditions and Venue Rules & Fee Schedule for this booking.
+              By initialing and signing, I agree to the Orlando Event Venue Terms & Conditions, Venue Rules & Fee Schedule and Cancellation Policy for this booking.
             </p>
           </div>
         </div>

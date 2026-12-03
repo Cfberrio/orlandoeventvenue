@@ -44,6 +44,7 @@ export default defineConfig({
       "supabase/functions/_tests/ops-push.test.ts",
       "supabase/functions/_tests/staff-embed-manual-balance.test.ts",
       "supabase/functions/_tests/production-schedule.test.ts",
+      "supabase/functions/_tests/cancellation-policy.test.ts",
     ],
   },
 });

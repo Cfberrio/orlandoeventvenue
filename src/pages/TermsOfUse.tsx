@@ -2,6 +2,7 @@ import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Download } from "lucide-react";
+import { CANCELLATION_POLICY, CANCELLATION_POLICY_TITLE, NOT_CONFIRMED_REFUND } from "@/lib/cancellationPolicy";
 
 const PDF_PATH = "/documents/terms-of-use.pdf";
 
@@ -22,6 +23,12 @@ const TermsOfUse = () => {
                 </a>
               </Button>
             </div>
+
+            <section id="cancellation-policy" className="rounded-lg border bg-background shadow-sm p-5 text-sm">
+              <h2 className="text-lg font-semibold mb-2">{CANCELLATION_POLICY_TITLE}</h2>
+              <p>{CANCELLATION_POLICY}</p>
+              <p className="text-muted-foreground mt-1">{NOT_CONFIRMED_REFUND}</p>
+            </section>
 
             <div className="rounded-lg border bg-background shadow-sm overflow-hidden">
               <iframe

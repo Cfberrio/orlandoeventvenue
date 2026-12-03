@@ -8,6 +8,8 @@
 // hands to every lead). supabase/functions/_tests/venue-grounding.test.ts asserts these
 // lists still match it, so the agents can never quote an inclusion the kit contradicts.
 
+import { CANCELLATION_POLICY, NOT_CONFIRMED_REFUND } from "./cancellation-policy.ts";
+
 export const VENUE_FACTS = {
   name: "Orlando Event Venue",
   address: "3847 E Colonial Dr, Orlando, FL 32803",
@@ -65,6 +67,7 @@ export const VENUE_FACTS = {
     "The booked block includes the client's own setup and breakdown time.",
     "A 50% deposit holds the date; no date is held without a reservation.",
     "Guest-count changes are allowed up to 3 days before the event; after that no refund, because inventory is already purchased.",
+    `Cancellation policy: ${CANCELLATION_POLICY} ${NOT_CONFIRMED_REFUND} Quote it as written; any refund request itself goes to a person.`,
   ],
 } as const;
 

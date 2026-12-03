@@ -5,6 +5,7 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { usePricing } from "@/hooks/usePricing";
+import { CANCELLATION_POLICY, NOT_CONFIRMED_REFUND } from "@/lib/cancellationPolicy";
 
 const FaqSection = () => {
   const { pricing: p } = usePricing();
@@ -30,6 +31,10 @@ const FaqSection = () => {
       question: "What about parking and load-in?",
       answer:
         "Free parking is available on-site with convenient load-in access for your equipment and supplies.",
+    },
+    {
+      question: "What is your cancellation policy?",
+      answer: `${CANCELLATION_POLICY} ${NOT_CONFIRMED_REFUND}`,
     },
   ];
 

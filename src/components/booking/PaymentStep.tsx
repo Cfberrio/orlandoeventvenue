@@ -14,6 +14,7 @@ import { getConsent } from "@/lib/tracking/consent";
 import { getTestEventCode } from "@/lib/tracking/testMode";
 import { feeCentsFor, toCents } from "@/lib/bookingPricing";
 import { depositSplit } from "@/lib/depositSplit";
+import { CANCELLATION_POLICY, CANCELLATION_POLICY_TITLE, NOT_CONFIRMED_REFUND } from "@/lib/cancellationPolicy";
 
 interface PaymentStepProps {
   data: Partial<BookingFormData>;
@@ -264,7 +265,8 @@ const PaymentStep = ({ data, updateData, onBack }: PaymentStepProps) => {
           <li>• Your card will be securely saved for the balance payment</li>
           <li>• Booking status will be "Pending Review" until confirmed</li>
           <li>• You'll receive a confirmation email within 24 hours</li>
-          <li>• Full refund available if booking is not confirmed</li>
+          <li>• {NOT_CONFIRMED_REFUND}</li>
+          <li>• {CANCELLATION_POLICY_TITLE}: {CANCELLATION_POLICY}</li>
         </ul>
       </div>
 
