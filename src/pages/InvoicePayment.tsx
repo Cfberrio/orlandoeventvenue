@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import Navigation from "@/components/Navigation";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,14 @@ interface InvoicePaymentProps {
 // publicly readable, so these pages are intentionally static.
 const InvoicePayment = ({ cancelled = false }: InvoicePaymentProps) => {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  // Set on cancel_url by create-invoice / pay-invoice: lets the guest go
+  // straight back to the permanent pay page (/pay/INV-xxxx).
+  const invoiceNumber = params.get("invoice");
+  const retryPath =
+    cancelled && invoiceNumber && /^INV-[A-Z0-9-]{4,24}$/i.test(invoiceNumber)
+      ? `/pay/${encodeURIComponent(invoiceNumber)}`
+      : null;
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-background to-accent/10">
@@ -42,13 +50,16 @@ const InvoicePayment = ({ cancelled = false }: InvoicePaymentProps) => {
           <Card className="p-6 bg-accent/30">
             <p className="text-sm text-muted-foreground mb-4">
               {cancelled
-                ? "To try again, reopen the payment link from your email. If the link has expired, contact us and we'll send you a fresh one."
+                ? retryPath
+                  ? "To try again, use the button below or the Pay Now button in your invoice email. The link doesn't expire."
+                  : "To try again, reopen the payment link from your email. If the link has expired, contact us and we'll send you a fresh one."
                 : "A receipt will be emailed to you shortly. If anything looks off, just reply to the invoice email and we'll take care of it."}
             </p>
             <p className="text-sm text-muted-foreground mb-4">
               (407) 974-5979 &middot; Orlandoeventvenue@gmail.com
             </p>
-            <div className="flex justify-center">
+            <div className="flex justify-center gap-3">
+              {retryPath && <Button onClick={() => navigate(retryPath)}>Try again</Button>}
               <Button variant={cancelled ? "outline" : "default"} onClick={() => navigate("/")}>
                 Return Home
               </Button>

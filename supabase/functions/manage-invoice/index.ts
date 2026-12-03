@@ -16,6 +16,8 @@ import {
   type InvoiceAction,
   type InvoiceKind,
 } from "../_shared/invoice-actions.ts";
+import { isManualPaymentLink } from "../_shared/invoice-pay.ts";
+import { closeManualPaymentLink } from "../_shared/invoice-checkout.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -70,16 +72,40 @@ serve(async (req: Request) => {
       .is("paid_at", null)
       .not("payment_status", "in", "(paid,void)")
       .or(`admin_action_claimed_at.is.null,admin_action_claimed_at.lt.${staleBefore}`)
-      .select("id, stripe_session_id");
+      .select("id, stripe_session_id, payment_url");
     if (claimError) return json({ error: `Could not lock the invoice: ${claimError.message}` }, 500);
     if (!claimed?.length) return json({ error: "Another change to this invoice is in progress, or it was just paid. Reload the page." }, 409);
     // The session to close is the one on the row now, not the one first read.
     row.stripe_session_id = claimed[0].stripe_session_id;
+    row.payment_url = claimed[0].payment_url;
     const release = async () => {
       const { error } = await supabase.from(table).update({ admin_action_claimed_at: null }).eq("id", id);
       if (error) console.error("[manage-invoice] claim not released", error);
     };
     try {
+
+    // 0. A hand-made Stripe Payment Link (buy.stripe.com, used before the
+    // permanent /pay page existed) is shut off too: deactivate it and expire
+    // the checkouts opened from it. Otherwise Void leaves it payable.
+    const hasManualLink = kind === "invoice" && isManualPaymentLink(row.payment_url);
+    if (hasManualLink) {
+      const stripeKey = Deno.env.get("Stripe_Secret_Key");
+      if (!stripeKey) return json({ error: "Stripe is not configured; nothing was changed" }, 500);
+      const closed = await closeManualPaymentLink(new Stripe(stripeKey, { apiVersion: "2023-10-16" }), row.payment_url, id);
+      if (closed === "paid") {
+        return json({ error: "Stripe shows this invoice's payment link as paid; wait for the payment to post instead of changing the invoice." }, 409);
+      }
+      if (closed === "error_link_off") {
+        // The link is already off: drop it from the row so /pay opens a fresh
+        // Checkout instead of a dead page.
+        const { error: clearError } = await supabase.from("invoices").update({ payment_url: null }).eq("id", id).is("paid_at", null);
+        if (clearError) console.error("[manage-invoice] could not clear dead payment link", clearError);
+        return json({ error: "The Stripe payment link is off, but cleanup did not finish. Try again." }, 502);
+      }
+      if (closed === "error") {
+        return json({ error: "Could not shut off the Stripe payment link; nothing was changed. Try again." }, 502);
+      }
+    }
 
     // 1. Close the Stripe link first.
     let sessionResult = "none";
@@ -155,6 +181,11 @@ serve(async (req: Request) => {
     }
 
     // resend: the old link is closed; create-invoice issues a new link and emails it.
+    if (hasManualLink) {
+      // The payment link is off; clear it so create-invoice issues the /pay link.
+      const { error: clearError } = await supabase.from("invoices").update({ payment_url: null }).eq("id", id).is("paid_at", null);
+      if (clearError) return json({ error: `Payment link shut off, but the invoice could not be updated: ${clearError.message}. Use Resend again.` }, 500);
+    }
     const res = await fetch(`${supabaseUrl}/functions/v1/create-invoice`, {
       method: "POST",
       headers: { Authorization: `Bearer ${serviceKey}`, "Content-Type": "application/json" },

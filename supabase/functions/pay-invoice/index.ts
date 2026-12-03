@@ -1,0 +1,217 @@
+// Permanent invoice pay page backend (ClickUp 1dfqjx6wgtn, approved by Luis 2026-12-03).
+//
+// orlandoeventvenue.org/pay/INV-xxxx calls this with the invoice number. It
+// answers where to send the browser:
+//   - the invoice's open Stripe Checkout session, if it has >15 min left;
+//   - otherwise a NEW session (same fee and 80/20 split as create-invoice),
+//     stored through swap_invoice_checkout_session under a row lock;
+//   - the hand-made Stripe Payment Link, for invoices fixed that way before
+//     this page existed (never a second, parallel link);
+//   - or a state (paid / void / not_found / processing / busy) for the page.
+//
+// Public on purpose (verify_jwt = false): the customer has no login. It takes
+// only an invoice number, never an email or amount, reveals no invoice data in
+// its answer, and only ever charges the stored amount to the stored customer.
+import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import Stripe from "https://esm.sh/stripe@14.21.0?target=deno";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { getFrontendUrl } from "../_shared/config.ts";
+import { createInvoiceCheckout, invoicePayUrl } from "../_shared/invoice-checkout.ts";
+import {
+  normalizeInvoiceNumber,
+  preflight,
+  sessionDecision,
+  type PayState,
+  type SessionSnapshot,
+} from "../_shared/invoice-pay.ts";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const reply = (state: PayState, extra: Record<string, unknown> = {}, status = 200) =>
+  new Response(JSON.stringify({ state, ...extra }), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
+  });
+
+const INVOICE_COLUMNS =
+  "id, invoice_number, title, description, amount, subtotal, discount_type, discount_value, discount_amount, line_items, customer_email, customer_name, processing_fee_pct, payment_status, paid_at, payment_url, stripe_session_id, recurring_template_only, admin_action_claimed_at";
+
+function snapshot(s: Stripe.Checkout.Session): SessionSnapshot {
+  return {
+    status: s.status ?? null,
+    payment_status: s.payment_status ?? null,
+    expires_at: s.expires_at ?? null,
+    url: s.url ?? null,
+  };
+}
+
+/**
+ * Closes a session this visit created but could not store. Retried because a
+ * session left open is payable for 24h alongside the stored one.
+ */
+async function expireUntracked(stripe: Stripe, sessionId: string): Promise<void> {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      await stripe.checkout.sessions.expire(sessionId);
+      return;
+    } catch (e) {
+      const s = await stripe.checkout.sessions.retrieve(sessionId).catch(() => null);
+      if (s && s.status !== "open") return; // already closed (or paid: the webhook posts it)
+      if (attempt === 3) {
+        console.error(`[pay-invoice] CRITICAL: could not expire untracked session ${sessionId}`, e);
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 300 * attempt));
+    }
+  }
+}
+
+function isMissingResource(e: unknown): boolean {
+  return (e as { code?: string; statusCode?: number })?.code === "resource_missing" ||
+    (e as { statusCode?: number })?.statusCode === 404;
+}
+
+serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method !== "POST") return reply("error", { error: "POST only" }, 405);
+
+  try {
+    const body = await req.json().catch(() => ({}));
+    const invoiceNumber = normalizeInvoiceNumber((body as { invoice_number?: unknown }).invoice_number);
+    if (!invoiceNumber) return reply("not_found");
+
+    const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+    const { data: invoice, error: readError } = await supabase
+      .from("invoices")
+      .select(INVOICE_COLUMNS)
+      .eq("invoice_number", invoiceNumber)
+      .maybeSingle();
+    if (readError) {
+      console.error("[pay-invoice] read failed", invoiceNumber, readError);
+      return reply("error", {}, 500);
+    }
+
+    const pre = preflight(invoice, Date.now());
+    if (pre.kind === "stop") {
+      if (pre.state === "error") console.error("[pay-invoice] unexpected status", invoiceNumber, invoice?.payment_status);
+      return reply(pre.state);
+    }
+    if (pre.kind === "manual_link") {
+      console.log(`[pay-invoice] ${invoiceNumber} → manual payment link`);
+      return reply("redirect", { url: pre.url });
+    }
+
+    const stripeKey = Deno.env.get("Stripe_Secret_Key");
+    if (!stripeKey) {
+      console.error("[pay-invoice] Stripe secret key not configured");
+      return reply("error", {}, 500);
+    }
+    const stripe = new Stripe(stripeKey, { apiVersion: "2023-10-16" });
+
+    // 1. The session the invoice is on now: reuse it, or close it first.
+    const currentSessionId: string | null = invoice!.stripe_session_id ?? null;
+    if (currentSessionId) {
+      let current: Stripe.Checkout.Session | null = null;
+      try {
+        current = await stripe.checkout.sessions.retrieve(currentSessionId);
+      } catch (e) {
+        if (!isMissingResource(e)) {
+          console.error("[pay-invoice] could not read session", currentSessionId, e);
+          return reply("error", {}, 502);
+        }
+      }
+      const decision = sessionDecision(current ? snapshot(current) : null, Date.now());
+      if (decision === "processing") return reply("processing");
+      if (decision === "reuse") {
+        console.log(`[pay-invoice] ${invoiceNumber} → reuse ${currentSessionId}`);
+        return reply("redirect", { url: current!.url });
+      }
+      if (decision === "expire_then_new") {
+        // Close the old link before opening a new one, so two links are never
+        // payable at once. If it was paid in the meantime, the expire fails and
+        // Stripe now shows it complete: report processing, open nothing.
+        try {
+          await stripe.checkout.sessions.expire(currentSessionId);
+        } catch (e) {
+          const again = await stripe.checkout.sessions.retrieve(currentSessionId).catch(() => null);
+          const status = again?.status;
+          if (again && (status === "complete" || again.payment_status === "paid")) return reply("processing");
+          if (status !== "expired") {
+            console.error("[pay-invoice] could not close old session", currentSessionId, e);
+            return reply("error", {}, 502);
+          }
+          // Already expired (another visit closed it): carry on.
+        }
+      }
+    }
+
+    // 2. A new session, stored only if the invoice is still what we read.
+    const origin = getFrontendUrl();
+    let checkout;
+    try {
+      // The % the customer was emailed: stored once create-invoice saved a
+      // session. Never-sent rows still hold the column default, so use the
+      // current rate for those.
+      checkout = await createInvoiceCheckout(
+        stripe,
+        supabase,
+        invoice!,
+        origin,
+        invoice!.stripe_session_id ? invoice!.processing_fee_pct : null,
+      );
+    } catch (e) {
+      console.error("[pay-invoice] could not create session", invoiceNumber, e);
+      return reply("error", {}, 502);
+    }
+    const { session, FEE_PCT, feeCents, totalWithFeeCents } = checkout;
+
+    const { data: stored, error: storeError } = await supabase.rpc("swap_invoice_checkout_session", {
+      p_invoice_id: invoice!.id,
+      p_expected_session: currentSessionId,
+      p_session_id: session.id,
+      p_pay_url: invoicePayUrl(origin, invoiceNumber),
+      p_fee_pct: FEE_PCT,
+      p_fee: feeCents / 100,
+      p_total: totalWithFeeCents / 100,
+    });
+
+    if (storeError || stored !== true) {
+      // Not stored = untracked live link. Close it, then tell the page what
+      // happened (paid / voided / another visit won the race).
+      console.warn("[pay-invoice] session not stored; expiring it", session.id, storeError ?? "state changed");
+      await expireUntracked(stripe, session.id);
+      if (storeError) return reply("error", {}, 500);
+      const { data: now, error: rereadError } = await supabase
+        .from("invoices")
+        .select(INVOICE_COLUMNS)
+        .eq("id", invoice!.id)
+        .maybeSingle();
+      if (rereadError) {
+        console.error("[pay-invoice] re-read failed", invoiceNumber, rereadError);
+        return reply("error", {}, 500);
+      }
+      const after = preflight(now, Date.now());
+      if (after.kind === "stop") return reply(after.state);
+      if (after.kind === "manual_link") return reply("redirect", { url: after.url });
+      // Another visit stored its session first: send this visitor there.
+      if (now?.stripe_session_id) {
+        const winner = await stripe.checkout.sessions.retrieve(now.stripe_session_id).catch(() => null);
+        if (winner && sessionDecision(snapshot(winner), Date.now()) === "reuse") {
+          return reply("redirect", { url: winner.url });
+        }
+      }
+      return reply("busy");
+    }
+
+    console.log(`[pay-invoice] ${invoiceNumber} → new session ${session.id}`);
+    return reply("redirect", { url: session.url });
+  } catch (e) {
+    console.error("[pay-invoice]", e);
+    return reply("error", {}, 500);
+  }
+});

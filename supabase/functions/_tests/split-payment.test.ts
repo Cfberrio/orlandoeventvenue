@@ -15,8 +15,9 @@ const FUNCTIONS_TO_CHECK = [
     path: "supabase/functions/create-balance-payment-link/index.ts",
   },
   {
-    name: "create-invoice (standalone invoice)",
-    path: "supabase/functions/create-invoice/index.ts",
+    // create-invoice and pay-invoice both build the session here.
+    name: "invoice-checkout (standalone invoice: create-invoice + pay-invoice)",
+    path: "supabase/functions/_shared/invoice-checkout.ts",
   },
   {
     name: "create-addon-invoice (addon invoice)",

@@ -12,6 +12,11 @@ import { readFileSync } from "fs";
  */
 
 const read = (p: string) => readFileSync(p, "utf-8");
+// create-invoice builds its Stripe session in _shared/invoice-checkout.ts
+// (shared with pay-invoice, ClickUp 1dfqjx6wgtn): check both files as one.
+const INVOICE_CHECKOUT = "supabase/functions/_shared/invoice-checkout.ts";
+const readFn = (p: string) =>
+  p === "supabase/functions/create-invoice/index.ts" ? `${read(p)}\n${read(INVOICE_CHECKOUT)}` : read(p);
 
 // ---------------------------------------------------------------------------
 // A. Pure fee math — replicates the EXACT cents-based formula used in every
@@ -109,7 +114,7 @@ const PAY_FUNCS = [
 describe("B. Fee computed as base + fee and persisted", () => {
   for (const fn of PAY_FUNCS) {
     describe(fn.name, () => {
-      const src = read(fn.path);
+      const src = readFn(fn.path);
 
       it("computes feeCents from the base amount", () => {
         // Either the inline formula or the shared helper (booking-pricing.ts
@@ -154,7 +159,7 @@ describe("B. Fee computed as base + fee and persisted", () => {
 describe("C. Stripe line items include base + fee", () => {
   for (const fn of PAY_FUNCS) {
     it(`${fn.name} adds a fee line item with unit_amount: feeCents`, () => {
-      const src = read(fn.path);
+      const src = readFn(fn.path);
       expect(src).toContain("unit_amount: feeCents");
     });
   }
@@ -296,7 +301,7 @@ describe("H. 80/20 split bases unchanged", () => {
   });
 
   it("create-invoice splits 20% of totalWithFeeCents (fee-inclusive)", () => {
-    const src = read("supabase/functions/create-invoice/index.ts");
+    const src = readFn("supabase/functions/create-invoice/index.ts");
     expect(src).toContain("Math.round(totalWithFeeCents * 0.20)");
   });
 
@@ -307,7 +312,7 @@ describe("H. 80/20 split bases unchanged", () => {
 
   it("every payment function still wraps transfer_data in payment_intent_data", () => {
     for (const fn of PAY_FUNCS) {
-      const src = read(fn.path);
+      const src = readFn(fn.path);
       expect(src).toContain("payment_intent_data");
       const matches = [...src.matchAll(/transfer_data/g)];
       for (const m of matches) {

@@ -9,6 +9,7 @@ import Index from "./pages/Index";
 import Book from "./pages/Book";
 import BookingConfirmation from "./pages/BookingConfirmation";
 import InvoicePayment from "./pages/InvoicePayment";
+import PayInvoice from "./pages/PayInvoice";
 import Auth from "./pages/Auth";
 import SmsTerms from "./pages/SmsTerms";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
@@ -80,6 +81,7 @@ const App = () => (
               <Route path="/booking-confirmation" element={<BookingConfirmation />} />
               <Route path="/invoice-paid" element={<InvoicePayment />} />
               <Route path="/invoice-cancelled" element={<InvoicePayment cancelled />} />
+              <Route path="/pay/:invoiceNumber" element={<PayInvoice />} />
               <Route path="/auth" element={<Auth />} />
               <Route path="/app" element={<AppEntry />} />
               <Route path="/contact" element={<Navigate to={{ pathname: "/", hash: "#contact" }} replace />} />

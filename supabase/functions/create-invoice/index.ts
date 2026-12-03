@@ -5,6 +5,14 @@ import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 import { getFrontendUrl } from "../_shared/config.ts";
 import { authorizeAdminOrService, supabaseAdminAuthDeps } from "../_shared/admin-auth.ts";
 import { withBuild } from "../_shared/build-info.ts";
+import { isManualPaymentLink } from "../_shared/invoice-pay.ts";
+import {
+  closeCheckoutSession,
+  createInvoiceCheckout,
+  invoicePayUrl,
+  STRIPE_MIN_CENTS,
+  type InvoiceLineItem,
+} from "../_shared/invoice-checkout.ts";
 import {
   BRAND,
   detailTable,
@@ -31,11 +39,6 @@ interface CreateInvoiceRequest {
   /** Ignored: the recipient always comes from the invoice row (S-3). */
   customer_email?: string;
   customer_name?: string;
-}
-
-interface InvoiceLineItem {
-  label: string;
-  amount: number;
 }
 
 function buildInvoiceEmailHTML(
@@ -171,54 +174,53 @@ serve(withBuild(async (req: Request) => {
 
     const stripe = new Stripe(stripeSecretKey, { apiVersion: "2023-10-16" });
 
-    const customers = await stripe.customers.list({ email: customer_email, limit: 1 });
-    let customerId: string;
-    if (customers.data.length > 0) {
-      customerId = customers.data[0].id;
-    } else {
-      const newCustomer = await stripe.customers.create({
-        email: customer_email,
-        name: customer_name || undefined,
-      });
-      customerId = newCustomer.id;
-    }
-
     const origin = getFrontendUrl();
+    // The customer gets the permanent page, not the session URL: a Checkout
+    // session dies after 24h, the /pay page opens a fresh one on every visit.
+    const payUrl = invoicePayUrl(origin, invoice.invoice_number);
 
-    const connectedAccountId = Deno.env.get("STRIPE_CONNECTED_ACCOUNT_ID");
-
-    const { data: feeRow, error: feeError } = await supabase
-      .from("venue_pricing")
-      .select("price")
-      .eq("item_key", "processing_fee")
-      .eq("is_active", true)
-      .single();
-
-    if (feeError) console.error("Failed to fetch processing fee from venue_pricing:", feeError);
-    const FEE_PCT = Number(feeRow?.price ?? 3.5);
-    const PROCESSING_FEE_RATE = FEE_PCT / 100;
-    const FEE_LABEL = `Processing Fee (${FEE_PCT}%)`;
-
-    const invoiceAmountCents = Math.round(Number(invoice.amount) * 100);
-
-    // The admin dialog enforces this too, but it is the only client that does.
-    // Without a guard here a row created any other way (a SQL fix, a future edit
-    // screen) would pass the amount > 0 check, blow up inside sessions.create and
-    // leave the invoice with no payment_url and no email — visible only in logs.
-    if (invoiceAmountCents < 50) {
-      console.error(`Invoice ${invoice.id} amount below Stripe minimum: ${invoiceAmountCents}c`);
+    // Same guard the shared builder applies; answered here as a 400 so a bad
+    // row (SQL fix, future screen) is visible to the caller, not just logs.
+    const invoiceAmountCentsCheck = Math.round(Number(invoice.amount) * 100);
+    if (invoiceAmountCentsCheck < STRIPE_MIN_CENTS) {
+      console.error(`Invoice ${invoice.id} amount below Stripe minimum: ${invoiceAmountCentsCheck}c`);
       return new Response(
         JSON.stringify({ error: "Invoice total must be at least $0.50 to be charged" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
-    const feeCents = Math.round(invoiceAmountCents * PROCESSING_FEE_RATE);
-    const totalWithFeeCents = invoiceAmountCents + feeCents;
 
-    console.log(`Invoice fee: base=${invoiceAmountCents}c, fee=${feeCents}c (${FEE_PCT}%), total=${totalWithFeeCents}c`);
+    // A hand-made Stripe Payment Link must be shut off before this invoice gets
+    // another link; manage-invoice Resend does that and clears payment_url.
+    if (isManualPaymentLink(invoice.payment_url)) {
+      return new Response(
+        JSON.stringify({ error: "This invoice still has a Stripe Payment Link. Use Resend in OEV Admin, which shuts that link off first." }),
+        { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
 
-    // Discount context. invoice.amount is already the NET owed (subtotal minus
-    // discount), so the fee, the total and the transfer above need no adjustment.
+    // Close the session the invoice is on before opening another (a retried
+    // recurring send, a second click): two open sessions = two payable links.
+    if (invoice.stripe_session_id) {
+      const closed = await closeCheckoutSession(stripe, invoice.stripe_session_id);
+      if (closed === "paid") {
+        return new Response(
+          JSON.stringify({ error: "Stripe shows this invoice's current link as paid; no new link issued." }),
+          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+      if (closed === "error") {
+        return new Response(
+          JSON.stringify({ error: "Could not close the invoice's current Stripe link; nothing was sent. Try again." }),
+          { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+    }
+
+    const { session, FEE_PCT, FEE_LABEL, feeCents, totalWithFeeCents } =
+      await createInvoiceCheckout(stripe, supabase, { ...invoice, customer_name }, origin);
+
+    // Discount context for the email (the charge itself is built in the shared module).
     const discountAmount = Number(invoice.discount_amount ?? 0);
     const hasDiscount = discountAmount > 0;
     const invoiceSubtotal = Number(invoice.subtotal ?? invoice.amount);
@@ -226,91 +228,7 @@ serve(withBuild(async (req: Request) => {
       invoice.discount_type === "percent" && invoice.discount_value != null
         ? `Discount (${Number(invoice.discount_value)}%)`
         : "Discount";
-
-    // Build Stripe line items from line_items JSON or fall back to single item
     const rawLineItems: InvoiceLineItem[] | null = invoice.line_items;
-    let stripeLineItems: Stripe.Checkout.SessionCreateParams.LineItem[];
-
-    if (hasDiscount) {
-      // Stripe rejects negative unit_amount, so an itemized list plus a
-      // "-$X" line is impossible. Collapse to one line at the net amount:
-      // it is guaranteed to match invoice.amount with no rounding drift.
-      // The itemized breakdown still reaches the customer in the email below.
-      const discountNote =
-        invoice.discount_type === "percent" && invoice.discount_value != null
-          ? `${Number(invoice.discount_value)}% discount applied`
-          : `$${discountAmount.toFixed(2)} discount applied`;
-      stripeLineItems = [
-        {
-          price_data: {
-            currency: "usd",
-            product_data: {
-              name: `${invoice.title} (${discountNote})`,
-              description: invoice.description || undefined,
-            },
-            unit_amount: invoiceAmountCents,
-          },
-          quantity: 1,
-        },
-      ];
-    } else if (rawLineItems && Array.isArray(rawLineItems) && rawLineItems.length > 0) {
-      stripeLineItems = rawLineItems.map((item: InvoiceLineItem) => ({
-        price_data: {
-          currency: "usd",
-          product_data: { name: item.label },
-          unit_amount: Math.round(Number(item.amount) * 100),
-        },
-        quantity: 1,
-      }));
-    } else {
-      stripeLineItems = [
-        {
-          price_data: {
-            currency: "usd",
-            product_data: {
-              name: invoice.title,
-              description: invoice.description || undefined,
-            },
-            unit_amount: invoiceAmountCents,
-          },
-          quantity: 1,
-        },
-      ];
-    }
-
-    // Add processing fee as separate line item
-    stripeLineItems.push({
-      price_data: {
-        currency: "usd",
-        product_data: { name: FEE_LABEL },
-        unit_amount: feeCents,
-      },
-      quantity: 1,
-    });
-
-    const session = await stripe.checkout.sessions.create({
-      customer: customerId,
-      payment_method_types: ["card"],
-      line_items: stripeLineItems,
-      mode: "payment",
-      success_url: `${origin}/invoice-paid?session_id={CHECKOUT_SESSION_ID}&invoice_id=${invoice.id}`,
-      cancel_url: `${origin}/invoice-cancelled?invoice_id=${invoice.id}`,
-      metadata: {
-        invoice_id: invoice.id,
-        payment_type: "standalone_invoice",
-        invoice_number: invoice.invoice_number,
-      },
-      ...(connectedAccountId ? {
-        payment_intent_data: {
-          transfer_data: {
-            destination: connectedAccountId,
-            amount: Math.round(totalWithFeeCents * 0.20),
-          },
-        },
-      } : {}),
-    });
-
-    console.log("Stripe checkout session created:", session.id, "URL:", session.url);
 
     // E-8 (Codex review): store the session only if the invoice is still
     // unpaid, not void, on the session we started from, and (recurring child)
@@ -320,7 +238,7 @@ serve(withBuild(async (req: Request) => {
       p_invoice_id: invoice.id,
       p_expected_session: invoice.stripe_session_id ?? null,
       p_session_id: session.id,
-      p_url: session.url,
+      p_url: payUrl,
       p_fee_pct: FEE_PCT,
       p_fee: feeCents / 100,
       p_total: totalWithFeeCents / 100,
@@ -348,7 +266,7 @@ serve(withBuild(async (req: Request) => {
     // actually went out; a payment_url alone is not delivery.
     let emailSent = false;
 
-    if (gmailUser && gmailPassword && session.url) {
+    if (gmailUser && gmailPassword) {
       try {
         const client = new SMTPClient({
           connection: {
@@ -383,7 +301,7 @@ serve(withBuild(async (req: Request) => {
           invoice.description,
           emailLineItems,
           totalWithFeeFormatted,
-          session.url,
+          payUrl,
           extraRows
         ));
 
@@ -391,7 +309,7 @@ serve(withBuild(async (req: Request) => {
           from: gmailUser,
           to: customer_email,
           subject: `Invoice ${invoice.invoice_number}: ${totalWithFeeFormatted} | Orlando Event Venue`,
-          content: `You have a new invoice of ${totalWithFeeFormatted} from Orlando Event Venue. Pay here: ${session.url}`,
+          content: `You have a new invoice of ${totalWithFeeFormatted} from Orlando Event Venue. Pay here: ${payUrl}`,
           html: emailHTML,
         });
 
@@ -413,7 +331,7 @@ serve(withBuild(async (req: Request) => {
     return new Response(
       JSON.stringify({
         success: true,
-        payment_url: session.url,
+        payment_url: payUrl,
         session_id: session.id,
         email_sent: emailSent,
       }),

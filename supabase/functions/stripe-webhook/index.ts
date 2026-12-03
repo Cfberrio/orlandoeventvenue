@@ -1580,6 +1580,10 @@ serve(withBuild(async (req) => {
             .from("invoices")
             .update({ payment_status: "expired" })
             .eq("id", invoiceId)
+            // Invoices sent with the permanent page (/pay/INV-xxxx) are still
+            // payable when a 24h session dies: the page opens a new one. Only
+            // invoices whose emailed link WAS the session become "expired".
+            .not("payment_url", "like", "%/pay/INV-%")
             .eq("payment_status", "pending")
             // Only the session the invoice is on now: a resend closes the old
             // session first, and its late expiry event must not hide the new link.
