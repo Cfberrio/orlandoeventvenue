@@ -14,6 +14,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Calendar, Users, Clock, FileText, ChevronRight, UserMinus, Check, X } from "lucide-react";
 import { useStaffAssignedBookings, useRemoveStaffAssignment, useRespondToAssignment } from "@/hooks/useStaffData";
+import { prepItemsFrom } from "@/lib/tableclothPrep";
+import { PrepStatusBadge } from "@/components/staff/StaffPrepChecklist";
 import { useStaffSession } from "@/hooks/useStaffSession";
 import { format, parseISO } from "date-fns";
 import { useState } from "react";
@@ -225,6 +227,18 @@ function BookingCard({ booking, isPast }: { booking: any; isPast?: boolean }) {
                   <span>{booking.event_type}</span>
                 </div>
               </div>
+
+              {/* What to set out (tablecloths color + qty, setup), 1dfqjx6x0p9 */}
+              {prepItemsFrom(booking.prep).length > 0 && (
+                <div className="rounded-md border border-teal-300/60 bg-teal-50 dark:bg-teal-950/20 p-3 space-y-1.5">
+                  {prepItemsFrom(booking.prep).map((item) => (
+                    <div key={item.key} className="flex items-center gap-2 flex-wrap text-sm">
+                      <span className="font-semibold text-teal-900 dark:text-teal-200">{item.label}</span>
+                      <PrepStatusBadge item={item} />
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {/* Bar Vendor: show bar service summary + contact status */}
               {isBarVendor && (

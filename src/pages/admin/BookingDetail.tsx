@@ -5,6 +5,8 @@ import { RefundReviewCard } from "@/components/admin/RefundReviewCard";
 import { EventCloseCard } from "@/components/admin/EventCloseCard";
 import { RescheduleReviewCards } from "@/components/admin/RescheduleReviewCards";
 import { EditServicesCard } from "@/components/admin/EditServicesDialog";
+import AdminPrepCard from "@/components/admin/AdminPrepCard";
+import { tableclothColorLabel } from "@/lib/tableclothPrep";
 import { amountDue, type ChargeableBooking, type ChargedAddon, formatMoney, paymentRows, totalCharged } from "@/lib/paymentSummary";
 import { supabase } from "@/integrations/supabase/client";
 import { validateProductionTimes, type ProductionPackage } from "./productionValidation";
@@ -1111,7 +1113,11 @@ export default function BookingDetail() {
                 <div className="flex items-center justify-between">
                   <span className="text-muted-foreground">Tablecloths</span>
                   <Badge variant={booking.tablecloths ? "default" : "secondary"}>
-                    {booking.tablecloths ? `✓ ${booking.tablecloth_quantity} cloths` : "Not included"}
+                    {booking.tablecloths
+                      ? `✓ ${booking.tablecloth_quantity} cloths · ${tableclothColorLabel((booking as { tablecloth_color?: string | null }).tablecloth_color)}`
+                      : paidAddons.some((a) => a.tablecloths)
+                        ? "Added by add-on (below)"
+                        : "Not included"}
                   </Badge>
                 </div>
                 <div className="flex items-center justify-between">
@@ -1147,6 +1153,8 @@ export default function BookingDetail() {
                 )}
               </CardContent>
             </Card>
+
+            <AdminPrepCard booking={booking as typeof booking & { tablecloth_color?: string | null }} addonInvoices={addonInvoices} />
 
             {/* Production Configuration - Only for External Bookings */}
             {booking.booking_origin === "external" && (

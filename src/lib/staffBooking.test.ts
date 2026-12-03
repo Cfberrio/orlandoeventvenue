@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import migrationSql from "../../supabase/migrations/20261130180000_staff_booking_rpcs.sql?raw";
 import listMigrationSql from "../../supabase/migrations/20261130233000_staff_bookings_list_fields.sql?raw";
+import prepMigrationSql from "../../supabase/migrations/20261202120000_tablecloth_color_prep_checks.sql?raw";
 import {
   flattenStaffBookingDetail,
   mergeStaffServices,
@@ -232,5 +233,70 @@ describe("RPC → page shapes", () => {
     expect(view.assignment_tasks).toEqual([]);
     expect(view.phone).toBe("1");
     for (const key of Object.keys(view)) expect(STAFF_FORBIDDEN_BOOKING_COLUMNS).not.toContain(key);
+  });
+});
+
+describe("tablecloth/prep migration keeps the staff detail money-free (20261202120000)", () => {
+  const prepSql = prepMigrationSql
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("--"))
+    .join("\n");
+  const start = prepSql.indexOf("FUNCTION public.get_staff_booking_detail(");
+  const body = prepSql.slice(start, prepSql.indexOf("$$;", prepSql.indexOf("AS $$", start)));
+
+  it("redefines get_staff_booking_detail with color, pending add-ons and prep checks", () => {
+    expect(start).toBeGreaterThanOrEqual(0);
+    const keys = [...body.matchAll(/'([a-z_]+)',/g)].map((m) => m[1]);
+    for (const key of ["paid_addons", "pending_addons", "prep_checks", "tablecloth_color", "phone"]) {
+      expect(keys).toContain(key);
+    }
+    for (const key of keys) expect(STAFF_FORBIDDEN_BOOKING_COLUMNS).not.toContain(key);
+  });
+
+  it("reads payment_status only to filter paid / pending add-ons", () => {
+    const scanned = body.replace("i.payment_status = 'paid'", "").replace("i.payment_status = 'pending'", "");
+    const refs = [...scanned.matchAll(/\b(?:b|i|m|a|t|sm|pc|v_assignment)\.([a-z_]+)/g)].map((m) => m[1]);
+    expect(refs.length).toBeGreaterThan(50);
+    for (const col of refs) expect(STAFF_FORBIDDEN_BOOKING_COLUMNS, `reads ${col}`).not.toContain(col);
+  });
+
+  it("never serializes whole rows", () => {
+    expect(prepSql).not.toMatch(/\b(?:to_jsonb?|row_to_json|json_agg)\s*\(/i);
+    expect(prepSql).not.toMatch(/jsonb_agg\(\s*\w+\s*\)/i);
+    expect(prepSql).not.toMatch(/\b(?:b|i|sm|pc)\.\*/);
+  });
+
+  it("only cleaning staff assigned to a live booking can tick prep items", () => {
+    const fn = prepSql.slice(prepSql.indexOf("FUNCTION public.staff_set_prep_check("));
+    expect(fn).toContain("sm.user_id = auth.uid()");
+    expect(fn).toContain("a.assignment_role IN ('Custodial', 'cleaner') OR a.assignment_type = 'cleaning'");
+    expect(fn).toContain("a.response_status IS DISTINCT FROM 'rejected'");
+    expect(fn).toContain("b.lifecycle_status <> 'cancelled'");
+    expect(prepSql).toMatch(/REVOKE ALL ON FUNCTION public\.staff_set_prep_check\(uuid, text, boolean\) FROM PUBLIC, anon;/);
+  });
+});
+
+describe("get_staff_bookings prep column stays money-free (20261202120000)", () => {
+  const prepSql = prepMigrationSql
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("--"))
+    .join("\n");
+  const start = prepSql.indexOf("CREATE FUNCTION public.get_staff_bookings(");
+  const body = prepSql.slice(start, prepSql.indexOf("$$;", prepSql.indexOf("AS $$", start)));
+
+  it("adds prep as the last column and keeps the grants", () => {
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(body).toMatch(/scheduled_end_time time,\s*prep jsonb\s*\)/);
+    expect(prepSql).toMatch(/REVOKE ALL ON FUNCTION public\.get_staff_bookings\(date, date\) FROM PUBLIC, anon;/);
+    expect(prepSql).toMatch(/GRANT EXECUTE ON FUNCTION public\.get_staff_bookings\(date, date\) TO authenticated, service_role;/);
+  });
+
+  it("serializes only service fields", () => {
+    const keys = [...body.matchAll(/'([a-z_]+)',/g)].map((m) => m[1]);
+    expect(keys).toEqual(expect.arrayContaining(["tablecloth_color", "pending_addons", "prep_checks"]));
+    for (const key of keys) expect(STAFF_FORBIDDEN_BOOKING_COLUMNS).not.toContain(key);
+    const scanned = body.replace("i.payment_status = 'paid'", "").replace("i.payment_status = 'pending'", "");
+    const refs = [...scanned.matchAll(/\b(?:b|i|m|a|sm|pc)\.([a-z_]+)/g)].map((m) => m[1]);
+    for (const col of refs) expect(STAFF_FORBIDDEN_BOOKING_COLUMNS, `reads ${col}`).not.toContain(col);
   });
 });

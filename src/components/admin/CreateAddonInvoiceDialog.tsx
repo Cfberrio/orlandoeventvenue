@@ -16,6 +16,7 @@ import { Loader2, Send } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { usePricing } from "@/hooks/usePricing";
+import { TABLECLOTH_COLORS, type TableclothColor } from "@/lib/tableclothPrep";
 
 const PACKAGE_LABELS: Record<string, string> = {
   none: "No Package",
@@ -65,6 +66,8 @@ export default function CreateAddonInvoiceDialog({
   const [setupBreakdown, setSetupBreakdown] = useState(false);
   const [tablecloths, setTablecloths] = useState(false);
   const [tableclothQuantity, setTableclothQuantity] = useState(1);
+  // Staff set out what the guest picked; OEV stocks black and white (1dfqjx6x0p9).
+  const [tableclothColor, setTableclothColor] = useState<TableclothColor | "">("");
   const [barPackage, setBarPackage] = useState("none");
   const [barGuestCount, setBarGuestCount] = useState<number>(defaultGuestCount || 0);
   const [submitting, setSubmitting] = useState(false);
@@ -137,6 +140,9 @@ export default function CreateAddonInvoiceDialog({
     if (selectedPackage !== "none" && packageHours < MIN_PACKAGE_HOURS) {
       return `Package time must be at least ${MIN_PACKAGE_HOURS} hours`;
     }
+    if (tablecloths && !tableclothColor) {
+      return "Pick the tablecloth color (black or white)";
+    }
     if (barPackage !== "none" && (!barGuestCount || barGuestCount < 1)) {
       return "Bar guest count must be at least 1";
     }
@@ -144,7 +150,7 @@ export default function CreateAddonInvoiceDialog({
       return "Total amount must be greater than $0";
     }
     return null;
-  }, [selectedPackage, setupBreakdown, tablecloths, barPackage, barGuestCount, packageHours, totalAmount]);
+  }, [selectedPackage, setupBreakdown, tablecloths, tableclothColor, barPackage, barGuestCount, packageHours, totalAmount]);
 
   const resetForm = () => {
     setSelectedPackage("none");
@@ -153,6 +159,7 @@ export default function CreateAddonInvoiceDialog({
     setSetupBreakdown(false);
     setTablecloths(false);
     setTableclothQuantity(1);
+    setTableclothColor("");
     setBarPackage("none");
     setBarGuestCount(defaultGuestCount || 0);
   };
@@ -175,6 +182,7 @@ export default function CreateAddonInvoiceDialog({
         setup_breakdown: setupBreakdown,
         tablecloths,
         tablecloth_quantity: tablecloths ? tableclothQuantity : 0,
+        tablecloth_color: tablecloths && tableclothColor ? tableclothColor : null,
         optional_services_cost: optionalServicesCost,
         bar_package: barPackage,
         bar_package_label: barPackage !== "none" ? barLabel : null,
@@ -350,6 +358,21 @@ export default function CreateAddonInvoiceDialog({
                   onChange={(e) => setTableclothQuantity(Math.min(MAX_TABLECLOTHS, Math.max(1, Number(e.target.value))))}
                   className="max-w-[120px]"
                 />
+                <Label className="text-xs block pt-2">Color</Label>
+                <RadioGroup
+                  value={tableclothColor}
+                  onValueChange={(v) => setTableclothColor(v as TableclothColor)}
+                  className="flex gap-4"
+                >
+                  {TABLECLOTH_COLORS.map((c) => (
+                    <div key={c.value} className="flex items-center gap-2">
+                      <RadioGroupItem value={c.value} id={`addon-tablecloth-${c.value}`} />
+                      <Label htmlFor={`addon-tablecloth-${c.value}`} className="text-sm font-normal cursor-pointer">
+                        {c.label}
+                      </Label>
+                    </div>
+                  ))}
+                </RadioGroup>
               </div>
             )}
           </div>

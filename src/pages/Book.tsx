@@ -43,6 +43,8 @@ export interface BookingFormData {
   setupBreakdown: boolean;
   tablecloths: boolean;
   tableclothQuantity: number;
+  /** Price does not depend on it; staff set out this color (1dfqjx6x0p9). */
+  tableclothColor: "" | "white" | "black";
   // Bar Service (Step 3 — Optional Services)
   barPackage: "none" | "house_beer_wine" | "essential_bar" | "signature_bar" | "bespoke_bar";
   barGuestCount: number | null;
@@ -99,6 +101,7 @@ const Book = () => {
     setupBreakdown: false,
     tablecloths: false,
     tableclothQuantity: 0,
+    tableclothColor: "",
     barPackage: "none",
     barGuestCount: null,
     barRatePerGuest: 0,

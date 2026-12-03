@@ -248,6 +248,30 @@ export function useMarkBarCustomerContacted() {
   });
 }
 
+// Cleaning staff tick a prep item before doors open (tablecloths set out,
+// setup done). The RPC checks the caller (auth.uid()) has a cleaning
+// assignment on this booking; ClickUp 1dfqjx6x0p9.
+export function useSetPrepCheck() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ bookingId, item, done }: { bookingId: string; item: "tablecloths" | "setup_breakdown"; done: boolean }) => {
+      const { data, error } = await staffRpc("staff_set_prep_check", {
+        p_booking_id: bookingId,
+        p_item: item,
+        p_done: done,
+      });
+      if (error) throw error;
+      return data as { item: string; done: boolean; done_at: string | null };
+    },
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["staff-booking-detail", vars.bookingId] });
+      // The /staff list shows the same "Set out" badge from get_staff_bookings.prep.
+      queryClient.invalidateQueries({ queryKey: ["staff-assigned-bookings"] });
+    },
+  });
+}
+
 // Staff accepts or rejects a booking assignment from the staff portal.
 // ST2-16: the RPC records the answer and the database queues the office email
 // (send-staff-notices). The browser no longer calls a public mail function.

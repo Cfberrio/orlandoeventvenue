@@ -18,6 +18,10 @@ describe("getVisibleAddons", () => {
     expect(getVisibleAddons(empty)).toEqual([]);
   });
 
+  it("ignores a leftover quantity when tablecloths is unchecked (OEV-KXHDHC)", () => {
+    expect(getVisibleAddons({ ...empty, tablecloths: false, tablecloth_quantity: 10 })).toEqual([]);
+  });
+
   it("lists tablecloths with quantity when present", () => {
     const items = getVisibleAddons({ ...empty, tablecloths: true, tablecloth_quantity: 10 });
     expect(items).toEqual([{ key: "tablecloths", label: "Manteles", detail: "10" }]);

@@ -59,8 +59,12 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
     setupBreakdown: z.boolean(),
     tablecloths: z.boolean(),
     tableclothQuantity: z.coerce.number().min(0).max(10, "Maximum 10 tablecloths"),
+    tableclothColor: z.enum(["", "white", "black"]),
     barPackage: z.enum(["none", "house_beer_wine", "essential_bar", "signature_bar", "bespoke_bar"]),
     barGuestCount: z.coerce.number().nullable().optional(),
+  }).refine((d) => !d.tablecloths || d.tableclothColor !== "", {
+    message: "Choose white or black",
+    path: ["tableclothColor"],
   }).refine((d) => {
     if (d.barPackage === "none") return true;
     return d.barGuestCount != null && d.barGuestCount > 0;
@@ -102,6 +106,7 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
       setupBreakdown: data.setupBreakdown || false,
       tablecloths: data.tablecloths || false,
       tableclothQuantity: data.tableclothQuantity || 0,
+      tableclothColor: data.tableclothColor || "",
       barPackage: data.barPackage || "none",
       barGuestCount: data.barGuestCount ?? data.numberOfGuests ?? null,
     },
@@ -323,6 +328,31 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
                       className="max-w-xs"
                       {...field}
                     />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          )}
+
+          {offersTablecloths && tableclothsChecked && (
+            <FormField
+              control={form.control}
+              name="tableclothColor"
+              render={({ field }) => (
+                <FormItem className="ml-9">
+                  <FormLabel>Tablecloth color</FormLabel>
+                  <FormControl>
+                    <RadioGroup value={field.value} onValueChange={field.onChange} className="flex gap-6">
+                      {(["white", "black"] as const).map((c) => (
+                        <FormItem key={c} className="flex items-center space-x-2 space-y-0">
+                          <FormControl>
+                            <RadioGroupItem value={c} />
+                          </FormControl>
+                          <FormLabel className="font-normal cursor-pointer capitalize">{c}</FormLabel>
+                        </FormItem>
+                      ))}
+                    </RadioGroup>
                   </FormControl>
                   <FormMessage />
                 </FormItem>

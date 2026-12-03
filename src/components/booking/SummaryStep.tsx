@@ -237,7 +237,7 @@ const SummaryStep = ({ data, updateData, onNext, onBack, goToStep }: SummaryStep
               {data.setupBreakdown && <p>• {serviceLabel(catalog, "setup_breakdown")}</p>}
               {data.tablecloths && (
                 <p>
-                  • {serviceLabel(catalog, "tablecloth_rental")} ({data.tableclothQuantity} tablecloths)
+                  • {serviceLabel(catalog, "tablecloth_rental")} ({data.tableclothQuantity}{data.tableclothColor ? ` ${data.tableclothColor}` : ""} tablecloths)
                 </p>
               )}
               {data.barPackage && data.barPackage !== "none" && (

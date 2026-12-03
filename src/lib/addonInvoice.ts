@@ -9,6 +9,7 @@ export interface AddonInvoiceLike {
   setup_breakdown?: boolean | null;
   tablecloths?: boolean | null;
   tablecloth_quantity?: number | null;
+  tablecloth_color?: string | null;
   bar_package?: string | null;
   bar_package_label?: string | null;
   bar_guest_count?: number | null;
@@ -38,7 +39,10 @@ export function addonInvoiceItemLabels(invoice: AddonInvoiceLike): string[] {
     }
   }
   if (invoice.setup_breakdown) items.push("Setup & Breakdown");
-  if (invoice.tablecloths) items.push(`Tablecloths (${invoice.tablecloth_quantity ?? 0})`);
+  if (invoice.tablecloths) {
+    const color = invoice.tablecloth_color === "black" || invoice.tablecloth_color === "white" ? `, ${invoice.tablecloth_color}` : "";
+    items.push(`Tablecloths (${invoice.tablecloth_quantity ?? 0}${color})`);
+  }
   if (invoice.bar_package && invoice.bar_package !== "none") {
     const barLabel = invoice.bar_package_label || invoice.bar_package;
     items.push(

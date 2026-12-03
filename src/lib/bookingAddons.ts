@@ -31,7 +31,9 @@ const COVERED_TYPES = new Set(["tablecloth", "tablecloths", "setup", "setup_brea
 export function getVisibleAddons(booking: AddonSource): AddonItem[] {
   const items: AddonItem[] = [];
 
-  if (booking.tablecloths || (booking.tablecloth_quantity ?? 0) > 0) {
+  // The checkbox decides, not a leftover quantity: a guest who typed 10 and
+  // then unchecked tablecloths paid nothing for them (OEV-KXHDHC, 12/2026).
+  if (booking.tablecloths && (booking.tablecloth_quantity ?? 0) > 0) {
     items.push({ key: "tablecloths", label: "Manteles", detail: String(booking.tablecloth_quantity ?? 0) });
   }
 

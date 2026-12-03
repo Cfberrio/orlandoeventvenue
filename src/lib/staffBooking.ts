@@ -4,6 +4,7 @@
 // the booking row with its paid add-on invoices.
 
 import { higherPackage, packageIncludes, getPackage, type PackageKey } from "./packageCatalog";
+import type { PrepSources } from "./tableclothPrep";
 
 /**
  * Columns staff must never receive. The contract test checks the RPC
@@ -58,6 +59,8 @@ export interface StaffBookingListItem {
   scheduled_date: string | null;
   scheduled_start_time: string | null;
   scheduled_end_time: string | null;
+  /** Tablecloths / setup sources, service fields only (20261202120000). Older payloads omit it. */
+  prep?: PrepSources | null;
 }
 
 export interface StaffPaidAddon {
@@ -67,10 +70,22 @@ export interface StaffPaidAddon {
   setup_breakdown: boolean | null;
   tablecloths: boolean | null;
   tablecloth_quantity: number | null;
+  /** Since 20261202120000. */
+  tablecloth_color?: string | null;
   bar_package: string | null;
   bar_package_label: string | null;
   bar_guest_count: number | null;
   paid_at: string | null;
+}
+
+/** Add-on invoice not paid yet: service fields only, never money. */
+export type StaffPendingAddon = Omit<StaffPaidAddon, "paid_at"> & { created_at: string | null };
+
+/** A prep item cleaning staff ticked (booking_prep_checks). */
+export interface StaffPrepCheck {
+  item: string;
+  done_at: string | null;
+  done_by: string | null;
 }
 
 export interface StaffBookingDetail {
@@ -98,6 +113,7 @@ export interface StaffBookingDetail {
     setup_breakdown: boolean;
     tablecloths: boolean;
     tablecloth_quantity: number;
+    tablecloth_color: string | null;
     beer_wine_service: boolean;
     bar_package: string;
     bar_package_label: string | null;
@@ -123,6 +139,9 @@ export interface StaffBookingDetail {
   };
   team: Array<{ full_name: string; staff_role: string; assignment_role: string; is_me: boolean }>;
   paid_addons: StaffPaidAddon[];
+  /** Since 20261202120000; older payloads omit them. */
+  pending_addons?: StaffPendingAddon[];
+  prep_checks?: StaffPrepCheck[];
 }
 
 export interface StaffPackageWindow {
@@ -221,6 +240,7 @@ export interface StaffAssignedBooking {
   customer_contacted: boolean | null;
   scheduled_start_time: string | null;
   scheduled_end_time: string | null;
+  prep: PrepSources | null;
 }
 
 export function toStaffAssignedBooking(row: StaffBookingListItem): StaffAssignedBooking {
@@ -252,6 +272,7 @@ export function toStaffAssignedBooking(row: StaffBookingListItem): StaffAssigned
     customer_contacted: row.customer_contacted,
     scheduled_start_time: row.scheduled_start_time,
     scheduled_end_time: row.scheduled_end_time,
+    prep: row.prep ?? null,
   };
 }
 
@@ -264,7 +285,7 @@ const STAFF_DETAIL_BOOKING_KEYS = [
   "id", "reservation_number", "event_date", "start_time", "end_time", "booking_type", "booking_origin",
   "event_type", "event_type_other", "number_of_guests", "lifecycle_status", "full_name", "company", "email",
   "phone", "client_notes", "internal_notes", "package", "package_start_time", "package_end_time",
-  "setup_breakdown", "tablecloths", "tablecloth_quantity", "beer_wine_service", "bar_package",
+  "setup_breakdown", "tablecloths", "tablecloth_quantity", "tablecloth_color", "beer_wine_service", "bar_package",
   "bar_package_label", "bar_guest_count", "bar_client_phone_released", "bar_customer_contacted",
   "bar_customer_contacted_at", "bar_internal_notes",
 ] as const satisfies ReadonlyArray<keyof StaffBookingDetail["booking"]>;
@@ -290,6 +311,8 @@ export function flattenStaffBookingDetail(detail: StaffBookingDetail) {
     scheduled_end_time: a.scheduled_end_time,
     team: detail.team ?? [],
     paid_addons: detail.paid_addons ?? [],
+    pending_addons: detail.pending_addons ?? [],
+    prep_checks: detail.prep_checks ?? [],
   };
 }
 

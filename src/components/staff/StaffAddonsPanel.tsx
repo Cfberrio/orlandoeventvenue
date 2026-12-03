@@ -22,16 +22,23 @@ export default function StaffAddonsPanel({
   bookingId,
   paidAddons,
   hidePackage = false,
+  hidePrepItems = false,
 }: {
   booking: AddonSource;
   bookingId?: string;
   /** StaffPackageCard already explains the A/V package: list only the other add-ons. */
   hidePackage?: boolean;
+  /** StaffPrepChecklist already shows tablecloths and setup. */
+  hidePrepItems?: boolean;
   /** From get_staff_booking_detail (phase 3b). When given, nothing is fetched. */
   paidAddons?: AddonSource[];
 }) {
   const visible = (source: AddonSource) =>
-    getVisibleAddons(source).filter((item) => !hidePackage || item.key !== "package");
+    getVisibleAddons(source).filter(
+      (item) =>
+        (!hidePackage || item.key !== "package") &&
+        (!hidePrepItems || (item.key !== "tablecloths" && item.key !== "setup_breakdown")),
+    );
   const items = visible(booking);
   // E-1: add-ons billed after booking and already paid. The booking row keeps
   // its original services, so these come from the paid add-on invoices.

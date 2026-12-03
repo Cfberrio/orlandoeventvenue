@@ -19,6 +19,7 @@ import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import StaffAddonsPanel from "@/components/staff/StaffAddonsPanel";
 import StaffPackageCard from "@/components/staff/StaffPackageCard";
+import StaffPrepChecklist from "@/components/staff/StaffPrepChecklist";
 import StaffProductionScheduleCard from "@/components/production/StaffProductionScheduleCard";
 import { getAssignmentHours } from "@/lib/assignmentHours";
 import { answerBeforeLabel, canSelfUnassign, errorText, isCleaningAssignment } from "@/lib/staffPortal";
@@ -324,7 +325,20 @@ export default function StaffBookingDetail() {
         }
       />
 
-      <StaffAddonsPanel booking={booking} paidAddons={booking.paid_addons} hidePackage />
+      {/* Tablecloths (color + qty) and setup, paid or pending, with the
+          "set out" tick (1dfqjx6x0p9). The add-ons panel skips them. */}
+      <StaffPrepChecklist
+        bookingId={booking.id}
+        canTick={showCleaningCard}
+        sources={{
+          booking,
+          paid_addons: booking.paid_addons,
+          pending_addons: booking.pending_addons,
+          prep_checks: booking.prep_checks,
+        }}
+      />
+
+      <StaffAddonsPanel booking={booking} paidAddons={booking.paid_addons} hidePackage hidePrepItems />
 
       {/* Generic Hours Card - Catch-all so every assigned role (Custodial, Bar
           Vendor, Production without package times, etc.) sees their effective
