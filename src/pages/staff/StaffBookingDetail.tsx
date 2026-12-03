@@ -22,17 +22,7 @@ import StaffPackageCard from "@/components/staff/StaffPackageCard";
 import StaffPrepChecklist from "@/components/staff/StaffPrepChecklist";
 import StaffProductionScheduleCard from "@/components/production/StaffProductionScheduleCard";
 import { getAssignmentHours } from "@/lib/assignmentHours";
-import { answerBeforeLabel, canSelfUnassign, errorText, isCleaningAssignment } from "@/lib/staffPortal";
-
-const lifecycleColors: Record<string, string> = {
-  pending: "bg-yellow-500/10 text-yellow-600 border-yellow-500/20",
-  confirmed: "bg-blue-500/10 text-blue-600 border-blue-500/20",
-  pre_event_ready: "bg-indigo-500/10 text-indigo-600 border-indigo-500/20",
-  in_progress: "bg-green-500/10 text-green-600 border-green-500/20",
-  post_event: "bg-purple-500/10 text-purple-600 border-purple-500/20",
-  closed_review_complete: "bg-muted text-muted-foreground border-border",
-  cancelled: "bg-destructive/10 text-destructive border-destructive/20",
-};
+import { answerBeforeLabel, canSelfUnassign, errorText, isCleaningAssignment, staffWorkState, STAFF_WORK_STATE_UI } from "@/lib/staffPortal";
 
 const packageLabels: Record<string, string> = {
   none: "No Package",
@@ -186,9 +176,14 @@ export default function StaffBookingDetail() {
           <p className="text-muted-foreground break-words">{booking.full_name}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline" className={lifecycleColors[booking.lifecycle_status] || ""}>
-            {booking.lifecycle_status?.replace(/_/g, ' ')}
-          </Badge>
+          {/* ClickUp 1dfqjx6wzvp: staff see Upcoming / Done, not the office pipeline. */}
+          {booking.lifecycle_status === "cancelled" ? (
+            <Badge variant="outline" className="bg-destructive/10 text-destructive border-destructive/20">Cancelled</Badge>
+          ) : (
+            <Badge variant="outline" className={STAFF_WORK_STATE_UI[staffWorkState(booking)].badge}>
+              {STAFF_WORK_STATE_UI[staffWorkState(booking)].label}
+            </Badge>
+          )}
           {booking.assignment_response_status === "accepted" && (
             <Badge className="bg-green-100 text-green-800 border-green-300">✓ Accepted</Badge>
           )}

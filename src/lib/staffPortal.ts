@@ -47,6 +47,48 @@ export function orlandoStart(date: string, time: string | null | undefined): Dat
   return new Date(utc);
 }
 
+// ---------------------------------------------------------------------------
+// ClickUp 1dfqjx6wzvp: staff see two states, not the admin pipeline.
+// Custodial needs "an event is coming" and "the event is done, go clean";
+// pending / pre event ready / in progress are office statuses.
+// ---------------------------------------------------------------------------
+export type StaffWorkState = "upcoming" | "done";
+
+const DONE_LIFECYCLES = new Set(["post_event", "closed_review_complete"]);
+
+function nextDay(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+}
+
+/** When the event ends, Orlando time. An end before the start runs past midnight. */
+export function eventEndsAt(b: { event_date: string; start_time?: string | null; end_time?: string | null }): Date {
+  if (!b.end_time) return orlandoStart(nextDay(b.event_date), "00:00");
+  const crossesMidnight = !!b.start_time && b.end_time.slice(0, 5) <= b.start_time.slice(0, 5);
+  return orlandoStart(crossesMidnight ? nextDay(b.event_date) : b.event_date, b.end_time);
+}
+
+export function staffWorkState(
+  b: { event_date: string; start_time?: string | null; end_time?: string | null; lifecycle_status?: string | null },
+  now = new Date(),
+): StaffWorkState {
+  if (b.lifecycle_status && DONE_LIFECYCLES.has(b.lifecycle_status)) return "done";
+  return now.getTime() >= eventEndsAt(b).getTime() ? "done" : "upcoming";
+}
+
+export const STAFF_WORK_STATE_UI: Record<StaffWorkState, { label: string; badge: string; block: string }> = {
+  upcoming: {
+    label: "Upcoming",
+    badge: "bg-blue-500/10 text-blue-700 border-blue-500/30",
+    block: "bg-blue-600 text-white",
+  },
+  done: {
+    label: "Done",
+    badge: "bg-muted text-muted-foreground border-border",
+    block: "bg-gray-400 text-white",
+  },
+};
+
 /** ST2-25: mirrors staff_unassign_self, which refuses within 48h of the start and after it. */
 export function canSelfUnassign(eventDate: string | null | undefined, startTime: string | null | undefined, now = new Date()): boolean {
   if (!eventDate) return true;

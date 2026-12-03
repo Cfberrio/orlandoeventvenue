@@ -15,38 +15,25 @@ import {
 import { Calendar, Users, Clock, FileText, ChevronRight, UserMinus, Check, X } from "lucide-react";
 import { useStaffAssignedBookings, useRemoveStaffAssignment, useRespondToAssignment } from "@/hooks/useStaffData";
 import { prepItemsFrom } from "@/lib/tableclothPrep";
+import { eventTypeLabel } from "@/lib/eventTypes";
 import { PrepStatusBadge } from "@/components/staff/StaffPrepChecklist";
 import { useStaffSession } from "@/hooks/useStaffSession";
 import { format, parseISO } from "date-fns";
 import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { getAssignmentHours } from "@/lib/assignmentHours";
-import { answerBeforeLabel, canSelfUnassign, errorText, sortPast, sortUpcoming } from "@/lib/staffPortal";
-
-const lifecycleColors: Record<string, string> = {
-  pending: "bg-yellow-500/10 text-yellow-600 border-yellow-500/20",
-  confirmed: "bg-blue-500/10 text-blue-600 border-blue-500/20",
-  pre_event_ready: "bg-indigo-500/10 text-indigo-600 border-indigo-500/20",
-  in_progress: "bg-green-500/10 text-green-600 border-green-500/20",
-  post_event: "bg-purple-500/10 text-purple-600 border-purple-500/20",
-  closed_review_complete: "bg-muted text-muted-foreground border-border",
-  cancelled: "bg-destructive/10 text-destructive border-destructive/20",
-};
+import { answerBeforeLabel, canSelfUnassign, errorText, isCleaningAssignment, sortPast, sortUpcoming, staffWorkState, STAFF_WORK_STATE_UI } from "@/lib/staffPortal";
 
 export default function StaffBookingsList() {
   const { staffMember } = useStaffSession();
   const { data: bookings, isLoading } = useStaffAssignedBookings();
 
-  // C-10: compare calendar days, so today's event is Upcoming only (never in both lists)
-  const todayStr = format(new Date(), "yyyy-MM-dd");
-  // Sorted by event date (the query orders by assignment date): today and the
-  // next event on top, past work newest first.
-  const upcomingBookings = sortUpcoming(bookings?.filter(b =>
-    b.event_date >= todayStr && b.lifecycle_status !== 'cancelled'
-  ) || []);
-  const pastBookings = sortPast(bookings?.filter(b =>
-    b.event_date < todayStr || b.lifecycle_status === 'cancelled'
-  ) || []);
+  // ClickUp 1dfqjx6wzvp: two states only. An event is Upcoming until it ends
+  // (Orlando time), then Done, so custodial sees "go clean" the same night.
+  // get_staff_bookings already drops cancelled bookings.
+  const now = new Date();
+  const upcomingBookings = sortUpcoming(bookings?.filter((b) => staffWorkState(b, now) === "upcoming") || []);
+  const pastBookings = sortPast(bookings?.filter((b) => staffWorkState(b, now) === "done") || []);
 
   if (isLoading) {
     return (
@@ -67,7 +54,7 @@ export default function StaffBookingsList() {
 
       {/* Upcoming Bookings */}
       <div className="space-y-4">
-        <h2 className="text-lg font-semibold text-foreground">Upcoming & Current</h2>
+        <h2 className="text-lg font-semibold text-foreground">Upcoming</h2>
         {upcomingBookings.length === 0 ? (
           <Card>
             <CardContent className="py-8 text-center">
@@ -86,7 +73,7 @@ export default function StaffBookingsList() {
       {/* Past Bookings */}
       {pastBookings.length > 0 && (
         <div className="space-y-4">
-          <h2 className="text-lg font-semibold text-foreground">Past Bookings</h2>
+          <h2 className="text-lg font-semibold text-foreground">Done</h2>
           <div className="grid gap-4">
             {pastBookings.slice(0, 10).map((booking) => (
               <BookingCard key={booking.assignment_id ?? booking.id} booking={booking} isPast />
@@ -181,8 +168,8 @@ function BookingCard({ booking, isPast }: { booking: any; isPast?: boolean }) {
           <div className="flex items-start justify-between gap-2 sm:gap-4">
             <div className="flex-1 min-w-0 space-y-3">
               <div className="flex items-center gap-2 flex-wrap">
-                <Badge variant="outline" className={lifecycleColors[booking.lifecycle_status] || ""}>
-                  {booking.lifecycle_status?.replace(/_/g, ' ')}
+                <Badge variant="outline" className={STAFF_WORK_STATE_UI[isPast ? "done" : "upcoming"].badge}>
+                  {STAFF_WORK_STATE_UI[isPast ? "done" : "upcoming"].label}
                 </Badge>
                 <Badge variant="secondary">
                   {booking.assignment_role}
@@ -224,7 +211,7 @@ function BookingCard({ booking, isPast }: { booking: any; isPast?: boolean }) {
                 </div>
                 <div className="flex items-center gap-2 text-muted-foreground">
                   <FileText className="h-4 w-4" />
-                  <span>{booking.event_type}</span>
+                  <span>{eventTypeLabel(booking.event_type)}</span>
                 </div>
               </div>
 
@@ -264,6 +251,17 @@ function BookingCard({ booking, isPast }: { booking: any; isPast?: boolean }) {
                       </span>
                     )}
                   </div>
+                </div>
+              )}
+              {/* Done + cleaning: the next step is the cleaning report. */}
+              {isPast && isCleaningAssignment(booking.assignment_role, booking.assignment_type) && (
+                <div className="pt-1">
+                  <Button asChild size="sm" variant="outline">
+                    <Link to={`/staff/bookings/${booking.id}/cleaning-report`}>
+                      <FileText className="h-4 w-4 mr-2" />
+                      Cleaning report
+                    </Link>
+                  </Button>
                 </div>
               )}
               {/* Pending response: accept / reject */}
