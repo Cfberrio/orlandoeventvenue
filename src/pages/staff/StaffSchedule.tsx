@@ -30,6 +30,7 @@ import {
   STAFF_WORK_STATE_UI,
 } from "@/lib/staffPortal";
 import { eventTypeLabel } from "@/lib/eventTypes";
+import StaffLoadError from "@/components/staff/StaffLoadError";
 
 // ClickUp 1dfqjx6wzvp: staff open their schedule to find their next events.
 // The default is that list; the week/month grids stay for planning ahead.
@@ -74,20 +75,14 @@ function EventRow({ booking, now }: { booking: StaffBooking; now: Date }) {
 }
 
 function NextEventsList() {
-  const { data, isLoading, error } = useStaffAssignedBookings();
+  const { data, isLoading, error, refetch } = useStaffAssignedBookings();
   const now = new Date();
   const rows = data ?? [];
   const upcoming = sortUpcoming(rows.filter((b) => staffWorkState(b, now) === "upcoming"));
   const done = sortPast(rows.filter((b) => staffWorkState(b, now) === "done")).slice(0, 5);
 
   if (isLoading) return <div className="p-8 text-center text-muted-foreground">Loading your events...</div>;
-  if (error) {
-    return (
-      <div className="p-8 text-center text-destructive">
-        Could not load your events. Refresh the page; if it keeps failing call the office at (407) 974-5979.
-      </div>
-    );
-  }
+  if (error) return <StaffLoadError what="your events" error={error} onRetry={() => refetch()} />;
 
   return (
     <div className="space-y-6">
@@ -128,7 +123,7 @@ export default function StaffSchedule() {
   const periodFrom = viewMode === "month" ? format(startOfMonth(currentDate), "yyyy-MM-dd") : dateFrom;
   const periodTo = viewMode === "month" ? format(endOfMonth(currentDate), "yyyy-MM-dd") : dateTo;
 
-  const { data, isLoading, error } = useStaffScheduleData(viewMode === "list" ? "" : dateFrom, viewMode === "list" ? "" : dateTo);
+  const { data, isLoading, error, refetch } = useStaffScheduleData(viewMode === "list" ? "" : dateFrom, viewMode === "list" ? "" : dateTo);
   // Used by the empty grid to offer a jump to the next event instead of a dead end.
   const { data: allBookings } = useStaffAssignedBookings();
   const periodBookings = (data?.bookings ?? []).filter((b) => b.event_date >= periodFrom && b.event_date <= periodTo);
@@ -204,9 +199,7 @@ export default function StaffSchedule() {
             {isLoading ? (
               <div className="p-8 text-center text-muted-foreground">Loading schedule...</div>
             ) : error ? (
-              <div className="p-8 text-center text-destructive">
-                Could not load your schedule. Refresh the page; if it keeps failing call the office at (407) 974-5979.
-              </div>
+              <StaffLoadError what="your schedule" error={error} onRetry={() => refetch()} />
             ) : periodBookings.length === 0 ? (
               <div className="p-8 text-center space-y-3">
                 <p className="text-muted-foreground">No events for you in this period.</p>

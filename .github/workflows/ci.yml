@@ -1,0 +1,35 @@
+name: CI
+
+# OEV had no CI: the 11/30 staff-portal break (detached supabase.rpc) shipped
+# and stayed live 3 days (ClickUp 1dfqjx6wzvp). Lovable syncs every push, but
+# publishing is manual: check this run is green before you hit Publish.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Typecheck
+        run: bunx tsc --noEmit -p tsconfig.app.json
+      - name: Lint (bug rules; `any` cleanup tracked separately)
+        run: >-
+          bunx eslint src
+          --rule '@typescript-eslint/no-explicit-any: off'
+          --rule '@typescript-eslint/no-empty-object-type: off'
+      - name: Unit tests
+        run: bun run test
+      - name: Edge function tests
+        run: bun run test:edge
+      - name: Build
+        run: bun run build

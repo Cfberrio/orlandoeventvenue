@@ -1,3 +1,4 @@
+import StaffLoadError from "@/components/staff/StaffLoadError";
 import { Link } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,7 @@ import { format, parseISO } from "date-fns";
 import { workStatusLabel } from "@/lib/statusLabels";
 
 export default function StaffStandaloneList() {
-  const { data: assignments, isLoading } = useStaffStandaloneAssignments();
+  const { data: assignments, isLoading, error, refetch } = useStaffStandaloneAssignments();
 
   if (isLoading) {
     return (
@@ -35,6 +36,10 @@ export default function StaffStandaloneList() {
         </Card>
       </div>
     );
+  }
+
+  if (error) {
+    return <StaffLoadError what="your standalone assignments" error={error} onRetry={() => refetch()} />;
   }
 
   const getCleaningTypeLabel = (type: string | null) => {

@@ -1,3 +1,4 @@
+import StaffLoadError from "@/components/staff/StaffLoadError";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -67,10 +68,10 @@ export default function StaffInventory() {
   const [savingStockId, setSavingStockId] = useState<string | null>(null);
   const [savedStockId, setSavedStockId] = useState<string | null>(null);
 
-  const { data: locations, isLoading: locationsLoading } = useInventoryLocations();
-  const { data: products, isLoading: productsLoading } = useInventoryProducts();
-  const { data: stock, isLoading: stockLoading } = useInventoryStock(locationFilter);
-  const { data: kpis, isLoading: kpisLoading } = useInventoryKPIs();
+  const { data: locations, isLoading: locationsLoading, error: locationsError, refetch: refetchLocations } = useInventoryLocations();
+  const { data: products, isLoading: productsLoading, error: productsError, refetch: refetchProducts } = useInventoryProducts();
+  const { data: stock, isLoading: stockLoading, error: stockError, refetch: refetchStock } = useInventoryStock(locationFilter);
+  const { data: kpis, isLoading: kpisLoading, error: kpisError, refetch: refetchKpis } = useInventoryKPIs();
   const updateStock = useUpdateInventoryStock();
   const deleteStock = useDeleteInventoryStock();
   const { toast } = useToast();
@@ -393,6 +394,17 @@ export default function StaffInventory() {
       </Collapsible>
     );
   };
+
+  const loadError = locationsError || productsError || stockError || kpisError;
+  if (loadError) {
+    return (
+      <StaffLoadError
+        what="the inventory"
+        error={loadError}
+        onRetry={() => { refetchLocations(); refetchProducts(); refetchStock(); refetchKpis(); }}
+      />
+    );
+  }
 
   if (isLoading) {
     return (

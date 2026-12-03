@@ -19,16 +19,10 @@ import {
 } from "@/hooks/useStandaloneCleaningData";
 import { format, parseISO } from "date-fns";
 
+// Role gate first, form second: the gate used to return before the form's
+// useState calls, so the hook order depended on the role (rules-of-hooks).
 export default function StandaloneCleaningReportForm() {
-  const { assignmentId } = useParams<{ assignmentId: string }>();
-  const navigate = useNavigate();
-  const { toast } = useToast();
-  
-  const { data: assignment, isLoading: assignmentLoading } = useStandaloneAssignment(assignmentId || "");
-  const { data: existingReport, isLoading: reportLoading } = useStandaloneCleaningReport(assignmentId || "");
   const { staffMember } = useStaffSession();
-  const updateReport = useUpdateStandaloneCleaningReport();
-  
   // Block access for Production and Assistant roles
   if (staffMember?.role === 'Production' || staffMember?.role === 'Assistant') {
     return (
@@ -49,6 +43,19 @@ export default function StandaloneCleaningReportForm() {
     );
   }
 
+  return <StandaloneCleaningReportFormBody />;
+}
+
+function StandaloneCleaningReportFormBody() {
+  const { assignmentId } = useParams<{ assignmentId: string }>();
+  const navigate = useNavigate();
+  const { toast } = useToast();
+  
+  const { data: assignment, isLoading: assignmentLoading } = useStandaloneAssignment(assignmentId || "");
+  const { data: existingReport, isLoading: reportLoading } = useStandaloneCleaningReport(assignmentId || "");
+  const { staffMember } = useStaffSession();
+  const updateReport = useUpdateStandaloneCleaningReport();
+  
   // Form state
   const [cleanerName, setCleanerName] = useState("");
   const [cleanerRole, setCleanerRole] = useState("");

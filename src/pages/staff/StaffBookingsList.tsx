@@ -18,6 +18,7 @@ import { prepItemsFrom } from "@/lib/tableclothPrep";
 import { eventTypeLabel } from "@/lib/eventTypes";
 import { PrepStatusBadge } from "@/components/staff/StaffPrepChecklist";
 import { useStaffSession } from "@/hooks/useStaffSession";
+import StaffLoadError from "@/components/staff/StaffLoadError";
 import { format, parseISO } from "date-fns";
 import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
@@ -26,7 +27,7 @@ import { answerBeforeLabel, canSelfUnassign, errorText, isCleaningAssignment, so
 
 export default function StaffBookingsList() {
   const { staffMember } = useStaffSession();
-  const { data: bookings, isLoading } = useStaffAssignedBookings();
+  const { data: bookings, isLoading, error, refetch } = useStaffAssignedBookings();
 
   // ClickUp 1dfqjx6wzvp: two states only. An event is Upcoming until it ends
   // (Orlando time), then Done, so custodial sees "go clean" the same night.
@@ -41,6 +42,10 @@ export default function StaffBookingsList() {
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
       </div>
     );
+  }
+
+  if (error) {
+    return <StaffLoadError what="your bookings" error={error} onRetry={() => refetch()} />;
   }
 
   return (

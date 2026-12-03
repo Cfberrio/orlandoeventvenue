@@ -20,6 +20,7 @@ import { useToast } from "@/hooks/use-toast";
 import StaffAddonsPanel from "@/components/staff/StaffAddonsPanel";
 import StaffPackageCard from "@/components/staff/StaffPackageCard";
 import StaffPrepChecklist from "@/components/staff/StaffPrepChecklist";
+import StaffLoadError from "@/components/staff/StaffLoadError";
 import StaffProductionScheduleCard from "@/components/production/StaffProductionScheduleCard";
 import { getAssignmentHours } from "@/lib/assignmentHours";
 import { answerBeforeLabel, canSelfUnassign, errorText, isCleaningAssignment, staffWorkState, STAFF_WORK_STATE_UI } from "@/lib/staffPortal";
@@ -34,7 +35,7 @@ const packageLabels: Record<string, string> = {
 export default function StaffBookingDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { data: booking, isLoading: bookingLoading } = useStaffBookingDetail(id || "");
+  const { data: booking, isLoading: bookingLoading, error: bookingError, refetch: refetchBooking } = useStaffBookingDetail(id || "");
   const { data: cleaningReport, isLoading: reportLoading } = useBookingCleaningReport(id || "");
   const [showUnassignDialog, setShowUnassignDialog] = useState(false);
   const [showRejectDialog, setShowRejectDialog] = useState(false);
@@ -110,6 +111,10 @@ export default function StaffBookingDetail() {
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
       </div>
     );
+  }
+
+  if (bookingError) {
+    return <StaffLoadError what="this booking" error={bookingError} onRetry={() => refetchBooking()} />;
   }
 
   if (!booking) {

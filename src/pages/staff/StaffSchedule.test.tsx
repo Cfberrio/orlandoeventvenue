@@ -81,4 +81,14 @@ describe("StaffSchedule", () => {
     fireEvent.click(screen.getByRole("button", { name: /Go to your next event: Sat, Dec 5/ }));
     expect(screen.getByText(/2 events/)).toBeInTheDocument();
   });
+
+  it("a failed load says so and never looks like an empty schedule", () => {
+    const refetch = vi.fn();
+    assigned.mockReturnValue({ data: undefined, isLoading: false, error: { message: "boom" }, refetch });
+    renderPage();
+    expect(screen.getByRole("alert")).toHaveTextContent("We couldn't load your events.");
+    expect(screen.queryByText(/No upcoming events/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(refetch).toHaveBeenCalled();
+  });
 });
