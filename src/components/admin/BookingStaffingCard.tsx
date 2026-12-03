@@ -48,8 +48,9 @@ const STATE_TEXT: Record<string, string> = {
   missing: "nobody assigned",
 };
 
+// Wrapped, not `supabase.rpc` itself: an unbound rpc loses `this` and throws.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const rpc = supabase.rpc as any;
+const rpc = ((...args: unknown[]) => (supabase.rpc as any)(...args)) as any;
 
 export default function BookingStaffingCard({ bookingId }: { bookingId: string }) {
   const { toast } = useToast();

@@ -38,8 +38,9 @@ interface UnconfirmedRow {
 }
 
 // RPCs from migration 20261119150000 (not in the generated types yet).
+// Wrapped, not `supabase.rpc` itself: an unbound rpc loses `this` and throws.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const rpc = supabase.rpc as any;
+const rpc = ((...args: unknown[]) => (supabase.rpc as any)(...args)) as any;
 
 const REASON_LABEL: Record<string, string> = {
   start_passed: "Start passed, never moved to In Progress",

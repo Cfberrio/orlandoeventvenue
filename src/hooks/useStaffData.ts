@@ -46,10 +46,12 @@ export interface CleaningReport {
 // Staff reads go through the money-free RPCs (OEV Ops phase 3b). They resolve
 // the caller from auth.uid(), so no staff id is sent and nobody can read
 // someone else's work. Generated types don't know these RPCs yet.
-const staffRpc = supabase.rpc as unknown as (
+// Wrapped, not `supabase.rpc` itself: an unbound rpc loses `this` and throws.
+type UntypedRpc = (
   fn: string,
   args?: Record<string, unknown>,
 ) => Promise<{ data: unknown; error: { message: string } | null }>;
+const staffRpc: UntypedRpc = (fn, args) => (supabase.rpc as unknown as UntypedRpc)(fn, args);
 
 async function fetchStaffBookings(from?: string, to?: string): Promise<StaffBooking[]> {
   const { data, error } = await staffRpc("get_staff_bookings", { p_from: from ?? null, p_to: to ?? null });
@@ -336,11 +338,7 @@ export function useStaffPaidAddons(bookingId: string | undefined) {
     queryKey: ["staff-paid-addons", staffMember?.id, bookingId],
     enabled: !!staffMember?.id && !!bookingId,
     queryFn: async () => {
-      const rpc = supabase.rpc as unknown as (
-        fn: string,
-        args: Record<string, unknown>,
-      ) => Promise<{ data: unknown; error: { message: string } | null }>;
-      const { data, error } = await rpc("staff_get_paid_addons", {
+      const { data, error } = await staffRpc("staff_get_paid_addons", {
         p_staff_id: staffMember!.id,
         p_booking_id: bookingId,
       });
