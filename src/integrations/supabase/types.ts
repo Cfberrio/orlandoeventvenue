@@ -5682,6 +5682,18 @@ export type Database = {
         }
         Returns: Json
       }
+      swap_invoice_checkout_session: {
+        Args: {
+          p_expected_session: string
+          p_fee: number
+          p_fee_pct: number
+          p_invoice_id: string
+          p_pay_url: string
+          p_session_id: string
+          p_total: number
+        }
+        Returns: boolean
+      }
       sweep_push_outbox: { Args: Record<PropertyKey, never>; Returns: boolean }
       transition_booking: {
         Args: {
