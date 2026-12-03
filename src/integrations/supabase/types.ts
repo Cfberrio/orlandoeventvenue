@@ -2747,6 +2747,133 @@ export type Database = {
         }
         Relationships: []
       }
+      production_media: {
+        Row: {
+          booking_id: string
+          content_type: string
+          created_at: string
+          file_name: string
+          id: string
+          path: string
+          size_bytes: number
+        }
+        ComputedFields: never
+        Insert: {
+          booking_id: string
+          content_type: string
+          created_at?: string
+          file_name: string
+          id?: string
+          path: string
+          size_bytes: number
+        }
+        Update: {
+          booking_id?: string
+          content_type?: string
+          created_at?: string
+          file_name?: string
+          id?: string
+          path?: string
+          size_bytes?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_media_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_media_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "v_bar_service_bookings"
+            referencedColumns: ["booking_id"]
+          },
+          {
+            foreignKeyName: "production_media_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "v_paid_booking_attribution"
+            referencedColumns: ["booking_id"]
+          },
+        ]
+      }
+      production_schedules: {
+        Row: {
+          access_token: string
+          audio_needed: boolean | null
+          booking_id: string
+          contact_phone: string | null
+          created_at: string
+          general_notes: string | null
+          items: NonNullable<Json>
+          lighting_notes: string | null
+          lighting_preset: string | null
+          request_last_sent_at: string | null
+          request_send_count: number
+          status: string
+          submitted_at: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          access_token?: string
+          audio_needed?: boolean | null
+          booking_id: string
+          contact_phone?: string | null
+          created_at?: string
+          general_notes?: string | null
+          items?: NonNullable<Json>
+          lighting_notes?: string | null
+          lighting_preset?: string | null
+          request_last_sent_at?: string | null
+          request_send_count?: number
+          status?: string
+          submitted_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          access_token?: string
+          audio_needed?: boolean | null
+          booking_id?: string
+          contact_phone?: string | null
+          created_at?: string
+          general_notes?: string | null
+          items?: NonNullable<Json>
+          lighting_notes?: string | null
+          lighting_preset?: string | null
+          request_last_sent_at?: string | null
+          request_send_count?: number
+          status?: string
+          submitted_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "production_schedules_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: true
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "production_schedules_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: true
+            referencedRelation: "v_bar_service_bookings"
+            referencedColumns: ["booking_id"]
+          },
+          {
+            foreignKeyName: "production_schedules_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: true
+            referencedRelation: "v_paid_booking_attribution"
+            referencedColumns: ["booking_id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           created_at: string
@@ -4246,6 +4373,10 @@ export type Database = {
         Args: { p_booking_id: string }
         Returns: string
       }
+      _booking_production_package: {
+        Args: { p_booking_id: string }
+        Returns: Json
+      }
       _booking_slot_conflict: {
         Args: {
           p_date: string
@@ -4345,6 +4476,14 @@ export type Database = {
           p_pkg_start: string
           p_start: string
         }
+        Returns: Json
+      }
+      _production_edit_deadline: {
+        Args: { p_booking_id: string }
+        Returns: string
+      }
+      _production_schedule_payload: {
+        Args: { p_booking_id: string }
         Returns: Json
       }
       _queue_push: {
@@ -4715,6 +4854,16 @@ export type Database = {
         }[]
       }
       claim_license_upload_slot: { Args: { p_ip: string }; Returns: boolean }
+      claim_production_media_slot: {
+        Args: {
+          p_content_type: string
+          p_file_name: string
+          p_path: string
+          p_size: number
+          p_token: string
+        }
+        Returns: string
+      }
       claim_public_rate_slot: {
         Args: {
           p_bucket: string
@@ -5366,6 +5515,18 @@ export type Database = {
       populate_staff_payroll_items: {
         Args: { p_assignment_id: string; p_is_historical?: boolean }
         Returns: undefined
+      }
+      production_schedule_open: {
+        Args: {
+          p_email?: string
+          p_reservation_number?: string
+          p_token?: string
+        }
+        Returns: Json
+      }
+      production_schedule_save: {
+        Args: { p_schedule: Json; p_submit?: boolean; p_token: string }
+        Returns: Json
       }
       queue_tomorrow_push: { Args: { p_force?: boolean }; Returns: number }
       recompute_booking_readiness: {
