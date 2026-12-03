@@ -38,7 +38,7 @@ export default function StaffStandaloneList() {
     );
   }
 
-  if (error) {
+  if (error && !assignments) {
     return <StaffLoadError what="your standalone assignments" error={error} onRetry={() => refetch()} />;
   }
 

@@ -1,3 +1,4 @@
+import StaffLoadError from "@/components/staff/StaffLoadError";
 import { useState, useEffect } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -37,8 +38,8 @@ export default function CleaningReportForm() {
   const navigate = useNavigate();
   const { toast } = useToast();
   
-  const { data: booking, isLoading: bookingLoading } = useStaffBookingDetail(id || "");
-  const { data: existingReport, isLoading: reportLoading } = useBookingCleaningReport(id || "");
+  const { data: booking, isLoading: bookingLoading, error: bookingError, refetch: refetchBooking } = useStaffBookingDetail(id || "");
+  const { data: existingReport, isLoading: reportLoading, error: reportError, refetch: refetchReport } = useBookingCleaningReport(id || "");
   const { staffMember } = useStaffSession();
   const updateReport = useUpdateCleaningReport();
   
@@ -266,6 +267,18 @@ export default function CleaningReportForm() {
       <div className="flex items-center justify-center h-64">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
       </div>
+    );
+  }
+
+  // 1dfqjx6wzvp: a failed load is not "Not Found", and a report we could not
+  // read must not open as a blank form that overwrites the saved one.
+  if ((bookingError && !booking) || (reportError && existingReport === undefined)) {
+    return (
+      <StaffLoadError
+        what="this cleaning report"
+        error={bookingError || reportError}
+        onRetry={() => { refetchBooking(); refetchReport(); }}
+      />
     );
   }
 

@@ -31,6 +31,7 @@ import {
 } from "@/lib/staffPortal";
 import { eventTypeLabel } from "@/lib/eventTypes";
 import StaffLoadError from "@/components/staff/StaffLoadError";
+import { useNow } from "@/hooks/useNow";
 
 // ClickUp 1dfqjx6wzvp: staff open their schedule to find their next events.
 // The default is that list; the week/month grids stay for planning ahead.
@@ -76,13 +77,13 @@ function EventRow({ booking, now }: { booking: StaffBooking; now: Date }) {
 
 function NextEventsList() {
   const { data, isLoading, error, refetch } = useStaffAssignedBookings();
-  const now = new Date();
+  const now = useNow();
   const rows = data ?? [];
   const upcoming = sortUpcoming(rows.filter((b) => staffWorkState(b, now) === "upcoming"));
   const done = sortPast(rows.filter((b) => staffWorkState(b, now) === "done")).slice(0, 5);
 
   if (isLoading) return <div className="p-8 text-center text-muted-foreground">Loading your events...</div>;
-  if (error) return <StaffLoadError what="your events" error={error} onRetry={() => refetch()} />;
+  if (error && !data) return <StaffLoadError what="your events" error={error} onRetry={() => refetch()} />;
 
   return (
     <div className="space-y-6">
@@ -110,7 +111,7 @@ export default function StaffSchedule() {
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [currentDate, setCurrentDate] = useState(new Date());
   const { staffMember } = useStaffSession();
-  const now = new Date();
+  const now = useNow();
 
   // ST2-13: the month grid starts on the Sunday of the first week (Dec 1, a
   // Tuesday, sits under Tue), like the admin Schedule.
@@ -198,7 +199,7 @@ export default function StaffSchedule() {
           <CardContent>
             {isLoading ? (
               <div className="p-8 text-center text-muted-foreground">Loading schedule...</div>
-            ) : error ? (
+            ) : error && !data ? (
               <StaffLoadError what="your schedule" error={error} onRetry={() => refetch()} />
             ) : periodBookings.length === 0 ? (
               <div className="p-8 text-center space-y-3">

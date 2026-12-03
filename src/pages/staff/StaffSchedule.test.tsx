@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import StaffSchedule from "./StaffSchedule";
 
@@ -90,5 +90,23 @@ describe("StaffSchedule", () => {
     expect(screen.queryByText(/No upcoming events/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(refetch).toHaveBeenCalled();
+  });
+
+  it("a failed background refetch keeps the cached list on screen", () => {
+    assigned.mockReturnValue({ data: bookings, isLoading: false, error: { message: "offline" }, refetch: vi.fn() });
+    renderPage();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Upcoming (2)" })).toBeInTheDocument();
+  });
+
+  it("flips an event to Done when it ends, without a reload", () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    // Dec 5 baby shower ends 16:00 EST = 21:00 UTC.
+    vi.setSystemTime(new Date("2026-12-05T20:59:30Z"));
+    renderPage();
+    expect(screen.getByRole("heading", { name: "Upcoming (2)" })).toBeInTheDocument();
+    act(() => { vi.advanceTimersByTime(61_000); });
+    expect(screen.getByRole("heading", { name: "Upcoming (1)" })).toBeInTheDocument();
   });
 });

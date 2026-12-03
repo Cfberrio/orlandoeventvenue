@@ -113,7 +113,7 @@ export default function StaffBookingDetail() {
     );
   }
 
-  if (bookingError) {
+  if (bookingError && !booking) {
     return <StaffLoadError what="this booking" error={bookingError} onRetry={() => refetchBooking()} />;
   }
 

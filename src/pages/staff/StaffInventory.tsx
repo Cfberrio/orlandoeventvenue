@@ -71,7 +71,7 @@ export default function StaffInventory() {
   const { data: locations, isLoading: locationsLoading, error: locationsError, refetch: refetchLocations } = useInventoryLocations();
   const { data: products, isLoading: productsLoading, error: productsError, refetch: refetchProducts } = useInventoryProducts();
   const { data: stock, isLoading: stockLoading, error: stockError, refetch: refetchStock } = useInventoryStock(locationFilter);
-  const { data: kpis, isLoading: kpisLoading, error: kpisError, refetch: refetchKpis } = useInventoryKPIs();
+  const { data: kpis, isLoading: kpisLoading } = useInventoryKPIs();
   const updateStock = useUpdateInventoryStock();
   const deleteStock = useDeleteInventoryStock();
   const { toast } = useToast();
@@ -395,13 +395,17 @@ export default function StaffInventory() {
     );
   };
 
-  const loadError = locationsError || productsError || stockError || kpisError;
+  // Only the core lists block the page, and only when nothing is cached; the
+  // KPI cards are extra (a failed KPI load must not hide the stock).
+  const loadError = (locationsError && !locations) || (productsError && !products) || (stockError && !stock)
+    ? locationsError || productsError || stockError
+    : null;
   if (loadError) {
     return (
       <StaffLoadError
         what="the inventory"
         error={loadError}
-        onRetry={() => { refetchLocations(); refetchProducts(); refetchStock(); refetchKpis(); }}
+        onRetry={() => { refetchLocations(); refetchProducts(); refetchStock(); }}
       />
     );
   }

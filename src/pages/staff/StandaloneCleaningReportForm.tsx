@@ -1,3 +1,4 @@
+import StaffLoadError from "@/components/staff/StaffLoadError";
 import { useState, useEffect } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -51,8 +52,8 @@ function StandaloneCleaningReportFormBody() {
   const navigate = useNavigate();
   const { toast } = useToast();
   
-  const { data: assignment, isLoading: assignmentLoading } = useStandaloneAssignment(assignmentId || "");
-  const { data: existingReport, isLoading: reportLoading } = useStandaloneCleaningReport(assignmentId || "");
+  const { data: assignment, isLoading: assignmentLoading, error: assignmentError, refetch: refetchAssignment } = useStandaloneAssignment(assignmentId || "");
+  const { data: existingReport, isLoading: reportLoading, error: reportError, refetch: refetchReport } = useStandaloneCleaningReport(assignmentId || "");
   const { staffMember } = useStaffSession();
   const updateReport = useUpdateStandaloneCleaningReport();
   
@@ -262,6 +263,18 @@ function StandaloneCleaningReportFormBody() {
       <div className="flex items-center justify-center min-h-[400px]">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
       </div>
+    );
+  }
+
+  // 1dfqjx6wzvp: a failed load is not "Not Found", and a report we could not
+  // read must not open as a blank form that overwrites the saved one.
+  if ((assignmentError && !assignment) || (reportError && existingReport === undefined)) {
+    return (
+      <StaffLoadError
+        what="this cleaning report"
+        error={assignmentError || reportError}
+        onRetry={() => { refetchAssignment(); refetchReport(); }}
+      />
     );
   }
 

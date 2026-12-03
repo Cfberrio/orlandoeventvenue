@@ -19,6 +19,7 @@ import { eventTypeLabel } from "@/lib/eventTypes";
 import { PrepStatusBadge } from "@/components/staff/StaffPrepChecklist";
 import { useStaffSession } from "@/hooks/useStaffSession";
 import StaffLoadError from "@/components/staff/StaffLoadError";
+import { useNow } from "@/hooks/useNow";
 import { format, parseISO } from "date-fns";
 import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
@@ -32,7 +33,7 @@ export default function StaffBookingsList() {
   // ClickUp 1dfqjx6wzvp: two states only. An event is Upcoming until it ends
   // (Orlando time), then Done, so custodial sees "go clean" the same night.
   // get_staff_bookings already drops cancelled bookings.
-  const now = new Date();
+  const now = useNow();
   const upcomingBookings = sortUpcoming(bookings?.filter((b) => staffWorkState(b, now) === "upcoming") || []);
   const pastBookings = sortPast(bookings?.filter((b) => staffWorkState(b, now) === "done") || []);
 
@@ -44,7 +45,8 @@ export default function StaffBookingsList() {
     );
   }
 
-  if (error) {
+  // A failed background refetch keeps the cached list; only a load with no data is an error.
+  if (error && !bookings) {
     return <StaffLoadError what="your bookings" error={error} onRetry={() => refetch()} />;
   }
 
