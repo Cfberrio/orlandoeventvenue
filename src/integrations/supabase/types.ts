@@ -3351,6 +3351,58 @@ export type Database = {
           },
         ]
       }
+      sms_failure_alerts: {
+        Row: {
+          body_preview: string | null
+          claimed_at: string
+          contact_id: string | null
+          contact_name: string | null
+          conversation_id: string
+          emailed_at: string | null
+          error_code: string | null
+          error_text: string | null
+          kind: string
+          message_id: string
+          sent_at: string | null
+          source: string | null
+          status: string | null
+          to_phone: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          body_preview?: string | null
+          claimed_at?: string
+          contact_id?: string | null
+          contact_name?: string | null
+          conversation_id: string
+          emailed_at?: string | null
+          error_code?: string | null
+          error_text?: string | null
+          kind?: string
+          message_id: string
+          sent_at?: string | null
+          source?: string | null
+          status?: string | null
+          to_phone?: string | null
+        }
+        Update: {
+          body_preview?: string | null
+          claimed_at?: string
+          contact_id?: string | null
+          contact_name?: string | null
+          conversation_id?: string
+          emailed_at?: string | null
+          error_code?: string | null
+          error_text?: string | null
+          kind?: string
+          message_id?: string
+          sent_at?: string | null
+          source?: string | null
+          status?: string | null
+          to_phone?: string | null
+        }
+        Relationships: []
+      }
       staff_assignment_deletions: {
         Row: {
           assignment: NonNullable<Json>
