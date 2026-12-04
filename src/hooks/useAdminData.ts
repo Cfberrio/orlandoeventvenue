@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { orlandoDayRange } from "@/lib/orlandoDay";
 import { format, startOfWeek, endOfWeek, startOfMonth, endOfMonth, addDays } from "date-fns";
 import type { Json } from "@/integrations/supabase/types";
+import { assignmentRoleLabel } from "@/lib/staffingRoles";
 
 // Helper function to sync booking to GHL
 export async function syncToGHL(bookingId: string) {
@@ -1097,7 +1098,10 @@ export function useCreateStaffAssignment() {
             reservationNumber: booking.reservation_number || "N/A",
             eventDateLong,
             eventTimeRange,
-            staffRole: variables.assignment_role,
+            // The label ("Cleaning", "Bartender"), not the stored value: a
+            // "Bar Vendor" role would switch the email to the bar-service
+            // template, which belongs to the Bar Service card.
+            staffRole: assignmentRoleLabel(variables.assignment_role, variables.assignment_type),
             adminNotes: variables.notes || "No special notes",
             logoUrl: "https://orlandoeventvenue.org/email/logo-dark.png",
             // ST2-15: the email links straight to this booking in the portal.

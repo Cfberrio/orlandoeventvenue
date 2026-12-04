@@ -21,6 +21,7 @@ import { invalidateBookingLifecycle, useBookingStaffAssignments, type StaffAssig
 import {
   PRODUCTION_DEFAULT_RATE,
   STAFF_ROLE_OPTIONS,
+  assignmentRoleLabel,
   describeAssignmentPay,
   evaluateStaffing,
   normalizeRoles,
@@ -220,7 +221,7 @@ export default function BookingStaffingCard({ bookingId }: { bookingId: string }
               {active.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                   <span>
-                    {a.staff_member?.full_name ?? "Staff"} · {a.assignment_role}
+                    {a.staff_member?.full_name ?? "Staff"} · {assignmentRoleLabel(a.assignment_role, a.assignment_type)}
                   </span>
                   <span className="flex items-center gap-2">
                     <span className="text-muted-foreground">
@@ -253,7 +254,7 @@ export default function BookingStaffingCard({ bookingId }: { bookingId: string }
           <DialogHeader>
             <DialogTitle>Hourly rate for this job</DialogTitle>
             <DialogDescription>
-              {editing?.staff_member?.full_name} · {editing?.assignment_role}. Pay = hours worked × this rate. You can change it
+              {editing?.staff_member?.full_name} · {assignmentRoleLabel(editing?.assignment_role, editing?.assignment_type)}. Pay = hours worked × this rate. You can change it
               until the pay line is marked paid.
             </DialogDescription>
           </DialogHeader>

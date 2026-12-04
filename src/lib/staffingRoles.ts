@@ -36,6 +36,48 @@ export function roleLabel(key: string): string {
   return STAFF_ROLE_OPTIONS.find((o) => o.key === key)?.label ?? key.charAt(0).toUpperCase() + key.slice(1);
 }
 
+// ---------------------------------------------------------------------------
+// Assignment roles (ClickUp 1dfqjx6y5nt, 2026-12-04). The "Add New Assignment"
+// dropdown used to list Production · Custodial · Assistant: no Bartender, and
+// "Custodial" where the requirement says "Cleaning". It is now built from
+// STAFF_ROLE_OPTIONS so the two lists cannot drift.
+//
+// The office sees the label. The database keeps the value it always stored,
+// because payroll (populate_staff_payroll_items), the staff portal, the cleaning
+// reminders and GHL all key on it: cleaning stays "Custodial" (with
+// assignment_type 'cleaning' and a cleaning type), bartender stays "Bar Vendor".
+// A bartender added from the Staff tab gets assignment_type 'other', never
+// 'bar_service': that type belongs to the Bar Service card
+// (admin_assign_bar_vendor), which also keeps bookings.bar_vendor_id in step.
+// ---------------------------------------------------------------------------
+export const ASSIGNMENT_ROLE_VALUE: Record<StaffRoleKey, string> = {
+  production: "Production",
+  cleaning: "Custodial",
+  assistant: "Assistant",
+  bartender: "Bar Vendor",
+};
+
+export const ASSIGNMENT_ROLE_OPTIONS: { key: StaffRoleKey; value: string; label: string }[] = STAFF_ROLE_OPTIONS.map(
+  (o) => ({ key: o.key, value: ASSIGNMENT_ROLE_VALUE[o.key], label: o.label }),
+);
+
+/** What the office and staff read for a stored assignment role ("Custodial" -> "Cleaning"). */
+export function assignmentRoleLabel(assignmentRole: string | null | undefined, assignmentType?: string | null): string {
+  if (!assignmentRole && !assignmentType) return "Staff";
+  return roleLabel(roleKeyOf(assignmentRole, assignmentType));
+}
+
+/** Dropdown default for a staff member's type (a Bar Vendor gets Bartender). "" when there is no match. */
+export function defaultAssignmentRoleFor(staffRole: string | null | undefined): string {
+  const key = roleKeyOf(staffRole, null);
+  return key in ASSIGNMENT_ROLE_VALUE ? ASSIGNMENT_ROLE_VALUE[key as StaffRoleKey] : "";
+}
+
+/** The assignment_type a Staff-tab assignment is inserted with, from the role value picked. */
+export function assignmentTypeFor(assignmentRole: string): "cleaning" | "other" {
+  return roleKeyOf(assignmentRole, null) === "cleaning" ? "cleaning" : "other";
+}
+
 /** Canonical order, no duplicates, unknown keys dropped (the RPC refuses them). */
 export function normalizeRoles(roles: readonly string[]): StaffRoleKey[] {
   const set = new Set(roles);

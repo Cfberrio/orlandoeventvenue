@@ -96,6 +96,13 @@ import BookingEditHistoryCard from "@/components/admin/BookingEditHistoryCard";
 import EventHoursEditDialog from "@/components/admin/EventHoursEditDialog";
 import StaffHoursEditDialog from "@/components/admin/StaffHoursEditDialog";
 import BarServiceCard from "@/components/admin/BarServiceCard";
+import {
+  ASSIGNMENT_ROLE_OPTIONS,
+  ASSIGNMENT_ROLE_VALUE,
+  assignmentRoleLabel,
+  assignmentTypeFor,
+  defaultAssignmentRoleFor,
+} from "@/lib/staffingRoles";
 import GuestReportPhotos from "@/components/admin/GuestReportPhotos";
 import DriverLicenseTab from "@/components/admin/DriverLicenseTab";
 import { usePricing } from "@/hooks/usePricing";
@@ -144,8 +151,6 @@ const paymentStatusColors: Record<string, string> = {
   refunded: "bg-gray-100 text-gray-800",
   invoiced: "bg-purple-100 text-purple-800",
 };
-
-const assignmentRoles = ["Production", "Custodial", "Assistant"];
 
 export default function BookingDetail() {
   const { id } = useParams<{ id: string }>();
@@ -201,6 +206,9 @@ export default function BookingDetail() {
   // Form states
   const [newAssignmentStaff, setNewAssignmentStaff] = useState("");
   const [newAssignmentRole, setNewAssignmentRole] = useState("");
+  // True once the admin picks the role by hand: picking the person after that
+  // must not overwrite it with the person's default.
+  const [roleChosenByHand, setRoleChosenByHand] = useState(false);
   const [newAssignmentCleaningType, setNewAssignmentCleaningType] = useState<string>("");
   const [hasCelebrationSurcharge, setHasCelebrationSurcharge] = useState(false);
   const [celebrationSurchargeAmount, setCelebrationSurchargeAmount] = useState<string>("");
@@ -373,6 +381,8 @@ export default function BookingDetail() {
       </div>
     );
   }
+
+  const hasBarPackage = !!booking.bar_package && booking.bar_package !== "none";
 
   // Helper to trigger automation ONLY on false->true transition
   const triggerAutomationIfNeeded = async (wasPreEventReady: boolean) => {
@@ -575,15 +585,30 @@ export default function BookingDetail() {
       return;
     }
     
-    // Validate cleaning type for Custodial only
-    const selectedStaff = staffMembers?.find(s => s.id === newAssignmentStaff);
-    const isAssistantRole = selectedStaff?.role === 'Assistant';
-    const isCustodialRole = selectedStaff?.role === 'Custodial';
-    
+    // The role picked decides the extra fields, not the person's staff type:
+    // keyed on the staff type, a Custodial person added as Production was
+    // stored as a cleaning job (and counted as Cleaning), and anyone else added
+    // as Custodial got no cleaning type (ClickUp 1dfqjx6y5nt).
+    const isAssistantRole = newAssignmentRole === ASSIGNMENT_ROLE_VALUE.assistant;
+    const isCustodialRole = newAssignmentRole === ASSIGNMENT_ROLE_VALUE.cleaning;
+    const isBartenderRole = newAssignmentRole === ASSIGNMENT_ROLE_VALUE.bartender;
+
     if (isCustodialRole && !newAssignmentCleaningType) {
       toast({ 
-        title: "Cleaning Type required for Custodial staff", 
+        title: "Cleaning Type required for a Cleaning assignment", 
         variant: "destructive" 
+      });
+      return;
+    }
+
+    // A booking with a bar package gets its bartender from the Bar Service
+    // card: that path sets bar_vendor_id and the client-contact task the
+    // Pre-Event Ready gate checks. A second bartender row here would not.
+    if (isBartenderRole && hasBarPackage) {
+      toast({
+        title: "Assign the bartender in the Bar Service card",
+        description: "This booking has bar service. The Bar Service card assigns the vendor and tracks the client contact.",
+        variant: "destructive",
       });
       return;
     }
@@ -605,11 +630,11 @@ export default function BookingDetail() {
         booking_id: booking.id,
         staff_id: newAssignmentStaff,
         assignment_role: newAssignmentRole,
+        assignment_type: assignmentTypeFor(newAssignmentRole),
       };
       
-      // Add cleaning fields if Custodial
+      // Add cleaning fields if Cleaning
       if (isCustodialRole) {
-        assignmentData.assignment_type = 'cleaning';
         assignmentData.cleaning_type = newAssignmentCleaningType;
         assignmentData.celebration_surcharge = hasCelebrationSurcharge 
           ? parseFloat(celebrationSurchargeAmount) 
@@ -626,6 +651,7 @@ export default function BookingDetail() {
       // Reset form
       setNewAssignmentStaff("");
       setNewAssignmentRole("");
+      setRoleChosenByHand(false);
       setNewAssignmentCleaningType("");
       setHasCelebrationSurcharge(false);
       setCelebrationSurchargeAmount("");
@@ -1600,7 +1626,7 @@ export default function BookingDetail() {
                             <Badge variant="secondary">{assignment.staff_member?.role}</Badge>
                           </TableCell>
                           <TableCell>
-                            <Badge variant="outline">{assignment.assignment_role.replace(/_/g, " ")}</Badge>
+                            <Badge variant="outline">{assignmentRoleLabel(assignment.assignment_role, assignment.assignment_type)}</Badge>
                           </TableCell>
                           <TableCell>
                             {assignment.response_status === "accepted" ? (
@@ -1723,15 +1749,26 @@ export default function BookingDetail() {
               <div className="pt-4 border-t">
                 <p className="text-sm font-medium mb-3">Add New Assignment</p>
                 {(() => {
-                  const selectedStaffMember = staffMembers?.find(s => s.id === newAssignmentStaff);
-                  const isCustodialRole = selectedStaffMember?.role === 'Custodial';
-                  const isAssistantRole = selectedStaffMember?.role === 'Assistant';
+                  const isCustodialRole = newAssignmentRole === ASSIGNMENT_ROLE_VALUE.cleaning;
+                  const isAssistantRole = newAssignmentRole === ASSIGNMENT_ROLE_VALUE.assistant;
+                  const bartenderViaBarCard = newAssignmentRole === ASSIGNMENT_ROLE_VALUE.bartender && hasBarPackage;
                   
                   return (
                     <div className="space-y-4">
                       {/* Fila 1: Staff + Role */}
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <Select value={newAssignmentStaff} onValueChange={setNewAssignmentStaff}>
+                        <Select
+                          value={newAssignmentStaff}
+                          onValueChange={(staffId) => {
+                            setNewAssignmentStaff(staffId);
+                            // Default the role to the person's staff type (a Bar Vendor gets
+                            // Bartender), unless the admin already picked a role by hand.
+                            if (!roleChosenByHand) {
+                              const picked = staffMembers?.find((s) => s.id === staffId);
+                              setNewAssignmentRole(defaultAssignmentRoleFor(picked?.role));
+                            }
+                          }}
+                        >
                           <SelectTrigger>
                             <SelectValue placeholder="Select staff member" />
                           </SelectTrigger>
@@ -1750,19 +1787,31 @@ export default function BookingDetail() {
                             ))}
                           </SelectContent>
                         </Select>
-                        <Select value={newAssignmentRole} onValueChange={setNewAssignmentRole}>
+                        <Select
+                          value={newAssignmentRole}
+                          onValueChange={(role) => {
+                            setNewAssignmentRole(role);
+                            setRoleChosenByHand(true);
+                          }}
+                        >
                           <SelectTrigger>
                             <SelectValue placeholder="Assignment role" />
                           </SelectTrigger>
                           <SelectContent>
-                            {assignmentRoles.map((role) => (
-                              <SelectItem key={role} value={role}>
-                                {role.replace(/_/g, " ")}
+                            {ASSIGNMENT_ROLE_OPTIONS.map((role) => (
+                              <SelectItem key={role.key} value={role.value}>
+                                {role.label}
                               </SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
                       </div>
+
+                      {bartenderViaBarCard && (
+                        <p className="text-sm text-amber-700 dark:text-amber-400">
+                          This booking has bar service: assign the bartender in the Bar Service card (Review tab).
+                        </p>
+                      )}
 
                       {/* Panel de tareas — solo para Assistant */}
                       {isAssistantRole && (
@@ -1898,10 +1947,10 @@ export default function BookingDetail() {
                         </>
                       )}
 
-                      {/* Neither Custodial nor Assistant: button only */}
+                      {/* Neither Cleaning nor Assistant: button only */}
                       {!isCustodialRole && !isAssistantRole && (
                         <div className="flex justify-end">
-                          <Button onClick={handleAddAssignment} disabled={createAssignment.isPending}>
+                          <Button onClick={handleAddAssignment} disabled={createAssignment.isPending || bartenderViaBarCard}>
                             <Plus className="h-4 w-4 mr-2" />
                             Add Staff
                           </Button>

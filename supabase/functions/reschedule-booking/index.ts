@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 import { withBuild } from "../_shared/build-info.ts";
+import { staffRoleLabel } from "../_shared/staff-roles.ts";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -51,7 +52,7 @@ async function notifyStaffOfReschedule(
 
   const { data: rows, error } = await supabase
     .from("booking_staff_assignments")
-    .select("id, assignment_role, response_status, status, scheduled_start_time, scheduled_end_time, staff_members!booking_staff_assignments_staff_id_fkey(full_name, email)")
+    .select("id, assignment_role, assignment_type, response_status, status, scheduled_start_time, scheduled_end_time, staff_members!booking_staff_assignments_staff_id_fkey(full_name, email)")
     .eq("booking_id", bookingId)
     .not("status", "in", "(cancelled,completed)");
   if (error) return { ok: false, detail: error.message };
@@ -74,7 +75,7 @@ async function notifyStaffOfReschedule(
       reservationNumber: booking.reservation_number ?? "",
       eventDateLong: formatDateLong(booking.event_date),
       eventTimeRange: eventRange,
-      staffRole: a.assignment_role ?? "",
+      staffRole: staffRoleLabel(a.assignment_role, a.assignment_type),
       adminNotes: `The event date or time changed.${hours}`,
       logoUrl: "https://orlandoeventvenue.org/email/logo-dark.png",
     });

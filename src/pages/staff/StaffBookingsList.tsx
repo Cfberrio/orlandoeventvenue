@@ -25,6 +25,7 @@ import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { getAssignmentHours } from "@/lib/assignmentHours";
 import { answerBeforeLabel, canSelfUnassign, errorText, isCleaningAssignment, sortPast, sortUpcoming, staffWorkState, STAFF_WORK_STATE_UI } from "@/lib/staffPortal";
+import { assignmentRoleLabel } from "@/lib/staffingRoles";
 
 export default function StaffBookingsList() {
   const { staffMember } = useStaffSession();
@@ -94,7 +95,9 @@ export default function StaffBookingsList() {
 
 function BookingCard({ booking, isPast }: { booking: any; isPast?: boolean }) {
   const isProduction = booking.assignment_role === "Production";
-  const isBarVendor = booking.assignment_role === "Bar Vendor";
+  // Bar-service card only for the Bar Service card's assignment; a bartender
+  // added from the Staff tab (no bar package) has no client to contact.
+  const isBarVendor = booking.assignment_type === "bar_service";
   const hasPackage = booking.package && booking.package !== "none";
   const hours = getAssignmentHours({
     scheduledStartTime: booking.scheduled_start_time ?? null,
@@ -179,7 +182,7 @@ function BookingCard({ booking, isPast }: { booking: any; isPast?: boolean }) {
                   {STAFF_WORK_STATE_UI[isPast ? "done" : "upcoming"].label}
                 </Badge>
                 <Badge variant="secondary">
-                  {booking.assignment_role}
+                  {assignmentRoleLabel(booking.assignment_role, booking.assignment_type)}
                 </Badge>
                 {booking.response_status === "accepted" && (
                   <Badge className="bg-green-100 text-green-800 border-green-300">✓ Accepted</Badge>

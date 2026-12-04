@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { assignmentRoleLabel } from "@/lib/staffingRoles";
 
 interface MissingRow {
   assignment_id: string;
@@ -116,7 +117,7 @@ export default function MissingHoursCard({ onChanged }: { onChanged?: () => void
         <CardContent className="space-y-2">
           {noPay.map((row) => (
             <div key={row.assignment_id} className="text-sm border-b pb-2 last:border-0 break-words">
-              <span className="font-medium">{row.staff_name} · {row.assignment_role}</span>
+              <span className="font-medium">{row.staff_name} · {assignmentRoleLabel(row.assignment_role)}</span>
               <span className="text-muted-foreground">
                 {" · "}
                 {row.booking_id ? (
@@ -150,7 +151,7 @@ export default function MissingHoursCard({ onChanged }: { onChanged?: () => void
           <div key={row.assignment_id} className="flex flex-wrap items-center gap-3 border-b pb-3 last:border-0">
             <div className="min-w-[220px] flex-1 text-sm">
               <div className="font-medium">
-                {row.staff_name} · {row.assignment_role}
+                {row.staff_name} · {assignmentRoleLabel(row.assignment_role)}
               </div>
               <div className="text-muted-foreground">
                 {row.booking_id ? (

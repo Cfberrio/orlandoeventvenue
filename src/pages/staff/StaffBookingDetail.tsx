@@ -44,7 +44,9 @@ export default function StaffBookingDetail() {
   const respondToAssignment = useRespondToAssignment();
   const { toast } = useToast();
 
-  const isBarVendor = booking?.assignment_role === "Bar Vendor";
+  // Only the Bar Service card's assignment carries the client-contact task;
+  // a bartender added from the Staff tab (no bar package) does not.
+  const isBarVendor = booking?.assignment_type === "bar_service";
   const isLoading = bookingLoading || reportLoading;
   const isPendingResponse = booking?.assignment_response_status === "pending";
 

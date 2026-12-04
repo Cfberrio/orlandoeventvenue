@@ -32,6 +32,7 @@ import {
 import { eventTypeLabel } from "@/lib/eventTypes";
 import StaffLoadError from "@/components/staff/StaffLoadError";
 import { useNow } from "@/hooks/useNow";
+import { assignmentRoleLabel } from "@/lib/staffingRoles";
 
 // ClickUp 1dfqjx6wzvp: staff open their schedule to find their next events.
 // The default is that list; the week/month grids stay for planning ahead.
@@ -67,7 +68,7 @@ function EventRow({ booking, now }: { booking: StaffBooking; now: Date }) {
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
           <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{timeRange(booking)}</span>
           <span className="flex items-center gap-1"><Users className="h-3.5 w-3.5" />{booking.number_of_guests} guests</span>
-          <span>Your role: {booking.assignment_role || "Staff"}</span>
+          <span>Your role: {assignmentRoleLabel(booking.assignment_role, booking.assignment_type)}</span>
         </div>
       </div>
       <ChevronRight className="h-5 w-5 self-center text-muted-foreground" />
@@ -147,7 +148,7 @@ export default function StaffSchedule() {
       time: formatClock(booking.start_time) ?? "All day",
       color: STAFF_WORK_STATE_UI[staffWorkState(booking, now)].block,
       linkTo: `/staff/bookings/${booking.id}`,
-      role: booking.assignment_role || "Staff",
+      role: assignmentRoleLabel(booking.assignment_role, booking.assignment_type),
     }));
 
   return (
