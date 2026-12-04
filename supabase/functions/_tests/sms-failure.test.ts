@@ -8,6 +8,7 @@ import {
   type GhlMessage,
   isRecentFailedSms,
   phoneKey,
+  preferBooking,
   SMS_FAILURE_LOOKBACK_MS,
   toFailure,
 } from "../_shared/sms-failure.ts";
@@ -80,6 +81,22 @@ describe("phoneKey", () => {
   it("refuses short or empty numbers so they never match by accident", () => {
     expect(phoneKey("5979")).toBeNull();
     expect(phoneKey(null)).toBeNull();
+  });
+});
+
+describe("preferBooking", () => {
+  const today = "2026-12-04";
+  it("shows the most recent past booking when all are past (Keshie: Nov 20, not Aug 14)", () => {
+    expect(preferBooking({ event_date: "2026-08-14" }, { event_date: "2026-11-20" }, today)).toBe(true);
+    expect(preferBooking({ event_date: "2026-11-20" }, { event_date: "2026-08-14" }, today)).toBe(false);
+  });
+  it("prefers the nearest upcoming event over any past one", () => {
+    expect(preferBooking({ event_date: "2026-11-20" }, { event_date: "2026-12-10" }, today)).toBe(true);
+    expect(preferBooking({ event_date: "2026-12-10" }, { event_date: "2026-11-30" }, today)).toBe(false);
+    expect(preferBooking({ event_date: "2027-01-10" }, { event_date: "2026-12-10" }, today)).toBe(true);
+  });
+  it("takes the first candidate", () => {
+    expect(preferBooking(undefined, { event_date: null }, today)).toBe(true);
   });
 });
 

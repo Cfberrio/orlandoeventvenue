@@ -26,6 +26,7 @@ import {
   type GhlMessage,
   isRecentFailedSms,
   phoneKey,
+  preferBooking,
   SMS_FAILURE_LOOKBACK_MS,
   type SmsFailure,
   toFailure,
@@ -429,9 +430,7 @@ serve(withBuild(async (req) => {
           const k = phoneKey(b.phone);
           if (!k || !keys.has(k)) continue;
           const prev = byPhone.get(k);
-          // Prefer the nearest upcoming event over a past one.
-          const better = !prev ||
-            ((prev.event_date ?? "") < today && (b.event_date ?? "") >= today);
+          const better = preferBooking(prev, b, today);
           if (better) {
             byPhone.set(k, {
               id: b.id,

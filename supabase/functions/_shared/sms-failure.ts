@@ -149,6 +149,25 @@ export function phoneKey(phone: string | null | undefined): string | null {
   return digits.length >= 10 ? digits.slice(-10) : null;
 }
 
+/**
+ * True when `next` is the better booking to show for a phone number than
+ * `prev`: the nearest upcoming event wins; with only past events, the most
+ * recent one. Order-independent.
+ */
+export function preferBooking(
+  prev: { event_date: string | null } | undefined,
+  next: { event_date: string | null },
+  today: string,
+): boolean {
+  if (!prev) return true;
+  const p = prev.event_date ?? "";
+  const n = next.event_date ?? "";
+  const pUpcoming = p >= today;
+  const nUpcoming = n >= today;
+  if (pUpcoming !== nUpcoming) return nUpcoming;
+  return pUpcoming ? n < p : n > p;
+}
+
 export function ghlConversationUrl(locationId: string, conversationId: string): string {
   return `https://app.gohighlevel.com/v2/location/${encodeURIComponent(locationId)}/conversations/conversations/${encodeURIComponent(conversationId)}`;
 }
