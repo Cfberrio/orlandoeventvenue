@@ -5,7 +5,12 @@ import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 import { getFrontendUrl } from "../_shared/config.ts";
 import { authorizeAdminOrService, supabaseAdminAuthDeps } from "../_shared/admin-auth.ts";
 import { withBuild } from "../_shared/build-info.ts";
-import { isManualPaymentLink } from "../_shared/invoice-pay.ts";
+import {
+  defaultMethodForMode,
+  effectiveMode,
+  feeForMethod,
+  isManualPaymentLink,
+} from "../_shared/invoice-pay.ts";
 import {
   closeCheckoutSession,
   createInvoiceCheckout,
@@ -50,7 +55,9 @@ function buildInvoiceEmailHTML(
   totalAmount: string,
   paymentUrl: string,
   /** Rows rendered after the services and before "Total Due" (discount, then fee). */
-  extraRows: Array<[string, string]> = []
+  extraRows: Array<[string, string]> = [],
+  /** Card or ACH (ClickUp 1dfqjx6y59h): replaces the single "Total Due" row and adds a note. */
+  methodBlock?: { totalRows: Array<[string, string]>; note: string },
 ): string {
   const firstName = escapeHtml(customerName ? customerName.split(" ")[0] : "Customer");
   const safeTitle = escapeHtml(title);
@@ -63,7 +70,7 @@ function buildInvoiceEmailHTML(
       (item) => [escapeHtml(item.label), `$${Number(item.amount).toFixed(2)}`] as [string, string],
     ),
     ...extraRows,
-    ["Total Due", totalAmount],
+    ...(methodBlock ? methodBlock.totalRows : [["Total Due", totalAmount] as [string, string]]),
   ];
 
   const body =
@@ -79,6 +86,7 @@ function buildInvoiceEmailHTML(
       `<p style="margin:22px 0 0;font-size:20px;font-weight:bold;font-family:Arial,Helvetica,sans-serif;color:${BRAND.ink};">${safeTitle}</p>` +
       (description ? para(escapeHtml(description)) : "") +
       `<div style="margin:16px 0 0;">${detailTable(detailRows)}</div>` +
+      (methodBlock ? para(methodBlock.note) : "") +
       primaryButton("Pay Now", paymentUrl) +
       `<p style="margin:14px 0 0;font-size:11.5px;line-height:1.5;color:${BRAND.muted};text-align:center;font-family:Arial,Helvetica,sans-serif;">If the button doesn't work, copy and paste this link:<br><a href="${paymentUrl}" style="word-break:break-all;color:${BRAND.accent};text-decoration:none;">${paymentUrl}</a></p>` +
       para(
@@ -217,8 +225,13 @@ serve(withBuild(async (req: Request) => {
       }
     }
 
-    const { session, FEE_PCT, FEE_LABEL, feeCents, totalWithFeeCents } =
-      await createInvoiceCheckout(stripe, supabase, { ...invoice, customer_name }, origin);
+    // card (default), ach, or choice. A choice invoice is sent with a card
+    // session stored; the /pay page swaps it if the payer picks ACH.
+    // Card only until INVOICE_ACH_ENABLED=true (see effectiveMode).
+    const mode = effectiveMode(invoice.payment_method_mode, Deno.env.get("INVOICE_ACH_ENABLED") === "true");
+    const method = defaultMethodForMode(mode);
+    const { session, cardFeePct, FEE_PCT, FEE_LABEL, feeCents, totalWithFeeCents, invoiceAmountCents } =
+      await createInvoiceCheckout(stripe, supabase, { ...invoice, customer_name }, origin, undefined, method);
 
     // Discount context for the email (the charge itself is built in the shared module).
     const discountAmount = Number(invoice.discount_amount ?? 0);
@@ -242,6 +255,8 @@ serve(withBuild(async (req: Request) => {
       p_fee_pct: FEE_PCT,
       p_fee: feeCents / 100,
       p_total: totalWithFeeCents / 100,
+      // The card % this email states; pay-invoice charges card at this rate later.
+      p_card_fee_pct: cardFeePct,
     });
     if (persistError || persisted !== true) {
       console.error("[create-invoice] session not stored; expiring it", persistError ?? "state changed");
@@ -292,7 +307,33 @@ serve(withBuild(async (req: Request) => {
         if (hasDiscount) {
           extraRows.push([escapeHtml(discountLabel), `−$${discountAmount.toFixed(2)}`]);
         }
-        extraRows.push([FEE_LABEL, `$${(feeCents / 100).toFixed(2)}`]);
+        const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+        let methodBlock: { totalRows: Array<[string, string]>; note: string } | undefined;
+        let subjectTotal = totalWithFeeFormatted;
+        if (mode === "choice") {
+          // Both options, each with its own fee, so the payer sees the real
+          // price of each before picking on the /pay page.
+          const card = feeForMethod("card", invoiceAmountCents, cardFeePct);
+          const ach = feeForMethod("us_bank_account", invoiceAmountCents, cardFeePct);
+          const achTotal = money(invoiceAmountCents + ach.feeCents);
+          const cardTotal = money(invoiceAmountCents + card.feeCents);
+          methodBlock = {
+            totalRows: [
+              [`Total by bank transfer (ACH), incl. ${ach.label}`, achTotal],
+              [`Total by card, incl. ${card.label}`, cardTotal],
+            ],
+            note: "You can pay by bank transfer (ACH) or by card; you'll choose on the payment page. Bank transfers usually take about 4 business days to clear.",
+          };
+          subjectTotal = `${achTotal} (ACH) or ${cardTotal} (card)`;
+        } else {
+          extraRows.push([FEE_LABEL, money(feeCents)]);
+          if (mode === "ach") {
+            methodBlock = {
+              totalRows: [["Total Due", totalWithFeeFormatted]],
+              note: "This invoice is paid by bank transfer (ACH) from a US bank account. Bank transfers usually take about 4 business days to clear.",
+            };
+          }
+        }
 
         const emailHTML = sanitizeForSmtp(buildInvoiceEmailHTML(
           customer_name || invoice.customer_name || "Customer",
@@ -302,14 +343,15 @@ serve(withBuild(async (req: Request) => {
           emailLineItems,
           totalWithFeeFormatted,
           payUrl,
-          extraRows
+          extraRows,
+          methodBlock,
         ));
 
         await client.send({
           from: gmailUser,
           to: customer_email,
-          subject: `Invoice ${invoice.invoice_number}: ${totalWithFeeFormatted} | Orlando Event Venue`,
-          content: `You have a new invoice of ${totalWithFeeFormatted} from Orlando Event Venue. Pay here: ${payUrl}`,
+          subject: `Invoice ${invoice.invoice_number}: ${subjectTotal} | Orlando Event Venue`,
+          content: `You have a new invoice of ${subjectTotal} from Orlando Event Venue. Pay here: ${payUrl}`,
           html: emailHTML,
         });
 

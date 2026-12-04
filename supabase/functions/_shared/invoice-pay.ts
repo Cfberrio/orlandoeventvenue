@@ -6,7 +6,8 @@ export type PayState =
   | "paid"
   | "void"
   | "not_found"
-  | "processing" // Stripe has the payment; the webhook has not posted it yet
+  | "processing" // Stripe has the payment (or an ACH debit is in flight); not confirmed yet
+  | "choose" // choice-mode invoice: the payer picks card or ACH first
   | "busy" // the office is changing this invoice right now
   | "error";
 
@@ -57,6 +58,8 @@ export function preflight(row: PayInvoiceRow | null, nowMs: number): Preflight {
   if (!row || row.recurring_template_only) return { kind: "stop", state: "not_found" };
   if (row.paid_at || row.payment_status === "paid") return { kind: "stop", state: "paid" };
   if (row.payment_status === "void") return { kind: "stop", state: "void" };
+  // ACH debit started; the bank has not confirmed yet. Nothing to pay again.
+  if (row.payment_status === "processing") return { kind: "stop", state: "processing" };
   if (row.payment_status !== "pending" && row.payment_status !== "expired") {
     return { kind: "stop", state: "error" };
   }
@@ -91,4 +94,137 @@ export function sessionDecision(s: SessionSnapshot | null, nowMs: number): Sessi
     return "expire_then_new";
   }
   return "new";
+}
+
+// ---------------------------------------------------------------------------
+// Card or ACH (ClickUp 1dfqjx6y59h, Luis 2026-12-04).
+//
+// Each invoice carries payment_method_mode, set by the office:
+//   card   = card only (every invoice before this change; still the default)
+//   ach    = US bank account (ACH) only
+//   choice = the /pay page lets the payer pick card or ACH
+// The payer's choice happens on OUR page, not inside Stripe Checkout: the fee
+// line differs by method and a Checkout session's line items are fixed before
+// the payer picks a method, so one session per method is the only way the fee
+// matches the method actually used.
+
+export type PaymentMethodMode = "card" | "ach" | "choice";
+/** Stripe's names, as they appear in session.payment_method_types. */
+export type PayMethod = "card" | "us_bank_account";
+
+export function normalizeMode(raw: unknown): PaymentMethodMode {
+  return raw === "ach" || raw === "choice" ? raw : "card";
+}
+
+/**
+ * ACH ships dark: until INVOICE_ACH_ENABLED=true is set (after the new
+ * stripe-webhook is live AND subscribed to the async events), every invoice
+ * charges by card. The deployed webhook before this change marked any
+ * completed checkout paid, which for ACH means a receipt before the money.
+ */
+export function effectiveMode(mode: unknown, achEnabled: boolean): PaymentMethodMode {
+  return achEnabled ? normalizeMode(mode) : "card";
+}
+
+export function methodsForMode(mode: unknown): PayMethod[] {
+  const m = normalizeMode(mode);
+  if (m === "ach") return ["us_bank_account"];
+  if (m === "choice") return ["card", "us_bank_account"];
+  return ["card"];
+}
+
+/** The method a non-choice invoice always uses; for choice, the one the email links first. */
+export function defaultMethodForMode(mode: unknown): PayMethod {
+  return normalizeMode(mode) === "ach" ? "us_bank_account" : "card";
+}
+
+export function parsePayMethod(raw: unknown): PayMethod | null {
+  if (raw === "card") return "card";
+  if (raw === "ach" || raw === "us_bank_account") return "us_bank_account";
+  return null;
+}
+
+/**
+ * Which method this visit charges with. null = the payer must pick first
+ * (choice mode, nothing picked). A method the invoice does not allow is ignored
+ * in favour of the invoice's own method, so a crafted request can never turn a
+ * card invoice into a cheaper ACH one.
+ */
+export function resolvePayMethod(mode: unknown, requested: unknown): PayMethod | null {
+  const allowed = methodsForMode(mode);
+  const want = parsePayMethod(requested);
+  if (allowed.length === 1) return allowed[0];
+  return want && allowed.includes(want) ? want : null;
+}
+
+/** Stripe charges OEV 0.8% for ACH Direct Debit, capped at $5. The payer covers exactly that. */
+export const ACH_FEE_PCT = 0.8;
+export const ACH_FEE_CAP_CENTS = 500;
+
+export interface MethodFee {
+  method: PayMethod;
+  feePct: number;
+  feeCents: number;
+  label: string;
+}
+
+/**
+ * The fee line for one method. Card: the invoice's card % (3.75% today, from
+ * venue_pricing). ACH: 0.8% of the invoice amount, max $5.
+ */
+export function feeForMethod(method: PayMethod, invoiceAmountCents: number, cardFeePct: number): MethodFee {
+  if (method === "us_bank_account") {
+    const feeCents = Math.min(Math.round(invoiceAmountCents * ACH_FEE_PCT / 100), ACH_FEE_CAP_CENTS);
+    return { method, feePct: ACH_FEE_PCT, feeCents, label: `Bank Transfer Fee (${ACH_FEE_PCT}%, max $5)` };
+  }
+  const feeCents = Math.round(invoiceAmountCents * cardFeePct / 100);
+  return { method, feePct: cardFeePct, feeCents, label: `Processing Fee (${cardFeePct}%)` };
+}
+
+/** The method a stored Checkout session charges with (sessions here carry exactly one). */
+export function sessionPayMethod(types: readonly string[] | null | undefined): PayMethod | null {
+  if (!types || types.length !== 1) return null;
+  return parsePayMethod(types[0]);
+}
+
+/**
+ * Like sessionDecision, but an open session for the OTHER method is closed and
+ * replaced: a payer who switched to ACH must not land on the card checkout.
+ */
+export function sessionDecisionForMethod(
+  s: (SessionSnapshot & { payment_method_types?: readonly string[] | null }) | null,
+  method: PayMethod,
+  nowMs: number,
+): SessionDecision {
+  const d = sessionDecision(s, nowMs);
+  if (d === "reuse" && sessionPayMethod(s?.payment_method_types) !== method) return "expire_then_new";
+  return d;
+}
+
+// ---------------------------------------------------------------------------
+// Webhook: what each Stripe event does to a standalone invoice.
+//
+// Card: checkout.session.completed arrives with payment_status "paid".
+// ACH:  checkout.session.completed arrives with payment_status "unpaid" (bank
+//       debit started); days later checkout.session.async_payment_succeeded or
+//       ..._failed. Only "succeeded" means the money is ours.
+// Paid means confirmed: an ACH invoice is "processing" until Stripe says so.
+
+export type InvoiceWebhookAction =
+  | "mark_paid" // send receipts
+  | "mark_processing" // ACH started; no receipt yet
+  | "mark_failed" // ACH failed: back to payable, office alerted
+  | "ignore";
+
+export function invoiceWebhookAction(eventType: string, sessionPaymentStatus: string | null | undefined): InvoiceWebhookAction {
+  if (eventType === "checkout.session.completed") {
+    if (sessionPaymentStatus === "paid" || sessionPaymentStatus === "no_payment_required") return "mark_paid";
+    if (sessionPaymentStatus === "unpaid") return "mark_processing";
+    return "ignore";
+  }
+  if (eventType === "checkout.session.async_payment_succeeded") return "mark_paid";
+  // Fallback, already subscribed: an intent that succeeded is paid money.
+  if (eventType === "payment_intent.succeeded") return "mark_paid";
+  if (eventType === "checkout.session.async_payment_failed") return "mark_failed";
+  return "ignore";
 }

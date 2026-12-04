@@ -28,6 +28,11 @@ export interface ActionRequest {
 export function refuseAction(row: InvoiceRowLike, req: ActionRequest): string | null {
   if (row.paid_at || row.payment_status === "paid") return "This invoice is already paid.";
   if (row.payment_status === "void") return "This invoice is already void.";
+  // ACH debit in flight (ClickUp 1dfqjx6y59h): the money may still arrive.
+  // Wait for Stripe: it either clears (paid) or fails (back to unpaid).
+  if (row.payment_status === "processing") {
+    return "An ACH bank payment for this invoice is processing (up to 4 business days). Wait until it clears or fails.";
+  }
   if (req.kind === "addon" && req.action !== "void") {
     return "Add-on invoices can only be voided here; record an offline add-on payment on the booking.";
   }

@@ -8,6 +8,7 @@
 // A Checkout session lives at most 24 hours (Stripe limit). The emailed link
 // is the permanent /pay page, never the session URL, so the email never dies.
 import Stripe from "https://esm.sh/stripe@14.21.0?target=deno";
+import { feeForMethod, type PayMethod } from "./invoice-pay.ts";
 
 export interface InvoiceLineItem {
   label: string;
@@ -32,6 +33,10 @@ export interface InvoiceForCheckout {
 
 export interface InvoiceCheckout {
   session: Stripe.Checkout.Session;
+  /** card or us_bank_account: the only method this session accepts. */
+  method: PayMethod;
+  /** The card % used (for invoices.card_fee_pct), even when this session is ACH. */
+  cardFeePct: number;
   FEE_PCT: number;
   FEE_LABEL: string;
   invoiceAmountCents: number;
@@ -77,6 +82,8 @@ export async function createInvoiceCheckout(
    * change in venue_pricing never changes what the customer was told.
    */
   storedFeePct?: number | null,
+  /** card (default, every invoice before ClickUp 1dfqjx6y59h) or us_bank_account (ACH). */
+  method: PayMethod = "card",
 ): Promise<InvoiceCheckout> {
   // Recipient always comes from the invoice row, never from a caller.
   const customer_email = String(invoice.customer_email ?? "").trim().toLowerCase();
@@ -96,21 +103,23 @@ export async function createInvoiceCheckout(
 
   const connectedAccountId = Deno.env.get("STRIPE_CONNECTED_ACCOUNT_ID");
 
-  const FEE_PCT =
+  const cardFeePct =
     storedFeePct != null && Number.isFinite(Number(storedFeePct)) && Number(storedFeePct) >= 0
       ? Number(storedFeePct)
       : await loadFeePct(supabase);
-  const PROCESSING_FEE_RATE = FEE_PCT / 100;
-  const FEE_LABEL = `Processing Fee (${FEE_PCT}%)`;
 
   const invoiceAmountCents = Math.round(Number(invoice.amount) * 100);
   if (invoiceAmountCents < STRIPE_MIN_CENTS) {
     throw new Error("Invoice total must be at least $0.50 to be charged");
   }
-  const feeCents = Math.round(invoiceAmountCents * PROCESSING_FEE_RATE);
+  // Card: the card % (3.75%). ACH: 0.8% max $5. Never a card fee on ACH.
+  const fee = feeForMethod(method, invoiceAmountCents, cardFeePct);
+  const FEE_PCT = fee.feePct;
+  const FEE_LABEL = fee.label;
+  const feeCents = fee.feeCents;
   const totalWithFeeCents = invoiceAmountCents + feeCents;
 
-  console.log(`Invoice fee: base=${invoiceAmountCents}c, fee=${feeCents}c (${FEE_PCT}%), total=${totalWithFeeCents}c`);
+  console.log(`Invoice fee: method=${method}, base=${invoiceAmountCents}c, fee=${feeCents}c (${FEE_PCT}%), total=${totalWithFeeCents}c`);
 
   // invoice.amount is already the NET owed (subtotal minus discount).
   const discountAmount = Number(invoice.discount_amount ?? 0);
@@ -163,41 +172,64 @@ export async function createInvoiceCheckout(
     ];
   }
 
-  stripeLineItems.push({
-    price_data: {
-      currency: "usd",
-      product_data: { name: FEE_LABEL },
-      unit_amount: feeCents,
-    },
-    quantity: 1,
-  });
+  if (feeCents > 0) {
+    stripeLineItems.push({
+      price_data: {
+        currency: "usd",
+        product_data: { name: FEE_LABEL },
+        unit_amount: feeCents,
+      },
+      quantity: 1,
+    });
+  }
+
+  const metadata = {
+    invoice_id: invoice.id,
+    payment_type: "standalone_invoice",
+    invoice_number: invoice.invoice_number,
+    pay_method: method,
+  };
 
   const session = await stripe.checkout.sessions.create({
     customer: customerId,
-    payment_method_types: ["card"],
+    // Exactly one method per session, so the fee line always matches it.
+    payment_method_types: [method],
+    ...(method === "us_bank_account"
+      ? {
+        payment_method_options: {
+          us_bank_account: {
+            // Instant bank login (Financial Connections); falls back to
+            // micro-deposits for banks without it.
+            verification_method: "automatic",
+            financial_connections: { permissions: ["payment_method"] },
+          },
+        },
+      }
+      : {}),
     line_items: stripeLineItems,
     mode: "payment",
-    success_url: `${origin}/invoice-paid?session_id={CHECKOUT_SESSION_ID}&invoice_id=${invoice.id}`,
+    // method=ach lets the thank-you page say "processing" instead of "paid".
+    success_url: `${origin}/invoice-paid?session_id={CHECKOUT_SESSION_ID}&invoice_id=${invoice.id}${method === "us_bank_account" ? "&method=ach" : ""}`,
     // Back from Stripe without paying: the /pay page sends them to a fresh
     // checkout, so "try again" always works.
     cancel_url: `${origin}/invoice-cancelled?invoice_id=${invoice.id}&invoice=${encodeURIComponent(invoice.invoice_number)}`,
-    metadata: {
-      invoice_id: invoice.id,
-      payment_type: "standalone_invoice",
-      invoice_number: invoice.invoice_number,
-    },
-    ...(connectedAccountId ? {
-      payment_intent_data: {
+    metadata,
+    // metadata on the intent too: a late ACH failure on the intent maps back
+    // to the invoice. Same 80/20 split for card and ACH (on ACH Stripe moves
+    // the 20% only once the debit succeeds).
+    payment_intent_data: {
+      metadata,
+      ...(connectedAccountId ? {
         transfer_data: {
           destination: connectedAccountId,
           amount: Math.round(totalWithFeeCents * 0.20),
         },
-      },
-    } : {}),
+      } : {}),
+    },
   });
 
-  console.log("Stripe checkout session created:", session.id);
-  return { session, FEE_PCT, FEE_LABEL, invoiceAmountCents, feeCents, totalWithFeeCents };
+  console.log("Stripe checkout session created:", session.id, method);
+  return { session, method, cardFeePct, FEE_PCT, FEE_LABEL, invoiceAmountCents, feeCents, totalWithFeeCents };
 }
 
 export type CloseResult = "closed" | "paid" | "error";

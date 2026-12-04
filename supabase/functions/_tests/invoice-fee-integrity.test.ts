@@ -121,7 +121,7 @@ describe("B. Fee computed as base + fee and persisted", () => {
         // feeCentsFor = Math.round(cents * (pct / 100)), same arithmetic).
         expect(src).toMatch(
           new RegExp(
-            `feeCents\\s*=\\s*(Math\\.round\\(${fn.base}\\s*\\*\\s*PROCESSING_FEE_RATE\\)|feeCentsFor\\(${fn.base},\\s*FEE_PCT\\))`
+            `(feeCents\\s*=\\s*(Math\\.round\\(${fn.base}\\s*\\*\\s*PROCESSING_FEE_RATE\\)|feeCentsFor\\(${fn.base},\\s*FEE_PCT\\))|feeForMethod\\(method,\\s*${fn.base},\\s*cardFeePct\\))`
           )
         );
       });
@@ -189,8 +189,11 @@ describe("D. stripe-webhook forwards fee fields and shows real totals", () => {
   });
 
   it("standalone invoice select includes total_charged + processing_fee", () => {
-    expect(src).toMatch(/\.select\([^)]*total_charged[^)]*\)/);
-    expect(src).toMatch(/\.select\([^)]*processing_fee[^)]*\)/);
+    // Card + ACH handler (1dfqjx6y59h) reads the row through INVOICE_READ_COLUMNS.
+    const cols = src.match(/const INVOICE_READ_COLUMNS =\s*"([^"]*)"/)?.[1] ?? "";
+    expect(cols).toContain("total_charged");
+    expect(cols).toContain("processing_fee");
+    expect(src).toContain(".select(INVOICE_READ_COLUMNS)");
   });
 
   it("standalone invoice Payment Confirmation uses total_charged (not bare amount) for the paid total", () => {

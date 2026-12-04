@@ -21,6 +21,14 @@ import { logBookingEvent, sendBillingAlert } from "../_shared/billing-server.ts"
 
 import { withBuild } from "../_shared/build-info.ts";
 import { eventTypeLabel } from "../_shared/event-types.ts";
+import {
+  ACH_FEE_PCT,
+  invoiceWebhookAction,
+  parsePayMethod,
+  sessionPayMethod,
+  type InvoiceWebhookAction,
+  type PayMethod,
+} from "../_shared/invoice-pay.ts";
 const stripe = new Stripe(Deno.env.get("Stripe_Secret_Key") || "", {
   apiVersion: "2023-10-16",
 });
@@ -303,6 +311,518 @@ View Booking in Admin
   }
 }
 
+// ---------------------------------------------------------------------------
+// Standalone invoices (no booking): card and ACH (ClickUp 1dfqjx6y59h).
+//
+//   checkout.session.completed, payment_status "paid"    → paid + receipts (card)
+//   checkout.session.completed, payment_status "unpaid"  → processing (ACH debit
+//                                                          started; office told)
+//   checkout.session.async_payment_succeeded             → paid + receipts (ACH)
+//   checkout.session.async_payment_failed                → back to pending, the
+//                                                          /pay link works again,
+//                                                          office alerted
+//   payment_intent.payment_failed / .canceled            → same as failed, only
+//                                                          for an invoice that is
+//                                                          processing on THAT intent
+//   payment_intent.succeeded                             → paid (fallback if an
+//                                                          async event is missed)
+// Paid means Stripe confirmed the money: an ACH invoice never shows paid while
+// the debit is in flight. Every transition is conditional on the current
+// state, and each event is claimed once in stripe_event_log.
+const STANDALONE_INVOICE_EVENTS = new Set([
+  "checkout.session.completed",
+  "checkout.session.async_payment_succeeded",
+  "checkout.session.async_payment_failed",
+  "payment_intent.payment_failed",
+  "payment_intent.canceled",
+  "payment_intent.succeeded",
+]);
+
+const INVOICE_READ_COLUMNS =
+  "paid_at, payment_status, customer_email, customer_name, title, description, amount, subtotal, discount_type, discount_value, discount_amount, invoice_number, line_items, processing_fee, processing_fee_pct, card_fee_pct, total_charged, paid_via, stripe_payment_intent_id, ach_failed_at";
+
+// deno-lint-ignore no-explicit-any
+type InvoiceRow = Record<string, any>;
+
+function isStandaloneInvoiceEvent(event: Stripe.Event): boolean {
+  if (!STANDALONE_INVOICE_EVENTS.has(event.type)) return false;
+  // deno-lint-ignore no-explicit-any
+  const obj = event.data.object as any;
+  return (obj?.metadata?.payment_type || obj?.metadata?.paymentType) === "standalone_invoice";
+}
+
+async function sendOfficeInvoiceNotice(subject: string, lines: string[]): Promise<void> {
+  const gmailUser = Deno.env.get("GMAIL_USER");
+  const gmailPassword = Deno.env.get("GMAIL_APP_PASSWORD");
+  if (!gmailUser || !gmailPassword) return;
+  try {
+    const client = new SMTPClient({
+      connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: gmailUser, password: gmailPassword } },
+    });
+    await client.send({
+      from: gmailUser,
+      to: gmailUser,
+      subject,
+      content: lines.join("\n"),
+      html: sanitizeForSmtp(
+        `<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body style="font-family:Arial,sans-serif;font-size:14px;color:#111827;">` +
+        lines.map((l) => `<p style="margin:0 0 10px;">${escapeHtml(l)}</p>`).join("") +
+        `<p style="margin:16px 0 0;font-size:11px;color:#999;">Internal notification. Do not forward to customers.</p></body></html>`,
+      ),
+    });
+    await client.close();
+  } catch (e) {
+    console.error("[standalone-invoice] office notice not sent:", subject, e);
+  }
+}
+
+/** Receipt to the customer + "Invoice Paid" to the office. Same emails as before ACH existed. */
+async function sendStandaloneInvoicePaidEmails(inv0: InvoiceRow, invoiceId: string, amountPaid: number, paidVia: PayMethod): Promise<void> {
+  const gmailUser = Deno.env.get("GMAIL_USER");
+  const gmailPassword = Deno.env.get("GMAIL_APP_PASSWORD");
+
+  if (gmailUser && gmailPassword) {
+    try {
+      const smtpClient = new SMTPClient({
+        connection: {
+          hostname: "smtp.gmail.com",
+          port: 465,
+          tls: true,
+          auth: { username: gmailUser, password: gmailPassword },
+        },
+      });
+
+      const inv = inv0;
+      // What the customer actually paid = subtotal + processing fee.
+      // Prefer the persisted total_charged; fall back to Stripe's amount_total (source of truth).
+      const subtotalAmt = Number(inv.amount);
+      const totalPaidAmt = inv.total_charged != null ? Number(inv.total_charged) : amountPaid;
+      const feeAmt = inv.processing_fee != null
+        ? Number(inv.processing_fee)
+        : Math.max(0, Math.round((totalPaidAmt - subtotalAmt) * 100) / 100);
+      const feePct = inv.processing_fee_pct != null ? Number(inv.processing_fee_pct) : 3.5;
+      const amtFormatted = `$${totalPaidAmt.toFixed(2)}`;
+
+      await smtpClient.send({
+        from: gmailUser,
+        to: gmailUser,
+        subject: `Invoice Paid: ${inv.invoice_number}, ${amtFormatted}`,
+        content: `Invoice ${inv.invoice_number} (${inv.title}) has been paid by ${inv.customer_email}${paidVia === "us_bank_account" ? " by bank transfer (ACH, cleared)" : ""}. Amount: ${amtFormatted}.`,
+        html: `<!DOCTYPE html><html><head><meta charset="UTF-8"></head>
+<body style="margin:0;padding:0;background:#f5f5f5;font-family:Arial,sans-serif;">
+<div style="max-width:600px;margin:20px auto;background:white;padding:0;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+<div style="background:#059669;padding:40px 30px;text-align:center;color:white;">
+<h1 style="margin:0;font-size:28px;letter-spacing:1px;">INVOICE PAID</h1>
+<p style="margin:12px 0 0;font-size:16px;color:#d1fae5;">A standalone invoice payment has been received.</p>
+</div>
+<div style="padding:30px;">
+<div style="background:#ecfdf5;border:2px solid #10b981;padding:20px;text-align:center;margin:0 0 25px;border-radius:8px;">
+<p style="margin:0;font-size:12px;color:#065f46;text-transform:uppercase;letter-spacing:1px;">Amount Received</p>
+<p style="margin:5px 0;font-size:32px;font-weight:bold;color:#059669;">${amtFormatted}</p>
+</div>
+<p style="margin:0 0 15px;font-weight:bold;font-size:15px;color:#111827;">Invoice Details:</p>
+<table width="100%" style="border-collapse:collapse;font-size:14px;">
+<tr style="border-bottom:1px solid #f3f4f6;"><td style="padding:10px 0;color:#666;width:40%;">Invoice</td><td style="padding:10px 0;font-weight:bold;color:#111827;">${inv.invoice_number}</td></tr>
+<tr style="border-bottom:1px solid #f3f4f6;"><td style="padding:10px 0;color:#666;">Title</td><td style="padding:10px 0;color:#111827;">${inv.title}</td></tr>
+<tr style="border-bottom:1px solid #f3f4f6;"><td style="padding:10px 0;color:#666;">Customer Email</td><td style="padding:10px 0;color:#111827;">${inv.customer_email}</td></tr>
+<tr style="border-bottom:1px solid #f3f4f6;"><td style="padding:10px 0;color:#666;">Method</td><td style="padding:10px 0;color:#111827;">${paidVia === "us_bank_account" ? "Bank transfer (ACH)" : "Card"}</td></tr>
+<tr><td style="padding:10px 0;color:#666;">Amount</td><td style="padding:10px 0;font-weight:bold;color:#059669;">${amtFormatted}</td></tr>
+</table>
+</div>
+<div style="padding:20px 30px;background:#f9fafb;font-size:11px;color:#999;border-top:1px solid #ddd;">
+<p style="margin:0;font-weight:bold;color:#666;">Orlando Event Venue Team</p>
+<p style="margin:5px 0 0;">3847 E Colonial Dr, Orlando, FL 32803</p>
+<p style="margin:5px 0 0;">Orlandoeventvenue@gmail.com | (407) 974-5979</p>
+<p style="margin:8px 0 0;">This is an internal notification. Do not forward to customers.</p>
+</div>
+</div></body></html>`,
+      });
+
+      const custName = inv.customer_name ? inv.customer_name.split(" ")[0] : "Customer";
+      // With a discount the line items sum to the pre-discount subtotal, not
+      // to what was paid, so the discount needs its own row or the receipt
+      // rows will not add up to Total Paid.
+      const discountAmt = Number(inv.discount_amount ?? 0);
+      const preDiscountAmt = inv.subtotal != null ? Number(inv.subtotal) : subtotalAmt;
+      const baseLineItems = inv.line_items && Array.isArray(inv.line_items) && inv.line_items.length > 0
+        ? inv.line_items
+        : [{ label: inv.title, amount: preDiscountAmt }];
+      const receiptRows: Array<[string, string]> = baseLineItems.map(
+        (item: { label: string; amount: number }) =>
+          [escapeHtml(item.label), `$${Number(item.amount).toFixed(2)}`] as [string, string],
+      );
+      if (discountAmt > 0) {
+        const discountLabel =
+          inv.discount_type === "percent" && inv.discount_value != null
+            ? `Discount (${Number(inv.discount_value)}%)`
+            : "Discount";
+        receiptRows.push([escapeHtml(discountLabel), `−$${discountAmt.toFixed(2)}`]);
+      }
+      // Append the processing fee so the receipt line items sum to the Total Paid.
+      if (feeAmt > 0) {
+        receiptRows.push([
+                paidVia === "us_bank_account"
+                  ? `Bank Transfer Fee (${feePct}%, max $5)`
+                  : `Processing Fee (${feePct}%)`,
+                `$${feeAmt.toFixed(2)}`,
+              ]);
+      }
+      receiptRows.push(["Total Paid", amtFormatted]);
+      const descBlock = inv.description
+        ? `<p style="margin:0 0 12px;font-size:14px;color:${BRAND.muted};line-height:1.6;">${escapeHtml(inv.description)}</p>`
+        : "";
+
+      const customerBody =
+        heroModule({
+          display: displayTitle("Payment Confirmation", { size: 36 }),
+        }) +
+        gap() +
+        textModule(
+          `<p style="margin:0;font-size:16px;font-family:Arial,Helvetica,sans-serif;color:${BRAND.text};">Hi <strong>${escapeHtml(custName)}</strong>,</p>` +
+          para(`Thank you for your payment! Your invoice has been successfully processed. Here's a summary of your transaction:`) +
+          `<div style="background:${BRAND.softBlue};border-radius:14px;padding:22px;text-align:center;margin:22px 0 0;">` +
+          `<p style="margin:0 0 6px;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:${BRAND.accentDeep};text-transform:uppercase;letter-spacing:1.5px;">Payment Complete</p>` +
+          `<p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:32px;font-weight:bold;color:${BRAND.success};">${amtFormatted}</p>` +
+          `</div>` +
+          `<p style="margin:20px 0 4px;font-size:20px;font-weight:bold;font-family:Arial,Helvetica,sans-serif;color:${BRAND.ink};">${escapeHtml(inv.title)}</p>` +
+          descBlock +
+          detailTable(receiptRows) +
+          para(`Please keep this email as your receipt. If you have any questions, simply reply to this email and we'll be happy to help.`) +
+          para(`<strong>Orlando Event Venue</strong>`),
+        );
+
+      const customerHTML = sanitizeForSmtp(emailShell({
+        title: "Payment Confirmation",
+        preview: `Thank you for your payment of ${amtFormatted}. Invoice ${inv.invoice_number} is now paid.`,
+        body: customerBody,
+      }));
+
+      await smtpClient.send({
+        from: gmailUser,
+        to: inv.customer_email,
+        subject: `Payment Confirmation: ${inv.invoice_number} | Orlando Event Venue`,
+        content: `Thank you for your payment of ${amtFormatted} for "${inv.title}". Invoice ${inv.invoice_number} is now paid.`,
+        html: customerHTML,
+      });
+
+      await smtpClient.close();
+      console.log("Standalone invoice emails sent for:", invoiceId);
+    } catch {
+      console.error("Error sending standalone invoice emails:", invoiceId);
+    }
+  }
+
+}
+
+async function handleStandaloneInvoiceEvent(event: Stripe.Event): Promise<Response> {
+  const ok = (extra: Record<string, unknown> = {}) =>
+    new Response(JSON.stringify({ received: true, ...extra }), {
+      headers: { "Content-Type": "application/json" },
+      status: 200,
+    });
+
+  const isIntentEvent = event.type.startsWith("payment_intent.");
+  // deno-lint-ignore no-explicit-any
+  const obj = event.data.object as any;
+  const invoiceId: string | undefined = obj.metadata?.invoice_id;
+  if (!invoiceId) {
+    console.error("MISSING_INVOICE_ID in standalone_invoice event", event.type, event.id);
+    return new Response("No invoice_id", { status: 400 });
+  }
+
+  let action: InvoiceWebhookAction = isIntentEvent
+    ? (event.type === "payment_intent.succeeded" ? "mark_paid" : "mark_failed")
+    : invoiceWebhookAction(event.type, obj.payment_status);
+  if (action === "ignore") {
+    console.log(`[standalone-invoice] ${event.type} (${obj.payment_status}) ignored for ${invoiceId}`);
+    return ok({ skipped: "no_action" });
+  }
+
+  const paymentIntentId: string | null = isIntentEvent ? obj.id : (obj.payment_intent as string | null) ?? null;
+  const paidVia: PayMethod = isIntentEvent
+    ? (sessionPayMethod(obj.payment_method_types) ?? "us_bank_account")
+    : (sessionPayMethod(obj.payment_method_types) ?? parsePayMethod(obj.metadata?.pay_method) ?? "card");
+  const amountTotalCents: number | null = isIntentEvent ? (obj.amount ?? null) : (obj.amount_total ?? null);
+
+  // ACH started: trust the intent, not the event order. A completed event
+  // delivered late (after the debit already failed or cleared) must not park
+  // the invoice in processing forever.
+  if (action === "mark_processing" && paymentIntentId) {
+    let piStatus: string | null = null;
+    try {
+      piStatus = (await stripe.paymentIntents.retrieve(paymentIntentId)).status;
+    } catch (e) {
+      console.error(`[standalone-invoice] could not read intent ${paymentIntentId}`, e);
+      return new Response("Stripe read failed", { status: 500 });
+    }
+    if (piStatus === "succeeded") action = "mark_paid";
+    else if (piStatus !== "processing" && piStatus !== "requires_action") {
+      console.warn(`[standalone-invoice] ${invoiceId}: completed but intent is ${piStatus}; not moved to processing`);
+      return ok({ skipped: `intent_${piStatus}` });
+    }
+  }
+
+  console.log(`Processing standalone invoice ${action}: ${invoiceId} (${event.type}, ${paidVia})`);
+  const db = createClient(supabaseUrl, supabaseServiceKey);
+
+  // Done = this event's transition is already on the row (or can no longer apply).
+  const isDone = (inv: InvoiceRow | null): boolean => {
+    if (!inv) return false;
+    if (action === "mark_paid") return !!inv.paid_at;
+    if (action === "mark_processing") return !!inv.paid_at || inv.payment_status === "processing";
+    // mark_failed: nothing left to undo unless still processing on this intent.
+    return !(inv.payment_status === "processing" && !inv.paid_at &&
+      (!paymentIntentId || inv.stripe_payment_intent_id === paymentIntentId));
+  };
+
+  // [IDEMPOTENCY CLAIM] stripe_event_log.event_id is UNIQUE, so inserting
+  // it up front lets the database settle who processes this event. Two
+  // concurrent deliveries of the same event used to both clear the
+  // `paid_at` check below and send the customer two receipts; only one can
+  // win this insert. The log row is removed again if processing fails, so
+  // Stripe's retry can still get through.
+  const { error: claimError } = await db
+    .from("stripe_event_log")
+    .insert({
+      event_id: event.id,
+      event_type: event.type,
+      metadata: {
+        payment_type: "standalone_invoice",
+        invoice_id: invoiceId,
+        amount_cents: amountTotalCents,
+        pay_method: paidVia,
+        action,
+      },
+    });
+
+  if (claimError) {
+    // 23505 = unique_violation: another delivery already claimed it.
+    if (claimError.code === "23505") {
+      // A claim on its own does not prove the work finished — the isolate
+      // may have died between claiming and updating the invoice. Answer
+      // 200 (stop retrying) only if the transition is on the row; otherwise
+      // 500 so Stripe delivers again and the payment is not stranded.
+      const { data: claimedInvoice, error: claimedReadError } = await db
+        .from("invoices")
+        .select(INVOICE_READ_COLUMNS)
+        .eq("id", invoiceId)
+        .single();
+      if (claimedReadError) {
+        console.error(`Could not confirm invoice ${invoiceId} after a duplicate claim:`, claimedReadError);
+        return new Response("Database error", { status: 500 });
+      }
+      if (!isDone(claimedInvoice)) {
+        // A stale claim (worker died mid-flight) is released so the next
+        // Stripe retry can claim it; the conditional updates keep that retry
+        // from repeating a transition that did commit. Same rule as bookings.
+        const { data: claimRow } = await db
+          .from("stripe_event_log")
+          .select("processed_at")
+          .eq("event_id", event.id)
+          .maybeSingle();
+        const claimedAt = claimRow?.processed_at ? Date.parse(claimRow.processed_at) : NaN;
+        if (Number.isFinite(claimedAt) && Date.now() - claimedAt > STALE_CLAIM_MS) {
+          const { error: staleDeleteError } = await db
+            .from("stripe_event_log")
+            .delete()
+            .eq("event_id", event.id)
+            .eq("processed_at", claimRow!.processed_at);
+          if (staleDeleteError) console.error(`Could not release stale claim ${event.id}:`, staleDeleteError);
+          else console.warn(`[STALE_CLAIM_RELEASED] ${event.id}`);
+        }
+        console.error(`[IDEMPOTENT_RETRY] Event ${event.id} was claimed but invoice ${invoiceId} is unfinished; asking Stripe to retry`);
+        return new Response("Claimed but unfinished", { status: 500 });
+      }
+      console.log(`[IDEMPOTENT_SKIP] Event ${event.id} already processed`);
+      return ok({ skipped: "already_processed" });
+    }
+    console.error("Error claiming stripe event for standalone invoice:", claimError);
+    return new Response("Database error", { status: 500 });
+  }
+
+  const releaseEventClaim = async () => {
+    const { error: releaseError } = await db.from("stripe_event_log").delete().eq("event_id", event.id);
+    if (releaseError) console.error(`Could not release event claim ${event.id}:`, releaseError);
+  };
+
+  const { data: inv, error: readError } = await db
+    .from("invoices")
+    .select(INVOICE_READ_COLUMNS)
+    .eq("id", invoiceId)
+    .single();
+  // A failed read used to fall through: the invoice was marked paid and
+  // both emails were skipped (they are guarded on this row), leaving a paid
+  // invoice with no receipt and, now that the event is claimed, no retry.
+  if (readError || !inv) {
+    console.error(`Could not read standalone invoice ${invoiceId}:`, readError);
+    await releaseEventClaim();
+    return new Response("Database error", { status: 500 });
+  }
+
+  // What Stripe actually charged, and the fee inside it, for this method.
+  const amountCents = Math.round(Number(inv.amount) * 100);
+  const chargedCents = amountTotalCents ?? null;
+  const feeFields = chargedCents != null && chargedCents >= amountCents
+    ? {
+      total_charged: chargedCents / 100,
+      processing_fee: (chargedCents - amountCents) / 100,
+      processing_fee_pct: paidVia === "us_bank_account"
+        ? ACH_FEE_PCT
+        : Number(inv.card_fee_pct ?? inv.processing_fee_pct ?? 3.5),
+    }
+    : {};
+
+  if (action === "mark_processing") {
+    if (isDone(inv)) {
+      console.log(`[standalone-invoice] ${invoiceId} already ${inv.paid_at ? "paid" : "processing"}`);
+      return ok({ skipped: "duplicate" });
+    }
+    const { data: moved, error: moveError } = await db
+      .from("invoices")
+      .update({
+        payment_status: "processing",
+        ach_processing_at: new Date().toISOString(),
+        ach_failed_at: null,
+        ach_failure_reason: null,
+        stripe_payment_intent_id: paymentIntentId,
+        ...feeFields,
+      })
+      .eq("id", invoiceId)
+      .is("paid_at", null)
+      .in("payment_status", ["pending", "expired"])
+      .select("id");
+    if (moveError) {
+      console.error("Error marking standalone invoice processing:", moveError);
+      await releaseEventClaim();
+      return new Response("Database error", { status: 500 });
+    }
+    if (!moved?.length) {
+      // Paid already (success arrived first), voided, or changed: nothing to do.
+      console.warn(`[standalone-invoice] ${invoiceId} not moved to processing (status ${inv.payment_status})`);
+      return ok({ skipped: "state_changed" });
+    }
+    const total = chargedCents != null ? `$${(chargedCents / 100).toFixed(2)}` : "";
+    await sendOfficeInvoiceNotice(
+      `ACH payment started: ${inv.invoice_number} ${total}`.trim(),
+      [
+        `${inv.customer_name || inv.customer_email} started a bank transfer (ACH) for invoice ${inv.invoice_number} (${inv.title}) ${total}.`,
+        "It is NOT paid yet. ACH usually takes about 4 business days (longer if the bank asks to verify with micro-deposits). The invoice shows \"ACH processing\" in OEV Admin and becomes paid (with the customer's receipt) only when Stripe confirms.",
+        "If the bank rejects it, the invoice goes back to unpaid and you will get another email.",
+        `Stripe payment: ${paymentIntentId ?? "n/a"}`,
+      ],
+    );
+    console.log("Standalone invoice marked processing (ACH):", invoiceId);
+    return ok();
+  }
+
+  if (action === "mark_failed") {
+    if (isDone(inv)) {
+      console.log(`[standalone-invoice] ${invoiceId} failure ignored (status ${inv.payment_status})`);
+      return ok({ skipped: "not_processing" });
+    }
+    let reason = "The bank did not accept the transfer.";
+    try {
+      const pi = isIntentEvent
+        ? obj
+        : (paymentIntentId ? await stripe.paymentIntents.retrieve(paymentIntentId) : null);
+      const msg = pi?.last_payment_error?.message || pi?.cancellation_reason;
+      if (msg) reason = String(msg).slice(0, 500);
+    } catch (e) {
+      console.warn("[standalone-invoice] could not read failure reason", e);
+    }
+    let failQuery = db
+      .from("invoices")
+      .update({
+        // Back to payable: the /pay link opens a fresh checkout.
+        payment_status: "pending",
+        stripe_session_id: null,
+        ach_failed_at: new Date().toISOString(),
+        ach_failure_reason: reason,
+      })
+      .eq("id", invoiceId)
+      .is("paid_at", null)
+      .eq("payment_status", "processing");
+    if (paymentIntentId) failQuery = failQuery.eq("stripe_payment_intent_id", paymentIntentId);
+    const { data: failed, error: failError } = await failQuery.select("id");
+    if (failError) {
+      console.error("Error marking standalone invoice ACH failure:", failError);
+      await releaseEventClaim();
+      return new Response("Database error", { status: 500 });
+    }
+    if (!failed?.length) return ok({ skipped: "state_changed" });
+    const payLink = `${getFrontendUrl().replace(/\/+$/, "")}/pay/${encodeURIComponent(inv.invoice_number)}`;
+    await sendOfficeInvoiceNotice(
+      `ACH payment FAILED: ${inv.invoice_number}`,
+      [
+        `The bank transfer (ACH) for invoice ${inv.invoice_number} (${inv.title}) from ${inv.customer_name || inv.customer_email} failed.`,
+        `Reason from Stripe: ${reason}`,
+        `The invoice is unpaid again. The customer's pay link still works: ${payLink}`,
+        "Please contact the customer. Nothing was charged.",
+        `Stripe payment: ${paymentIntentId ?? "n/a"}`,
+      ],
+    );
+    console.log("Standalone invoice ACH failed, back to pending:", invoiceId);
+    return ok();
+  }
+
+  // mark_paid
+  // Paid already by a DIFFERENT payment (old tab, orphan session): the
+  // customer was charged twice. Tell the office so someone refunds it.
+  const alertIfSecondPayment = async (storedIntent: string | null | undefined) => {
+    if (!paymentIntentId || !storedIntent || storedIntent === paymentIntentId) return;
+    const total = chargedCents != null ? `$${(chargedCents / 100).toFixed(2)}` : "";
+    await sendOfficeInvoiceNotice(
+      `DUPLICATE payment on ${inv.invoice_number}: refund needed`,
+      [
+        `Invoice ${inv.invoice_number} (${inv.title}) was already paid (Stripe ${storedIntent}).`,
+        `A second payment ${total} just cleared: Stripe ${paymentIntentId} (${paidVia === "us_bank_account" ? "ACH" : "card"}).`,
+        "Refund the second payment in Stripe with reverse transfer so the 20% split comes back too.",
+      ],
+    );
+  };
+  if (inv.paid_at) {
+    console.log("Standalone invoice already paid, skipping duplicate");
+    await alertIfSecondPayment(inv.stripe_payment_intent_id);
+    return ok({ skipped: "duplicate" });
+  }
+
+  // Conditional on paid_at so two different events (completed + a late
+  // async success) can never both send receipts.
+  const { data: paidRows, error: standaloneUpdateError } = await db
+    .from("invoices")
+    .update({
+      payment_status: "paid",
+      paid_at: new Date().toISOString(),
+      stripe_payment_intent_id: paymentIntentId,
+      paid_via: paidVia,
+      ...feeFields,
+    })
+    .eq("id", invoiceId)
+    .is("paid_at", null)
+    .select("id");
+
+  if (standaloneUpdateError) {
+    console.error("Error updating standalone invoice:", standaloneUpdateError);
+    // Hand the event back so Stripe's retry can process it.
+    await releaseEventClaim();
+    return new Response("Database error", { status: 500 });
+  }
+  if (!paidRows?.length) {
+    console.log("Standalone invoice paid by another event meanwhile, skipping receipts");
+    const { data: winner } = await db.from("invoices").select("stripe_payment_intent_id").eq("id", invoiceId).maybeSingle();
+    await alertIfSecondPayment(winner?.stripe_payment_intent_id);
+    return ok({ skipped: "duplicate" });
+  }
+
+  console.log("Standalone invoice marked as paid:", invoiceId, paidVia);
+  const amountPaid = (chargedCents ?? 0) / 100;
+  await sendStandaloneInvoicePaidEmails({ ...inv, ...feeFields }, invoiceId, amountPaid, paidVia);
+
+  // The event was already logged as the idempotency claim above.
+  console.log(`[STRIPE_EVENT_LOGGED] standalone_invoice ${event.id} for invoice ${invoiceId}`);
+  return ok();
+}
+
 serve(withBuild(async (req) => {
   const signature = req.headers.get("stripe-signature");
   const webhookSecret = Deno.env.get("STRIPE_WEBHOOK_SECRET");
@@ -341,6 +861,11 @@ serve(withBuild(async (req) => {
       id: event.id,
     }));
 
+    // Standalone invoices: card, ACH started / cleared / failed.
+    if (isStandaloneInvoiceEvent(event)) {
+      return await handleStandaloneInvoiceEvent(event);
+    }
+
     if (event.type === "checkout.session.completed") {
       const session = event.data.object;
       const bookingId = session.metadata?.booking_id || session.metadata?.bookingId || session.client_reference_id;
@@ -366,265 +891,8 @@ serve(withBuild(async (req) => {
         sessionId,
       }));
 
-      // Handle standalone invoices early -- they have no booking_id
-      if (paymentType === "standalone_invoice") {
-        const standaloneInvoiceId = session.metadata?.invoice_id;
-        console.log(`Processing standalone invoice payment: ${standaloneInvoiceId}`);
-
-        if (!standaloneInvoiceId) {
-          console.error("MISSING_INVOICE_ID in standalone_invoice payment");
-          return new Response("No invoice_id", { status: 400 });
-        }
-
-        const supabaseForInvoice = createClient(supabaseUrl, supabaseServiceKey);
-
-        // [IDEMPOTENCY CLAIM] stripe_event_log.event_id is UNIQUE, so inserting
-        // it up front lets the database settle who processes this event. Two
-        // concurrent deliveries of the same event used to both clear the
-        // `paid_at` check below and send the customer two receipts; only one can
-        // win this insert. The log row is removed again if processing fails, so
-        // Stripe's retry can still get through.
-        const { error: claimError } = await supabaseForInvoice
-          .from("stripe_event_log")
-          .insert({
-            event_id: event.id,
-            event_type: event.type,
-            metadata: {
-              payment_type: "standalone_invoice",
-              invoice_id: standaloneInvoiceId,
-              amount_cents: session.amount_total,
-            },
-          });
-
-        if (claimError) {
-          // 23505 = unique_violation: another delivery already claimed it.
-          if (claimError.code === "23505") {
-            // A claim on its own does not prove the work finished — the isolate
-            // may have died between claiming and marking the invoice paid. Answer
-            // 200 (stop retrying) only if the invoice really is paid; otherwise
-            // 500 so Stripe delivers again and the payment is not stranded.
-            const { data: claimedInvoice, error: claimedReadError } = await supabaseForInvoice
-              .from("invoices")
-              .select("paid_at")
-              .eq("id", standaloneInvoiceId)
-              .single();
-
-            if (claimedReadError) {
-              console.error(
-                `Could not confirm invoice ${standaloneInvoiceId} after a duplicate claim:`,
-                claimedReadError
-              );
-              return new Response("Database error", { status: 500 });
-            }
-
-            if (!claimedInvoice?.paid_at) {
-              console.error(
-                `[IDEMPOTENT_RETRY] Event ${event.id} was claimed but invoice ${standaloneInvoiceId} is still unpaid; asking Stripe to retry`
-              );
-              return new Response("Claimed but unfinished", { status: 500 });
-            }
-
-            console.log(`[IDEMPOTENT_SKIP] Event ${event.id} already processed`);
-            return new Response(
-              JSON.stringify({ received: true, skipped: "already_processed" }),
-              { headers: { "Content-Type": "application/json" }, status: 200 }
-            );
-          }
-          console.error("Error claiming stripe event for standalone invoice:", claimError);
-          return new Response("Database error", { status: 500 });
-        }
-
-        const releaseEventClaim = async () => {
-          const { error: releaseError } = await supabaseForInvoice
-            .from("stripe_event_log")
-            .delete()
-            .eq("event_id", event.id);
-          if (releaseError) {
-            console.error(`Could not release event claim ${event.id}:`, releaseError);
-          }
-        };
-
-        const { data: existingStandaloneInvoice, error: standaloneReadError } =
-          await supabaseForInvoice
-            .from("invoices")
-            .select("paid_at, customer_email, customer_name, title, description, amount, subtotal, discount_type, discount_value, discount_amount, invoice_number, line_items, processing_fee, processing_fee_pct, total_charged")
-            .eq("id", standaloneInvoiceId)
-            .single();
-
-        // A failed read used to fall through: the invoice was marked paid and
-        // both emails were skipped (they are guarded on this row), leaving a paid
-        // invoice with no receipt and, now that the event is claimed, no retry.
-        if (standaloneReadError || !existingStandaloneInvoice) {
-          console.error(
-            `Could not read standalone invoice ${standaloneInvoiceId}:`,
-            standaloneReadError
-          );
-          await releaseEventClaim();
-          return new Response("Database error", { status: 500 });
-        }
-
-        if (existingStandaloneInvoice.paid_at) {
-          console.log("Standalone invoice already paid, skipping duplicate");
-          return new Response(JSON.stringify({ received: true, skipped: "duplicate" }), {
-            headers: { "Content-Type": "application/json" },
-            status: 200,
-          });
-        }
-
-        const { error: standaloneUpdateError } = await supabaseForInvoice
-          .from("invoices")
-          .update({
-            payment_status: "paid",
-            paid_at: new Date().toISOString(),
-            stripe_payment_intent_id: paymentIntentId,
-          })
-          .eq("id", standaloneInvoiceId);
-
-        if (standaloneUpdateError) {
-          console.error("Error updating standalone invoice:", standaloneUpdateError);
-          // Hand the event back so Stripe's retry can process it.
-          await releaseEventClaim();
-          return new Response("Database error", { status: 500 });
-        }
-
-        console.log("Standalone invoice marked as paid:", standaloneInvoiceId);
-
-        const gmailUser = Deno.env.get("GMAIL_USER");
-        const gmailPassword = Deno.env.get("GMAIL_APP_PASSWORD");
-
-        if (gmailUser && gmailPassword && existingStandaloneInvoice) {
-          try {
-            const smtpClient = new SMTPClient({
-              connection: {
-                hostname: "smtp.gmail.com",
-                port: 465,
-                tls: true,
-                auth: { username: gmailUser, password: gmailPassword },
-              },
-            });
-
-            const inv = existingStandaloneInvoice;
-            // What the customer actually paid = subtotal + processing fee.
-            // Prefer the persisted total_charged; fall back to Stripe's amount_total (source of truth).
-            const subtotalAmt = Number(inv.amount);
-            const totalPaidAmt = inv.total_charged != null ? Number(inv.total_charged) : amountPaid;
-            const feeAmt = inv.processing_fee != null
-              ? Number(inv.processing_fee)
-              : Math.max(0, Math.round((totalPaidAmt - subtotalAmt) * 100) / 100);
-            const feePct = inv.processing_fee_pct != null ? Number(inv.processing_fee_pct) : 3.5;
-            const amtFormatted = `$${totalPaidAmt.toFixed(2)}`;
-
-            await smtpClient.send({
-              from: gmailUser,
-              to: gmailUser,
-              subject: `Invoice Paid: ${inv.invoice_number}, ${amtFormatted}`,
-              content: `Invoice ${inv.invoice_number} (${inv.title}) has been paid by ${inv.customer_email}. Amount: ${amtFormatted}.`,
-              html: `<!DOCTYPE html><html><head><meta charset="UTF-8"></head>
-<body style="margin:0;padding:0;background:#f5f5f5;font-family:Arial,sans-serif;">
-<div style="max-width:600px;margin:20px auto;background:white;padding:0;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
-<div style="background:#059669;padding:40px 30px;text-align:center;color:white;">
-<h1 style="margin:0;font-size:28px;letter-spacing:1px;">INVOICE PAID</h1>
-<p style="margin:12px 0 0;font-size:16px;color:#d1fae5;">A standalone invoice payment has been received.</p>
-</div>
-<div style="padding:30px;">
-<div style="background:#ecfdf5;border:2px solid #10b981;padding:20px;text-align:center;margin:0 0 25px;border-radius:8px;">
-<p style="margin:0;font-size:12px;color:#065f46;text-transform:uppercase;letter-spacing:1px;">Amount Received</p>
-<p style="margin:5px 0;font-size:32px;font-weight:bold;color:#059669;">${amtFormatted}</p>
-</div>
-<p style="margin:0 0 15px;font-weight:bold;font-size:15px;color:#111827;">Invoice Details:</p>
-<table width="100%" style="border-collapse:collapse;font-size:14px;">
-<tr style="border-bottom:1px solid #f3f4f6;"><td style="padding:10px 0;color:#666;width:40%;">Invoice</td><td style="padding:10px 0;font-weight:bold;color:#111827;">${inv.invoice_number}</td></tr>
-<tr style="border-bottom:1px solid #f3f4f6;"><td style="padding:10px 0;color:#666;">Title</td><td style="padding:10px 0;color:#111827;">${inv.title}</td></tr>
-<tr style="border-bottom:1px solid #f3f4f6;"><td style="padding:10px 0;color:#666;">Customer Email</td><td style="padding:10px 0;color:#111827;">${inv.customer_email}</td></tr>
-<tr><td style="padding:10px 0;color:#666;">Amount</td><td style="padding:10px 0;font-weight:bold;color:#059669;">${amtFormatted}</td></tr>
-</table>
-</div>
-<div style="padding:20px 30px;background:#f9fafb;font-size:11px;color:#999;border-top:1px solid #ddd;">
-<p style="margin:0;font-weight:bold;color:#666;">Orlando Event Venue Team</p>
-<p style="margin:5px 0 0;">3847 E Colonial Dr, Orlando, FL 32803</p>
-<p style="margin:5px 0 0;">Orlandoeventvenue@gmail.com | (407) 974-5979</p>
-<p style="margin:8px 0 0;">This is an internal notification. Do not forward to customers.</p>
-</div>
-</div></body></html>`,
-            });
-
-            const custName = inv.customer_name ? inv.customer_name.split(" ")[0] : "Customer";
-            // With a discount the line items sum to the pre-discount subtotal, not
-            // to what was paid, so the discount needs its own row or the receipt
-            // rows will not add up to Total Paid.
-            const discountAmt = Number(inv.discount_amount ?? 0);
-            const preDiscountAmt = inv.subtotal != null ? Number(inv.subtotal) : subtotalAmt;
-            const baseLineItems = inv.line_items && Array.isArray(inv.line_items) && inv.line_items.length > 0
-              ? inv.line_items
-              : [{ label: inv.title, amount: preDiscountAmt }];
-            const receiptRows: Array<[string, string]> = baseLineItems.map(
-              (item: { label: string; amount: number }) =>
-                [escapeHtml(item.label), `$${Number(item.amount).toFixed(2)}`] as [string, string],
-            );
-            if (discountAmt > 0) {
-              const discountLabel =
-                inv.discount_type === "percent" && inv.discount_value != null
-                  ? `Discount (${Number(inv.discount_value)}%)`
-                  : "Discount";
-              receiptRows.push([escapeHtml(discountLabel), `−$${discountAmt.toFixed(2)}`]);
-            }
-            // Append the processing fee so the receipt line items sum to the Total Paid.
-            if (feeAmt > 0) {
-              receiptRows.push([`Processing Fee (${feePct}%)`, `$${feeAmt.toFixed(2)}`]);
-            }
-            receiptRows.push(["Total Paid", amtFormatted]);
-            const descBlock = inv.description
-              ? `<p style="margin:0 0 12px;font-size:14px;color:${BRAND.muted};line-height:1.6;">${escapeHtml(inv.description)}</p>`
-              : "";
-
-            const customerBody =
-              heroModule({
-                display: displayTitle("Payment Confirmation", { size: 36 }),
-              }) +
-              gap() +
-              textModule(
-                `<p style="margin:0;font-size:16px;font-family:Arial,Helvetica,sans-serif;color:${BRAND.text};">Hi <strong>${escapeHtml(custName)}</strong>,</p>` +
-                para(`Thank you for your payment! Your invoice has been successfully processed. Here's a summary of your transaction:`) +
-                `<div style="background:${BRAND.softBlue};border-radius:14px;padding:22px;text-align:center;margin:22px 0 0;">` +
-                `<p style="margin:0 0 6px;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:${BRAND.accentDeep};text-transform:uppercase;letter-spacing:1.5px;">Payment Complete</p>` +
-                `<p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:32px;font-weight:bold;color:${BRAND.success};">${amtFormatted}</p>` +
-                `</div>` +
-                `<p style="margin:20px 0 4px;font-size:20px;font-weight:bold;font-family:Arial,Helvetica,sans-serif;color:${BRAND.ink};">${escapeHtml(inv.title)}</p>` +
-                descBlock +
-                detailTable(receiptRows) +
-                para(`Please keep this email as your receipt. If you have any questions, simply reply to this email and we'll be happy to help.`) +
-                para(`<strong>Orlando Event Venue</strong>`),
-              );
-
-            const customerHTML = sanitizeForSmtp(emailShell({
-              title: "Payment Confirmation",
-              preview: `Thank you for your payment of ${amtFormatted}. Invoice ${inv.invoice_number} is now paid.`,
-              body: customerBody,
-            }));
-
-            await smtpClient.send({
-              from: gmailUser,
-              to: inv.customer_email,
-              subject: `Payment Confirmation: ${inv.invoice_number} | Orlando Event Venue`,
-              content: `Thank you for your payment of ${amtFormatted} for "${inv.title}". Invoice ${inv.invoice_number} is now paid.`,
-              html: customerHTML,
-            });
-
-            await smtpClient.close();
-            console.log("Standalone invoice emails sent for:", standaloneInvoiceId);
-          } catch {
-            console.error("Error sending standalone invoice emails:", standaloneInvoiceId);
-          }
-        }
-
-        // The event was already logged as the idempotency claim above.
-        console.log(`[STRIPE_EVENT_LOGGED] standalone_invoice ${event.id} for invoice ${standaloneInvoiceId}`);
-
-        return new Response(JSON.stringify({ received: true }), {
-          headers: { "Content-Type": "application/json" },
-          status: 200,
-        });
-      }
+      // Standalone invoices (no booking_id) are handled by
+      // handleStandaloneInvoiceEvent before this block.
 
       if (!bookingId) {
         console.error("MISSING_BOOKING_ID:", JSON.stringify({ eventId: event.id, sessionId }));

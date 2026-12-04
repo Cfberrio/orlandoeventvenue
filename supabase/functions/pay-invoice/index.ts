@@ -7,20 +7,26 @@
 //     stored through swap_invoice_checkout_session under a row lock;
 //   - the hand-made Stripe Payment Link, for invoices fixed that way before
 //     this page existed (never a second, parallel link);
-//   - or a state (paid / void / not_found / processing / busy) for the page.
+//   - or a state (paid / void / not_found / processing / busy) for the page;
+//   - "choose" with the methods allowed, when the invoice lets the payer pick
+//     card or ACH and the visit has not picked yet (ClickUp 1dfqjx6y59h).
 //
 // Public on purpose (verify_jwt = false): the customer has no login. It takes
-// only an invoice number, never an email or amount, reveals no invoice data in
-// its answer, and only ever charges the stored amount to the stored customer.
+// only an invoice number and a method, never an email or amount, reveals no
+// invoice data in its answer, and only ever charges the stored amount to the
+// stored customer. A method the invoice does not allow is ignored.
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@14.21.0?target=deno";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { getFrontendUrl } from "../_shared/config.ts";
 import { createInvoiceCheckout, invoicePayUrl } from "../_shared/invoice-checkout.ts";
 import {
+  effectiveMode,
+  methodsForMode,
   normalizeInvoiceNumber,
   preflight,
-  sessionDecision,
+  resolvePayMethod,
+  sessionDecisionForMethod,
   type PayState,
   type SessionSnapshot,
 } from "../_shared/invoice-pay.ts";
@@ -38,15 +44,27 @@ const reply = (state: PayState, extra: Record<string, unknown> = {}, status = 20
   });
 
 const INVOICE_COLUMNS =
-  "id, invoice_number, title, description, amount, subtotal, discount_type, discount_value, discount_amount, line_items, customer_email, customer_name, processing_fee_pct, payment_status, paid_at, payment_url, stripe_session_id, recurring_template_only, admin_action_claimed_at";
+  "id, invoice_number, title, description, amount, subtotal, discount_type, discount_value, discount_amount, line_items, customer_email, customer_name, processing_fee_pct, card_fee_pct, payment_method_mode, payment_status, paid_at, payment_url, stripe_session_id, recurring_template_only, admin_action_claimed_at";
 
-function snapshot(s: Stripe.Checkout.Session): SessionSnapshot {
+function snapshot(s: Stripe.Checkout.Session): SessionSnapshot & { payment_method_types: string[] } {
   return {
     status: s.status ?? null,
     payment_status: s.payment_status ?? null,
     expires_at: s.expires_at ?? null,
     url: s.url ?? null,
+    payment_method_types: s.payment_method_types ?? [],
   };
+}
+
+/**
+ * The card % the customer was told when the invoice was emailed. card_fee_pct
+ * is written at send time; older rows only have processing_fee_pct, which was
+ * always the card % (every session before ACH was card). Never-sent rows hold
+ * the column default, so they use the current rate (null).
+ */
+function storedCardFeePct(inv: { card_fee_pct?: number | null; processing_fee_pct?: number | null; stripe_session_id?: string | null }): number | null {
+  if (inv.card_fee_pct != null) return Number(inv.card_fee_pct);
+  return inv.stripe_session_id ? (inv.processing_fee_pct ?? null) : null;
 }
 
 /**
@@ -82,6 +100,7 @@ serve(async (req: Request) => {
   try {
     const body = await req.json().catch(() => ({}));
     const invoiceNumber = normalizeInvoiceNumber((body as { invoice_number?: unknown }).invoice_number);
+    const requestedMethod = (body as { method?: unknown }).method;
     if (!invoiceNumber) return reply("not_found");
 
     const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -106,6 +125,14 @@ serve(async (req: Request) => {
       return reply("redirect", { url: pre.url });
     }
 
+    // Card, ACH, or the payer's pick. null = choice invoice, nothing picked yet.
+    // Card only until INVOICE_ACH_ENABLED=true (see effectiveMode).
+    const mode = effectiveMode(invoice!.payment_method_mode, Deno.env.get("INVOICE_ACH_ENABLED") === "true");
+    const method = resolvePayMethod(mode, requestedMethod);
+    if (!method) {
+      return reply("choose", { methods: methodsForMode(mode) });
+    }
+
     const stripeKey = Deno.env.get("Stripe_Secret_Key");
     if (!stripeKey) {
       console.error("[pay-invoice] Stripe secret key not configured");
@@ -125,7 +152,9 @@ serve(async (req: Request) => {
           return reply("error", {}, 502);
         }
       }
-      const decision = sessionDecision(current ? snapshot(current) : null, Date.now());
+      // An open session for the other method (payer switched card ↔ ACH, or
+      // the office changed the method) is closed and replaced.
+      const decision = sessionDecisionForMethod(current ? snapshot(current) : null, method, Date.now());
       if (decision === "processing") return reply("processing");
       if (decision === "reuse") {
         console.log(`[pay-invoice] ${invoiceNumber} → reuse ${currentSessionId}`);
@@ -162,13 +191,14 @@ serve(async (req: Request) => {
         supabase,
         invoice!,
         origin,
-        invoice!.stripe_session_id ? invoice!.processing_fee_pct : null,
+        storedCardFeePct(invoice!),
+        method,
       );
     } catch (e) {
       console.error("[pay-invoice] could not create session", invoiceNumber, e);
       return reply("error", {}, 502);
     }
-    const { session, FEE_PCT, feeCents, totalWithFeeCents } = checkout;
+    const { session, FEE_PCT, feeCents, totalWithFeeCents, cardFeePct } = checkout;
 
     const { data: stored, error: storeError } = await supabase.rpc("swap_invoice_checkout_session", {
       p_invoice_id: invoice!.id,
@@ -178,6 +208,8 @@ serve(async (req: Request) => {
       p_fee_pct: FEE_PCT,
       p_fee: feeCents / 100,
       p_total: totalWithFeeCents / 100,
+      // Kept only if none is stored yet: the card % the email promised wins.
+      p_card_fee_pct: cardFeePct,
     });
 
     if (storeError || stored !== true) {
@@ -201,14 +233,14 @@ serve(async (req: Request) => {
       // Another visit stored its session first: send this visitor there.
       if (now?.stripe_session_id) {
         const winner = await stripe.checkout.sessions.retrieve(now.stripe_session_id).catch(() => null);
-        if (winner && sessionDecision(snapshot(winner), Date.now()) === "reuse") {
+        if (winner && sessionDecisionForMethod(snapshot(winner), method, Date.now()) === "reuse") {
           return reply("redirect", { url: winner.url });
         }
       }
       return reply("busy");
     }
 
-    console.log(`[pay-invoice] ${invoiceNumber} → new session ${session.id}`);
+    console.log(`[pay-invoice] ${invoiceNumber} → new ${method} session ${session.id}`);
     return reply("redirect", { url: session.url });
   } catch (e) {
     console.error("[pay-invoice]", e);

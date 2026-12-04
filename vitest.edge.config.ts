@@ -48,6 +48,7 @@ export default defineConfig({
       "supabase/functions/_tests/daily-window.test.ts",
       "supabase/functions/_tests/invoice-pay-page.test.ts",
       "supabase/functions/_tests/browser-errors.test.ts",
+      "supabase/functions/_tests/invoice-ach.test.ts",
     ],
   },
 });

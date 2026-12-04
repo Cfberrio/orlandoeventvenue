@@ -31,6 +31,13 @@ import {
   sendDayPhrase,
 } from "@/lib/recurringSchedule";
 import SendDaySelect from "@/components/admin/SendDaySelect";
+import {
+  ACH_FEE_PCT,
+  PAYMENT_METHOD_LABEL,
+  PAYMENT_METHOD_MODES,
+  achFee,
+  type PaymentMethodMode,
+} from "@/lib/invoicePaymentMethod";
 
 export interface InvoiceInitialData {
   title: string;
@@ -40,6 +47,7 @@ export interface InvoiceInitialData {
   customerName: string | null;
   discountType: DiscountType | null;
   discountValue: number | null;
+  paymentMethodMode?: PaymentMethodMode | null;
 }
 
 interface Props {
@@ -121,6 +129,8 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
   const [customDays, setCustomDays] = useState("");
   const [sendDay, setSendDay] = useState<number>(() => defaultSendDay());
   const [firstSend, setFirstSend] = useState<FirstSend>("now");
+  // Card stays the default (Cristian 2026-12-04); ACH / payer's choice on request.
+  const [paymentMode, setPaymentMode] = useState<PaymentMethodMode>("card");
 
   const isDuplicate = !!initialData;
 
@@ -155,6 +165,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
       setDiscountValue(
         initialData.discountValue != null ? String(initialData.discountValue) : ""
       );
+      setPaymentMode(initialData.paymentMethodMode ?? "card");
     } else if (open && !initialData) {
       resetForm();
     }
@@ -168,6 +179,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
     setCustomerName("");
     setDiscountType("percent");
     setDiscountValue("");
+    setPaymentMode("card");
     setIsRecurring(false);
     setFrequencyPreset("monthly");
     setCustomDays("");
@@ -218,6 +230,8 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
   const PROCESSING_FEE_RATE = (pp.processing_fee || 3.5) / 100;
   const processingFee = Math.round(netAmount * PROCESSING_FEE_RATE * 100) / 100;
   const totalWithFee = netAmount + processingFee;
+  const achFeeAmount = achFee(netAmount);
+  const totalWithAch = Math.round((netAmount + achFeeAmount) * 100) / 100;
 
   const handleSubmit = async () => {
     if (!title.trim()) {
@@ -283,6 +297,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
         customer_email: customerEmail.trim().toLowerCase(),
         customer_name: customerName.trim() || null,
         created_by: user?.id || null,
+        payment_method_mode: paymentMode,
       };
 
       if (isRecurring) {
@@ -548,20 +563,72 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
                     </div>
                   </>
                 )}
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-muted-foreground">Processing Fee ({(PROCESSING_FEE_RATE * 100).toFixed(2)}%)</span>
-                  <span className="text-sm">
-                    ${processingFee.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium">Total (client pays)</span>
-                  <span className="text-lg font-bold">
-                    ${totalWithFee.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                </div>
+                {paymentMode !== "ach" && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-muted-foreground">
+                      {paymentMode === "choice" ? "If card: " : ""}Processing Fee ({(PROCESSING_FEE_RATE * 100).toFixed(2)}%)
+                    </span>
+                    <span className="text-sm">
+                      ${processingFee.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                )}
+                {paymentMode !== "card" && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-muted-foreground">
+                      {paymentMode === "choice" ? "If ACH: " : ""}Bank Transfer Fee ({ACH_FEE_PCT}%, max $5)
+                    </span>
+                    <span className="text-sm">
+                      ${achFeeAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                )}
+                {paymentMode === "choice" ? (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-medium">Total by ACH</span>
+                      <span className="text-lg font-bold">${totalWithAch.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-medium">Total by card</span>
+                      <span className="text-lg font-bold">${totalWithFee.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium">Total (client pays)</span>
+                    <span className="text-lg font-bold">
+                      ${(paymentMode === "ach" ? totalWithAch : totalWithFee).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label>Payment method</Label>
+            <RadioGroup
+              value={paymentMode}
+              onValueChange={(v) => setPaymentMode(v as PaymentMethodMode)}
+              disabled={loading}
+              className="gap-2"
+            >
+              {PAYMENT_METHOD_MODES.map((m) => (
+                <div key={m} className="flex items-center gap-2">
+                  <RadioGroupItem value={m} id={`pay-mode-${m}`} />
+                  <Label htmlFor={`pay-mode-${m}`} className="text-sm font-normal cursor-pointer">
+                    {PAYMENT_METHOD_LABEL[m]}
+                  </Label>
+                </div>
+              ))}
+            </RadioGroup>
+            {paymentMode !== "card" && (
+              <p className="text-xs text-muted-foreground">
+                ACH takes up to 4 business days to clear. The invoice shows "ACH processing" until Stripe confirms; it is
+                marked paid only then.
+              </p>
+            )}
           </div>
 
           <div className="space-y-2">

@@ -33,6 +33,12 @@ import EditRecurringDayDialog from "@/components/admin/EditRecurringDayDialog";
 import { formatSendDate, monthlyScheduleLabel } from "@/lib/recurringSchedule";
 import InvoiceActionDialog, { type InvoiceActionTarget } from "@/components/admin/InvoiceActionDialog";
 import AddonInvoicesCard from "@/components/admin/AddonInvoicesCard";
+import {
+  PAYMENT_METHOD_LABEL,
+  PAYMENT_METHOD_MODES,
+  normalizeMode,
+  type PaymentMethodMode,
+} from "@/lib/invoicePaymentMethod";
 
 interface Invoice {
   id: string;
@@ -66,10 +72,19 @@ interface Invoice {
   void_reason?: string | null;
   paid_offline_method?: string | null;
   paid_offline_reference?: string | null;
+  // Card or ACH (ClickUp 1dfqjx6y59h).
+  payment_method_mode?: PaymentMethodMode | null;
+  paid_via?: string | null;
+  email_sent_at?: string | null;
+  ach_processing_at?: string | null;
+  ach_failed_at?: string | null;
+  ach_failure_reason?: string | null;
 }
 
 const statusConfig: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
   pending: { label: "Pending", variant: "secondary" },
+  // ACH debit started; paid only when Stripe confirms (up to 4 business days).
+  processing: { label: "ACH processing", variant: "secondary" },
   paid: { label: "Paid", variant: "default" },
   expired: { label: "Expired", variant: "destructive" },
   cancelled: { label: "Cancelled", variant: "outline" },
@@ -166,6 +181,33 @@ export default function Invoices() {
     }
   };
 
+  // Card / ACH / payer's choice, changeable while nothing has been paid. The
+  // /pay page reads it on every visit, and a recurring parent passes it on to
+  // the next months' invoices.
+  const changePaymentMode = async (inv: Invoice, mode: PaymentMethodMode) => {
+    if (normalizeMode(inv.payment_method_mode) === mode) return;
+    const { data, error } = await (supabase as any)
+      .from("invoices")
+      .update({ payment_method_mode: mode })
+      .eq("id", inv.id)
+      .is("paid_at", null)
+      .in("payment_status", ["pending", "expired"])
+      .select("id");
+    if (error) {
+      toast({ title: "Could not change the payment method", description: error.message, variant: "destructive" });
+    } else if (!data?.length) {
+      toast({ title: "Not changed", description: "The invoice was paid, voided or an ACH payment started. Reload the page.", variant: "destructive" });
+    } else {
+      toast({
+        title: `${inv.invoice_number}: ${PAYMENT_METHOD_LABEL[mode]}`,
+        description: inv.email_sent_at
+          ? "The pay link already follows it. The amount in the email already sent is not updated; use Resend if the customer needs the new total."
+          : undefined,
+      });
+    }
+    refetch();
+  };
+
   const duplicateInvoice = (inv: Invoice) => {
     setDuplicateData({
       title: inv.title,
@@ -175,13 +217,17 @@ export default function Invoices() {
       customerName: inv.customer_name,
       discountType: inv.discount_type,
       discountValue: inv.discount_value != null ? Number(inv.discount_value) : null,
+      paymentMethodMode: normalizeMode(inv.payment_method_mode),
     });
     setDialogOpen(true);
   };
 
   const parentsById = new Map((invoices ?? []).map((i) => [i.id, i]));
+  // An ACH payment in flight is still owed money: counted as pending until it clears.
   const totalPending =
-    invoices?.filter((i) => i.payment_status === "pending" && !isScheduledTemplate(i)).length ?? 0;
+    invoices?.filter(
+      (i) => (i.payment_status === "pending" || i.payment_status === "processing") && !isScheduledTemplate(i),
+    ).length ?? 0;
   const totalPaid = invoices?.filter((i) => i.payment_status === "paid").length ?? 0;
   // Use total_charged (subtotal + fee) when available; fall back to amount for legacy invoices
   const totalRevenue =
@@ -370,6 +416,46 @@ export default function Invoices() {
                               {inv.void_reason}
                             </div>
                           )}
+                          {inv.paid_via === "us_bank_account" && (
+                            <div className="text-[10px] text-muted-foreground">Paid by bank transfer (ACH)</div>
+                          )}
+                          {inv.payment_status === "processing" && (
+                            <div className="text-[10px] text-muted-foreground max-w-[170px]">
+                              Bank transfer started
+                              {inv.ach_processing_at ? ` ${format(new Date(inv.ach_processing_at), "MMM d")}` : ""}. Not paid until
+                              Stripe confirms (up to 4 business days).
+                            </div>
+                          )}
+                          {inv.ach_failed_at && !inv.paid_at && inv.payment_status !== "processing" && (
+                            <div
+                              className="text-[10px] text-destructive max-w-[170px]"
+                              title={inv.ach_failure_reason ?? ""}
+                            >
+                              ACH failed {format(new Date(inv.ach_failed_at), "MMM d")}
+                              {inv.ach_failure_reason ? `: ${inv.ach_failure_reason.slice(0, 60)}` : ""}
+                            </div>
+                          )}
+                          {!inv.paid_at && (inv.payment_status === "pending" || inv.payment_status === "expired") ? (
+                            <select
+                              aria-label={`Payment method for ${inv.invoice_number}`}
+                              className="mt-1 block w-full max-w-[170px] rounded border bg-background px-1 py-0.5 text-[11px]"
+                              value={normalizeMode(inv.payment_method_mode)}
+                              onChange={(e) => void changePaymentMode(inv, e.target.value as PaymentMethodMode)}
+                            >
+                              {PAYMENT_METHOD_MODES.map((m) => (
+                                <option key={m} value={m}>
+                                  {PAYMENT_METHOD_LABEL[m]}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            normalizeMode(inv.payment_method_mode) !== "card" &&
+                            !inv.paid_via && (
+                              <div className="text-[10px] text-muted-foreground">
+                                {PAYMENT_METHOD_LABEL[normalizeMode(inv.payment_method_mode)]}
+                              </div>
+                            )
+                          )}
                           {inv.paid_offline_method && (
                             <div className="text-[10px] text-muted-foreground" title={inv.paid_offline_reference ?? ""}>
                               Paid offline ({inv.paid_offline_method.replace(/_/g, " ")})
@@ -455,7 +541,7 @@ export default function Invoices() {
                                 </Button>
                               </>
                             )}
-                            {inv.payment_status !== "paid" && inv.payment_status !== "void" && !inv.paid_at && (
+                            {inv.payment_status !== "paid" && inv.payment_status !== "void" && inv.payment_status !== "processing" && !inv.paid_at && (
                               <Button
                                 variant="ghost"
                                 size="icon"

@@ -70,7 +70,7 @@ serve(async (req: Request) => {
       .update({ admin_action_claimed_at: new Date().toISOString() })
       .eq("id", id)
       .is("paid_at", null)
-      .not("payment_status", "in", "(paid,void)")
+      .not("payment_status", "in", "(paid,void,processing)")
       .or(`admin_action_claimed_at.is.null,admin_action_claimed_at.lt.${staleBefore}`)
       .select("id, stripe_session_id, payment_url");
     if (claimError) return json({ error: `Could not lock the invoice: ${claimError.message}` }, 500);

@@ -246,7 +246,10 @@ describe("payments-auditor fixes (no two payable links, Void shuts everything of
   });
 
   it("W3: /pay charges the fee % stored when the invoice was sent", () => {
-    expect(fn).toMatch(/invoice!\.stripe_session_id \? invoice!\.processing_fee_pct : null/);
+    // card_fee_pct (1dfqjx6y59h) first; legacy rows: processing_fee_pct once a session was stored.
+    expect(fn).toContain("storedCardFeePct(invoice!)");
+    expect(fn).toMatch(/if \(inv\.card_fee_pct != null\) return Number\(inv\.card_fee_pct\)/);
+    expect(fn).toMatch(/inv\.stripe_session_id \? \(inv\.processing_fee_pct \?\? null\) : null/);
     expect(shared).toMatch(/storedFeePct != null/);
   });
 

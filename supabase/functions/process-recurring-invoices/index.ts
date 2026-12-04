@@ -106,6 +106,8 @@ serve(async (req: Request) => {
               line_items: parent.line_items,
               customer_email: parent.customer_email,
               customer_name: parent.customer_name,
+              // Card / ACH / payer's choice carries over to every month.
+              payment_method_mode: parent.payment_method_mode ?? "card",
               recurring_parent_id: parent.id,
               recurring_period: period,
               created_by: parent.created_by,

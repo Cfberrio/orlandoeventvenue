@@ -2,7 +2,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import Navigation from "@/components/Navigation";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { CheckCircle2, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, XCircle } from "lucide-react";
 
 interface InvoicePaymentProps {
   cancelled?: boolean;
@@ -22,6 +22,9 @@ const InvoicePayment = ({ cancelled = false }: InvoicePaymentProps) => {
     cancelled && invoiceNumber && /^INV-[A-Z0-9-]{4,24}$/i.test(invoiceNumber)
       ? `/pay/${encodeURIComponent(invoiceNumber)}`
       : null;
+  // Bank transfers (ACH) are not paid yet when Stripe sends the guest back:
+  // the debit clears in up to 4 business days (ClickUp 1dfqjx6y59h).
+  const ach = !cancelled && params.get("method") === "ach";
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-background to-accent/10">
@@ -31,6 +34,8 @@ const InvoicePayment = ({ cancelled = false }: InvoicePaymentProps) => {
           <div className="flex justify-center">
             {cancelled ? (
               <XCircle className="h-20 w-20 text-destructive" />
+            ) : ach ? (
+              <Clock className="h-20 w-20 text-muted-foreground" />
             ) : (
               <CheckCircle2 className="h-20 w-20 text-green-500" />
             )}
@@ -38,11 +43,13 @@ const InvoicePayment = ({ cancelled = false }: InvoicePaymentProps) => {
 
           <div>
             <h1 className="text-3xl font-bold mb-2">
-              {cancelled ? "Payment Cancelled" : "Payment Received!"}
+              {cancelled ? "Payment Cancelled" : ach ? "Bank Transfer Submitted" : "Payment Received!"}
             </h1>
             <p className="text-lg text-muted-foreground">
               {cancelled
                 ? "Your payment was cancelled. No charges were made."
+                : ach
+                ? "Thank you! Your bank transfer (ACH) is on its way. It usually takes about 4 business days to clear."
                 : "Thank you! Your invoice has been paid."}
             </p>
           </div>
@@ -53,6 +60,8 @@ const InvoicePayment = ({ cancelled = false }: InvoicePaymentProps) => {
                 ? retryPath
                   ? "To try again, use the button below or the Pay Now button in your invoice email. The link doesn't expire."
                   : "To try again, reopen the payment link from your email. If the link has expired, contact us and we'll send you a fresh one."
+                : ach
+                ? "We'll email your receipt as soon as your bank confirms the payment. If anything looks off, just reply to the invoice email and we'll take care of it."
                 : "A receipt will be emailed to you shortly. If anything looks off, just reply to the invoice email and we'll take care of it."}
             </p>
             <p className="text-sm text-muted-foreground mb-4">

@@ -2503,6 +2503,10 @@ export type Database = {
       }
       invoices: {
         Row: {
+          ach_failed_at: string | null
+          ach_failure_reason: string | null
+          ach_processing_at: string | null
+          card_fee_pct: number | null
           admin_action_claimed_at: string | null
           amount: number
           created_at: string
@@ -2520,6 +2524,8 @@ export type Database = {
           line_items: Json | null
           paid_at: string | null
           paid_offline_method: string | null
+          paid_via: string | null
+          payment_method_mode: string
           paid_offline_reference: string | null
           payment_status: string
           payment_url: string | null
@@ -2548,6 +2554,10 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          ach_failed_at?: string | null
+          ach_failure_reason?: string | null
+          ach_processing_at?: string | null
+          card_fee_pct?: number | null
           admin_action_claimed_at?: string | null
           amount: number
           created_at?: string
@@ -2565,6 +2575,8 @@ export type Database = {
           line_items?: Json | null
           paid_at?: string | null
           paid_offline_method?: string | null
+          paid_via?: string | null
+          payment_method_mode?: string
           paid_offline_reference?: string | null
           payment_status?: string
           payment_url?: string | null
@@ -2592,6 +2604,10 @@ export type Database = {
           voided_by?: string | null
         }
         Update: {
+          ach_failed_at?: string | null
+          ach_failure_reason?: string | null
+          ach_processing_at?: string | null
+          card_fee_pct?: number | null
           admin_action_claimed_at?: string | null
           amount?: number
           created_at?: string
@@ -2609,6 +2625,8 @@ export type Database = {
           line_items?: Json | null
           paid_at?: string | null
           paid_offline_method?: string | null
+          paid_via?: string | null
+          payment_method_mode?: string
           paid_offline_reference?: string | null
           payment_status?: string
           payment_url?: string | null
