@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { addonInvoiceItemLabels, paidAddonInvoices, paidAddonTotal, type AddonInvoiceLike } from "@/lib/addonInvoice";
 import { RecordPaymentDialog } from "@/components/admin/RecordPaymentDialog";
+import { SeriesBalanceCard } from "@/components/admin/SeriesBalanceCard";
 import { RefundReviewCard } from "@/components/admin/RefundReviewCard";
 import { EventCloseCard } from "@/components/admin/EventCloseCard";
 import { RescheduleReviewCards } from "@/components/admin/RescheduleReviewCards";
@@ -1368,7 +1369,16 @@ export default function BookingDetail() {
                     </Button>
                   )}
 
-                  {booking.payment_status === "deposit_paid" && (
+                  {/* Multi-day series: one week balance, one invoice (ClickUp 1dfqjx6wgtn). */}
+                  {booking.series_id && (
+                    <SeriesBalanceCard
+                      bookingId={booking.id}
+                      seriesId={booking.series_id}
+                      customerEmail={booking.email}
+                    />
+                  )}
+
+                  {booking.payment_status === "deposit_paid" && !booking.series_id && (
                     <Button
                       variant="outline"
                       size="sm"

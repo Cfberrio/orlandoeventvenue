@@ -29,6 +29,7 @@ import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { eventTypeLabel } from "@/lib/eventTypes";
 import { bookingTypeLabel } from "@/lib/statusLabels";
+import { groupSeries, type SeriesDay } from "@/lib/seriesBalance";
 
 interface RecurringInvoice {
   id: string;
@@ -278,6 +279,13 @@ export default function BookingsList() {
     sortBy !== 'created_at' ||
     sortOrder !== 'desc';
 
+  // Multi-day series (ClickUp 1dfqjx6wgtn): one week balance, shown on the
+  // first day's row; the other days point to it.
+  const seriesById = useMemo(
+    () => groupSeries((bookings ?? []) as unknown as SeriesDay[]),
+    [bookings],
+  );
+
   const renderBookingsTable = (bookingsList: NonNullable<typeof bookings>, isLeadGroup: boolean) => (
     <div className="overflow-x-auto">
       <Table>
@@ -343,6 +351,21 @@ export default function BookingsList() {
                         LEAD
                       </Badge>
                     )}
+                    {(() => {
+                      const series = booking.series_id ? seriesById.get(booking.series_id) : undefined;
+                      if (!series) return null;
+                      const isFirst = series.firstDay.id === booking.id;
+                      const label = series.fullyPaid
+                        ? `Week paid · ${series.days.length} days`
+                        : isFirst
+                          ? `Week balance $${series.openBalance.toFixed(2)} · ${series.days.length} days`
+                          : `Week · balance on ${series.firstDay.reservation_number?.replace(/^OEV-/, "")}`;
+                      return (
+                        <Badge variant="outline" className="text-xs whitespace-nowrap" data-testid="series-row-badge">
+                          {label}
+                        </Badge>
+                      );
+                    })()}
                   </div>
                 </TableCell>
                 <TableCell className="text-right font-medium">

@@ -68,6 +68,8 @@ export interface Booking {
   created_at: string;
   booking_origin: "website" | "internal" | "external";
   policy_id: string;
+  /** Multi-day bookings share one series_id (one week balance). */
+  series_id?: string | null;
   beer_wine_service: boolean;
   bar_package?: string | null;
   bar_package_label?: string | null;
