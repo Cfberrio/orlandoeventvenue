@@ -182,7 +182,7 @@ export default function LicenseCapture({ file, alreadyUploaded, error, onPick }:
       <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={handleInput} />
       <input ref={fileInputRef} type="file" accept={LICENSE_ACCEPT} className="sr-only" onChange={handleInput} />
 
-      {error && <p className="text-sm font-medium text-destructive">{error}</p>}
+      {error && <p id="license-error" className="text-base md:text-sm font-medium text-destructive">{error}</p>}
 
       <WebcamDialog
         open={webcamOpen}
