@@ -1,7 +1,9 @@
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import AppErrorBoundary from "@/components/AppErrorBoundary";
+import { createAppQueryClient } from "@/lib/queryClient";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/hooks/useAuth";
 import { StaffSessionProvider } from "@/hooks/useStaffSession";
@@ -58,9 +60,10 @@ import StaffStandaloneList from "./pages/staff/StaffStandaloneList";
 import StandaloneCleaningReportForm from "./pages/staff/StandaloneCleaningReportForm";
 import StaffPayments from "./pages/staff/StaffPayments";
 import { TrackingRoot } from "@/components/tracking/TrackingRoot";
-const queryClient = new QueryClient();
+const queryClient = createAppQueryClient();
 
 const App = () => (
+  <AppErrorBoundary>
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
       <StaffSessionProvider>
@@ -157,6 +160,7 @@ const App = () => (
       </StaffSessionProvider>
     </AuthProvider>
   </QueryClientProvider>
+  </AppErrorBoundary>
 );
 
 export default App;

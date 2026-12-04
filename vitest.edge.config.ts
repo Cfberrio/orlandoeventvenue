@@ -45,8 +45,9 @@ export default defineConfig({
       "supabase/functions/_tests/staff-embed-manual-balance.test.ts",
       "supabase/functions/_tests/production-schedule.test.ts",
       "supabase/functions/_tests/cancellation-policy.test.ts",
-      "supabase/functions/_tests/invoice-pay-page.test.ts",
       "supabase/functions/_tests/daily-window.test.ts",
+      "supabase/functions/_tests/invoice-pay-page.test.ts",
+      "supabase/functions/_tests/browser-errors.test.ts",
     ],
   },
 });

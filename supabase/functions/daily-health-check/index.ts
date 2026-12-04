@@ -5,6 +5,7 @@ import { getFrontendUrl } from "../_shared/config.ts";
 import { LEAD_SILENCE_THRESHOLD_DAYS, leadSilenceDays } from "../_shared/lead-silence.ts";
 import { authorizeInternalCaller, callerRefusal } from "../_shared/caller-auth.ts";
 import { allowedHostReportJobs, policyAllows } from "../_shared/guest-timeline.ts";
+import { BROWSER_ERROR_RETENTION_DAYS, browserErrorIssue } from "../_shared/browser-errors.ts";
 
 /**
  * What the HTTP response may carry (X2-07): counts and reservation numbers
@@ -682,6 +683,39 @@ serve(async (req) => {
         });
       }
     }
+
+    // =====================================================
+    // 7e. Errors in visitors' and staff browsers
+    // =====================================================
+    // A page that breaks in the browser leaves no server error: the staff
+    // portal failed for every staff member 11/30-12/3 and nothing alerted.
+    // Browsers report through log_client_error into client_errors.
+    const { data: browserErrors, error: browserErrorsError } = await supabase
+      .from("client_errors")
+      .select("source, message, path, occurrences, last_seen")
+      .gt("last_seen", twentyFourHoursAgo)
+      .order("occurrences", { ascending: false })
+      .limit(500);
+
+    if (browserErrorsError) {
+      console.log(`[MEDIUM] Could not read client_errors: ${browserErrorsError.message}`);
+      issues.push({
+        type: "browser_errors_check_failed",
+        severity: "MEDIUM",
+        count: 1,
+        description: `Could not read client_errors to check for errors in visitors' browsers: ${browserErrorsError.message}`,
+      });
+    } else {
+      const browserIssue = browserErrorIssue(browserErrors ?? []);
+      if (browserIssue) {
+        console.log(`[HIGH] ${browserIssue.count} browser errors in last 24h`);
+        issues.push(browserIssue);
+      }
+    }
+
+    const retentionCutoff = new Date(Date.now() - BROWSER_ERROR_RETENTION_DAYS * 86_400_000).toISOString();
+    const { error: pruneError } = await supabase.from("client_errors").delete().lt("last_seen", retentionCutoff);
+    if (pruneError) console.log(`[WARN] Could not prune old client_errors: ${pruneError.message}`);
 
     // =====================================================
     // 8. Send alert email if issues found
