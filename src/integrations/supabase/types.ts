@@ -1859,6 +1859,49 @@ export type Database = {
           },
         ]
       }
+      client_errors: {
+        Row: {
+          day: string
+          fingerprint: string
+          first_seen: string
+          id: string
+          last_seen: string
+          message: string
+          occurrences: number
+          path: string | null
+          source: string
+          stack: string | null
+          user_agent: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          day?: string
+          fingerprint: string
+          first_seen?: string
+          id?: string
+          last_seen?: string
+          message: string
+          occurrences?: number
+          path?: string | null
+          source: string
+          stack?: string | null
+          user_agent?: string | null
+        }
+        Update: {
+          day?: string
+          fingerprint?: string
+          first_seen?: string
+          id?: string
+          last_seen?: string
+          message?: string
+          occurrences?: number
+          path?: string | null
+          source?: string
+          stack?: string | null
+          user_agent?: string | null
+        }
+        Relationships: []
+      }
       consent_record: {
         Row: {
           action: string
@@ -5554,6 +5597,16 @@ export type Database = {
           reservation_number: string
           to_lifecycle: string
         }[]
+      }
+      log_client_error: {
+        Args: {
+          p_message: string
+          p_path?: string
+          p_source: string
+          p_stack?: string
+          p_user_agent?: string
+        }
+        Returns: undefined
       }
       next_monthly_send: {
         Args: { p_day: number; p_last_sent: string }
