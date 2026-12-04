@@ -2508,9 +2508,9 @@ export type Database = {
           receipt_error: string | null
           receipt_sent_at: string | null
           ach_processing_at: string | null
-          card_fee_pct: number | null
           admin_action_claimed_at: string | null
           amount: number
+          card_fee_pct: number | null
           created_at: string
           created_by: string | null
           customer_email: string
@@ -2526,9 +2526,9 @@ export type Database = {
           line_items: Json | null
           paid_at: string | null
           paid_offline_method: string | null
+          paid_offline_reference: string | null
           paid_via: string | null
           payment_method_mode: string
-          paid_offline_reference: string | null
           payment_status: string
           payment_url: string | null
           processing_fee: number | null
@@ -2561,9 +2561,9 @@ export type Database = {
           receipt_error?: string | null
           receipt_sent_at?: string | null
           ach_processing_at?: string | null
-          card_fee_pct?: number | null
           admin_action_claimed_at?: string | null
           amount: number
+          card_fee_pct?: number | null
           created_at?: string
           created_by?: string | null
           customer_email: string
@@ -2579,9 +2579,9 @@ export type Database = {
           line_items?: Json | null
           paid_at?: string | null
           paid_offline_method?: string | null
+          paid_offline_reference?: string | null
           paid_via?: string | null
           payment_method_mode?: string
-          paid_offline_reference?: string | null
           payment_status?: string
           payment_url?: string | null
           processing_fee?: number | null
@@ -2613,9 +2613,9 @@ export type Database = {
           receipt_error?: string | null
           receipt_sent_at?: string | null
           ach_processing_at?: string | null
-          card_fee_pct?: number | null
           admin_action_claimed_at?: string | null
           amount?: number
+          card_fee_pct?: number | null
           created_at?: string
           created_by?: string | null
           customer_email?: string
@@ -2631,9 +2631,9 @@ export type Database = {
           line_items?: Json | null
           paid_at?: string | null
           paid_offline_method?: string | null
+          paid_offline_reference?: string | null
           paid_via?: string | null
           payment_method_mode?: string
-          paid_offline_reference?: string | null
           payment_status?: string
           payment_url?: string | null
           processing_fee?: number | null
@@ -5643,6 +5643,7 @@ export type Database = {
       }
       persist_invoice_session: {
         Args: {
+          p_card_fee_pct?: number
           p_expected_session: string
           p_fee: number
           p_fee_pct: number
@@ -5761,6 +5762,7 @@ export type Database = {
       }
       swap_invoice_checkout_session: {
         Args: {
+          p_card_fee_pct?: number
           p_expected_session: string
           p_fee: number
           p_fee_pct: number
