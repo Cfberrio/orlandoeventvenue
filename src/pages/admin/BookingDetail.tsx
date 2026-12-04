@@ -1386,6 +1386,7 @@ export default function BookingDetail() {
                         pending: "bg-yellow-100 text-yellow-800",
                         paid: "bg-green-100 text-green-800",
                         expired: "bg-gray-100 text-gray-600",
+                        void: "bg-gray-100 text-gray-500 line-through",
                       };
 
                       const invoiceItems = addonInvoiceItemLabels(invoice);

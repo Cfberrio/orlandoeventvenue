@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,7 +32,10 @@ import CreateInvoiceDialog, { type InvoiceInitialData } from "@/components/admin
 import EditRecurringDayDialog from "@/components/admin/EditRecurringDayDialog";
 import { formatSendDate, monthlyScheduleLabel } from "@/lib/recurringSchedule";
 import InvoiceActionDialog, { type InvoiceActionTarget } from "@/components/admin/InvoiceActionDialog";
-import AddonInvoicesCard from "@/components/admin/AddonInvoicesCard";
+import AddonInvoiceRow from "@/components/admin/AddonInvoiceRow";
+import { useAllAddonInvoices } from "@/hooks/useAllAddonInvoices";
+import { duplicateAddonIds } from "@/lib/addonInvoices";
+import { invoiceTotals, mergeInvoices, type InvoiceSource } from "@/lib/invoiceList";
 import { achSyncMessage, manageInvoice } from "@/lib/manageInvoice";
 import {
   PAYMENT_METHOD_LABEL,
@@ -128,6 +131,7 @@ export default function Invoices() {
   const [scheduleTarget, setScheduleTarget] = useState<Invoice | null>(null);
   const [actionTarget, setActionTarget] = useState<InvoiceActionTarget | null>(null);
   const [syncingId, setSyncingId] = useState<string | null>(null);
+  const [source, setSource] = useState<InvoiceSource>("all");
 
   const { data: invoices, isLoading, refetch } = useQuery({
     queryKey: ["admin-invoices"],
@@ -141,6 +145,23 @@ export default function Invoices() {
       return data as unknown as Invoice[];
     },
   });
+
+  // Add-on invoices sent from inside each booking (ClickUp 1dfqjx6x0p9).
+  const {
+    data: addonInvoices,
+    isLoading: addonsLoading,
+    error: addonsError,
+    refetch: refetchAddons,
+  } = useAllAddonInvoices();
+  const refetchAll = () => {
+    void refetch();
+    void refetchAddons();
+  };
+  // Duplicates only matter while unpaid: the office voids the older copies.
+  const addonDupes = useMemo(
+    () => duplicateAddonIds((addonInvoices ?? []).filter((r) => r.payment_status === "pending" || r.payment_status === "expired")),
+    [addonInvoices],
+  );
 
   // ACH stuck in processing: ask Stripe what really happened.
   const checkAchWithStripe = async (inv: Invoice) => {
@@ -239,17 +260,23 @@ export default function Invoices() {
   };
 
   const parentsById = new Map((invoices ?? []).map((i) => [i.id, i]));
-  // An ACH payment in flight is still owed money: counted as pending until it clears.
-  const totalPending =
-    invoices?.filter(
-      (i) => (i.payment_status === "pending" || i.payment_status === "processing") && !isScheduledTemplate(i),
-    ).length ?? 0;
-  const totalPaid = invoices?.filter((i) => i.payment_status === "paid").length ?? 0;
-  // Use total_charged (subtotal + fee) when available; fall back to amount for legacy invoices
-  const totalRevenue =
-    invoices
-      ?.filter((i) => i.payment_status === "paid")
-      .reduce((sum, i) => sum + Number(i.total_charged ?? i.amount), 0) ?? 0;
+  // Standalone + add-on invoices from bookings. An ACH payment in flight is
+  // still owed money: counted as pending until it clears. Revenue uses
+  // total_charged (subtotal + fee), falling back to amount for legacy rows.
+  const totals = invoiceTotals(
+    invoices,
+    addonInvoices,
+    (i) => (i.payment_status === "pending" || i.payment_status === "processing") && !isScheduledTemplate(i),
+  );
+  const totalPending = totals.pending;
+  const totalPaid = totals.paid;
+  const totalRevenue = totals.revenue;
+  const rows = mergeInvoices(invoices, addonInvoices, source);
+  const sourceCounts = {
+    all: (invoices?.length ?? 0) + (addonInvoices?.length ?? 0),
+    standalone: invoices?.length ?? 0,
+    booking: addonInvoices?.length ?? 0,
+  };
   const activeRecurring = invoices?.filter((i) => i.recurring_active).length ?? 0;
 
   return (
@@ -258,7 +285,7 @@ export default function Invoices() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Invoices</h1>
           <p className="text-muted-foreground">
-            Create and manage standalone invoices
+            Standalone invoices and the add-on invoices sent from each booking
           </p>
         </div>
         <Button onClick={() => setDialogOpen(true)}>
@@ -275,6 +302,9 @@ export default function Invoices() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{totalPending}</div>
+            {totals.pendingFromBookings > 0 && (
+              <p className="text-xs text-muted-foreground">{totals.pendingFromBookings} from bookings</p>
+            )}
           </CardContent>
         </Card>
         <Card>
@@ -284,6 +314,9 @@ export default function Invoices() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-green-600">{totalPaid}</div>
+            {totals.paidFromBookings > 0 && (
+              <p className="text-xs text-muted-foreground">{totals.paidFromBookings} from bookings</p>
+            )}
           </CardContent>
         </Card>
         <Card>
@@ -295,6 +328,11 @@ export default function Invoices() {
             <div className="text-2xl font-bold text-green-600">
               ${totalRevenue.toLocaleString("en-US", { minimumFractionDigits: 2 })}
             </div>
+            {totals.revenueFromBookings > 0 && (
+              <p className="text-xs text-muted-foreground">
+                incl. ${totals.revenueFromBookings.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} from bookings
+              </p>
+            )}
           </CardContent>
         </Card>
         <Card>
@@ -309,15 +347,41 @@ export default function Invoices() {
       </div>
 
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
           <CardTitle>All Invoices</CardTitle>
+          <div className="flex flex-wrap gap-1" role="group" aria-label="Invoice source">
+            {(
+              [
+                ["all", "All"],
+                ["standalone", "Standalone"],
+                ["booking", "From bookings"],
+              ] as const
+            ).map(([key, label]) => (
+              <Button
+                key={key}
+                size="sm"
+                variant={source === key ? "default" : "outline"}
+                aria-pressed={source === key}
+                onClick={() => setSource(key)}
+              >
+                {label} ({sourceCounts[key]})
+              </Button>
+            ))}
+          </div>
         </CardHeader>
         <CardContent>
-          {isLoading ? (
+          {addonsError && (
+            <p className="text-destructive text-sm mb-3">
+              Could not load the invoices sent from bookings: {(addonsError as Error).message}
+            </p>
+          )}
+          {isLoading || addonsLoading ? (
             <p className="text-muted-foreground text-center py-8">Loading...</p>
-          ) : !invoices?.length ? (
+          ) : rows.length === 0 ? (
             <p className="text-muted-foreground text-center py-8">
-              No invoices yet. Click "Create New Invoice" to get started.
+              {source === "booking"
+                ? "No invoices sent from bookings yet."
+                : 'No invoices yet. Click "Create New Invoice" to get started.'}
             </p>
           ) : (
             <div className="overflow-x-auto">
@@ -334,7 +398,19 @@ export default function Invoices() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {invoices.map((inv) => {
+                  {rows.map((item) => {
+                    if (item.source === "booking") {
+                      return (
+                        <AddonInvoiceRow
+                          key={`addon-${item.id}`}
+                          row={item.addon}
+                          duplicate={addonDupes.has(item.id)}
+                          onAction={setActionTarget}
+                          onCopyLink={copyLink}
+                        />
+                      );
+                    }
+                    const inv = item.invoice;
                     const status = isScheduledTemplate(inv)
                       ? { label: inv.recurring_active ? "Scheduled" : "Not sent", variant: "outline" as const }
                       : statusConfig[inv.payment_status] ?? statusConfig.pending;
@@ -595,9 +671,7 @@ export default function Invoices() {
         </CardContent>
       </Card>
 
-      <AddonInvoicesCard />
-
-      <InvoiceActionDialog target={actionTarget} onClose={() => setActionTarget(null)} onDone={() => refetch()} />
+      <InvoiceActionDialog target={actionTarget} onClose={() => setActionTarget(null)} onDone={refetchAll} />
 
       <CreateInvoiceDialog
         open={dialogOpen}
