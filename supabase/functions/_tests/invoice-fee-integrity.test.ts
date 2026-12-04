@@ -241,7 +241,9 @@ describe("F. Admin Invoices dashboard uses total_charged", () => {
   const src = read("src/pages/admin/Invoices.tsx");
 
   it("revenue stat sums total_charged (fallback amount)", () => {
-    expect(src).toContain("Number(i.total_charged ?? i.amount)");
+    // ec8a73d moved the sum into src/lib/invoiceList.ts (invoiceTotals).
+    expect(src).toContain("invoiceTotals");
+    expect(read("src/lib/invoiceList.ts")).toContain("Number(r.total_charged ?? fallback ?? 0)");
   });
 
   it("row amount displays total_charged (fallback amount)", () => {

@@ -177,5 +177,9 @@ verify_jwt = false
 [functions.send-production-schedule-request]
 verify_jwt = false
 
+# pg_cron every 15 min (job "alert-sms-failures"); caller-auth gate inside.
+[functions.alert-sms-failures]
+verify_jwt = false
+
 [functions.production-media-upload]
 verify_jwt = false
