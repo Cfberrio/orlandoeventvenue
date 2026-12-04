@@ -2505,8 +2505,6 @@ export type Database = {
         Row: {
           ach_failed_at: string | null
           ach_failure_reason: string | null
-          receipt_error: string | null
-          receipt_sent_at: string | null
           ach_processing_at: string | null
           admin_action_claimed_at: string | null
           amount: number
@@ -2533,6 +2531,8 @@ export type Database = {
           payment_url: string | null
           processing_fee: number | null
           processing_fee_pct: number | null
+          receipt_error: string | null
+          receipt_sent_at: string | null
           recurring_active: boolean
           recurring_day_of_month: number | null
           recurring_interval_days: number | null
@@ -2558,8 +2558,6 @@ export type Database = {
         Insert: {
           ach_failed_at?: string | null
           ach_failure_reason?: string | null
-          receipt_error?: string | null
-          receipt_sent_at?: string | null
           ach_processing_at?: string | null
           admin_action_claimed_at?: string | null
           amount: number
@@ -2586,6 +2584,8 @@ export type Database = {
           payment_url?: string | null
           processing_fee?: number | null
           processing_fee_pct?: number | null
+          receipt_error?: string | null
+          receipt_sent_at?: string | null
           recurring_active?: boolean
           recurring_day_of_month?: number | null
           recurring_interval_days?: number | null
@@ -2610,8 +2610,6 @@ export type Database = {
         Update: {
           ach_failed_at?: string | null
           ach_failure_reason?: string | null
-          receipt_error?: string | null
-          receipt_sent_at?: string | null
           ach_processing_at?: string | null
           admin_action_claimed_at?: string | null
           amount?: number
@@ -2638,6 +2636,8 @@ export type Database = {
           payment_url?: string | null
           processing_fee?: number | null
           processing_fee_pct?: number | null
+          receipt_error?: string | null
+          receipt_sent_at?: string | null
           recurring_active?: boolean
           recurring_day_of_month?: number | null
           recurring_interval_days?: number | null
