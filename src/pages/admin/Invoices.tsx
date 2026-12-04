@@ -33,6 +33,7 @@ import EditRecurringDayDialog from "@/components/admin/EditRecurringDayDialog";
 import { formatSendDate, monthlyScheduleLabel } from "@/lib/recurringSchedule";
 import InvoiceActionDialog, { type InvoiceActionTarget } from "@/components/admin/InvoiceActionDialog";
 import AddonInvoicesCard from "@/components/admin/AddonInvoicesCard";
+import { achSyncMessage, manageInvoice } from "@/lib/manageInvoice";
 import {
   PAYMENT_METHOD_LABEL,
   PAYMENT_METHOD_MODES,
@@ -79,6 +80,7 @@ interface Invoice {
   ach_processing_at?: string | null;
   ach_failed_at?: string | null;
   ach_failure_reason?: string | null;
+  receipt_error?: string | null;
 }
 
 const statusConfig: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
@@ -125,6 +127,7 @@ export default function Invoices() {
   const [duplicateData, setDuplicateData] = useState<InvoiceInitialData | null>(null);
   const [scheduleTarget, setScheduleTarget] = useState<Invoice | null>(null);
   const [actionTarget, setActionTarget] = useState<InvoiceActionTarget | null>(null);
+  const [syncingId, setSyncingId] = useState<string | null>(null);
 
   const { data: invoices, isLoading, refetch } = useQuery({
     queryKey: ["admin-invoices"],
@@ -138,6 +141,19 @@ export default function Invoices() {
       return data as unknown as Invoice[];
     },
   });
+
+  // ACH stuck in processing: ask Stripe what really happened.
+  const checkAchWithStripe = async (inv: Invoice) => {
+    setSyncingId(inv.id);
+    try {
+      const result = await manageInvoice(supabase, { action: "sync_ach", kind: "invoice", id: inv.id });
+      const msg = achSyncMessage(result);
+      toast({ ...msg, variant: result.ok ? "default" : "destructive" });
+      if (result.ok) await refetch();
+    } finally {
+      setSyncingId(null);
+    }
+  };
 
   const copyLink = async (url: string) => {
     try {
@@ -424,6 +440,21 @@ export default function Invoices() {
                               Bank transfer started
                               {inv.ach_processing_at ? ` ${format(new Date(inv.ach_processing_at), "MMM d")}` : ""}. Not paid until
                               Stripe confirms (up to 4 business days).
+                              <Button
+                                variant="link"
+                                size="sm"
+                                className="h-auto p-0 text-[10px]"
+                                disabled={syncingId === inv.id}
+                                onClick={() => void checkAchWithStripe(inv)}
+                              >
+                                {syncingId === inv.id ? "Checking…" : "Check with Stripe"}
+                              </Button>
+                            </div>
+                          )}
+                          {inv.paid_at && inv.receipt_error && (
+                            <div className="text-[10px] text-destructive max-w-[170px]" title={inv.receipt_error}>
+                              Receipt not sent: email the customer a receipt
+                              <span className="block text-muted-foreground">{inv.receipt_error}</span>
                             </div>
                           )}
                           {inv.ach_failed_at && !inv.paid_at && inv.payment_status !== "processing" && (

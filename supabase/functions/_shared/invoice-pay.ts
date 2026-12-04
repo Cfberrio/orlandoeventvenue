@@ -228,3 +228,18 @@ export function invoiceWebhookAction(eventType: string, sessionPaymentStatus: st
   if (eventType === "checkout.session.async_payment_failed") return "mark_failed";
   return "ignore";
 }
+
+/**
+ * "Check with Stripe" on an invoice stuck in processing: the PaymentIntent's
+ * live status, turned into the event the webhook would have received. null =
+ * the debit is still in flight (or waiting on micro-deposit verification), so
+ * nothing changes.
+ */
+export function achSyncEventType(
+  piStatus: string | null | undefined,
+): "payment_intent.succeeded" | "payment_intent.payment_failed" | null {
+  if (piStatus === "succeeded") return "payment_intent.succeeded";
+  // An ACH debit that bounced returns the intent to requires_payment_method.
+  if (piStatus === "requires_payment_method" || piStatus === "canceled") return "payment_intent.payment_failed";
+  return null;
+}

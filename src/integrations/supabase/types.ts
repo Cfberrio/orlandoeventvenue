@@ -2505,6 +2505,8 @@ export type Database = {
         Row: {
           ach_failed_at: string | null
           ach_failure_reason: string | null
+          receipt_error: string | null
+          receipt_sent_at: string | null
           ach_processing_at: string | null
           card_fee_pct: number | null
           admin_action_claimed_at: string | null
@@ -2556,6 +2558,8 @@ export type Database = {
         Insert: {
           ach_failed_at?: string | null
           ach_failure_reason?: string | null
+          receipt_error?: string | null
+          receipt_sent_at?: string | null
           ach_processing_at?: string | null
           card_fee_pct?: number | null
           admin_action_claimed_at?: string | null
@@ -2606,6 +2610,8 @@ export type Database = {
         Update: {
           ach_failed_at?: string | null
           ach_failure_reason?: string | null
+          receipt_error?: string | null
+          receipt_sent_at?: string | null
           ach_processing_at?: string | null
           card_fee_pct?: number | null
           admin_action_claimed_at?: string | null

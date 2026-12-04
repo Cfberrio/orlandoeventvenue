@@ -40,6 +40,24 @@ serve(async (req: Request) => {
     const actorId = auth.via === "admin" ? auth.userId : null;
 
     const body = await req.json().catch(() => ({}));
+
+    // ACH stuck in processing (ClickUp 1dfqjx6y59h): ask Stripe what really
+    // happened. stripe-webhook reads the PaymentIntent and applies it through
+    // the same path as a real event; nothing here sets a status by hand.
+    if (body.action === "sync_ach") {
+      const invoiceId = String(body.id ?? "");
+      if (body.kind !== "invoice" || !invoiceId) return json({ error: "kind invoice and id are required" }, 400);
+      const res = await fetch(`${supabaseUrl}/functions/v1/stripe-webhook`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${serviceKey}`, "Content-Type": "application/json", "x-oev-ach-sync": "1" },
+        body: JSON.stringify({ invoice_id: invoiceId }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) return json({ error: out.error ?? `Stripe check failed (${res.status})` }, res.status >= 500 ? 502 : res.status);
+      console.log(`[manage-invoice] sync_ach ${invoiceId} by ${actorId ?? "service"}:`, JSON.stringify(out));
+      return json({ ...out, ok: true, action: "sync_ach", id: invoiceId });
+    }
+
     const action = body.action as InvoiceAction;
     const kind = body.kind as InvoiceKind;
     const id = String(body.id ?? "");

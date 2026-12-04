@@ -227,3 +227,126 @@ describe("payments-auditor fixes (deploy order, ordering, duplicates)", () => {
     expect(wh.match(/await alertIfSecondPayment\(/g)?.length).toBe(2);
   });
 });
+
+describe("ACH stuck in processing: Check with Stripe", () => {
+  const wh = read("supabase/functions/stripe-webhook/index.ts");
+  const mi = read("supabase/functions/manage-invoice/index.ts");
+  const ui = read("src/pages/admin/Invoices.tsx");
+
+  it("maps the live intent status to the event the webhook would have received", async () => {
+    const { achSyncEventType } = await import("../_shared/invoice-pay");
+    expect(achSyncEventType("succeeded")).toBe("payment_intent.succeeded");
+    expect(achSyncEventType("requires_payment_method")).toBe("payment_intent.payment_failed");
+    expect(achSyncEventType("canceled")).toBe("payment_intent.payment_failed");
+    for (const inFlight of ["processing", "requires_action", "requires_confirmation", null, undefined]) {
+      expect(achSyncEventType(inFlight)).toBeNull();
+    }
+  });
+
+  it("the sync path needs the service-role key and is checked before any work", () => {
+    const fn = wh.slice(wh.indexOf("async function handleAchSyncRequest"));
+    const auth = fn.indexOf("sameSecret(auth, `Bearer ${supabaseServiceKey}`)");
+    expect(auth).toBeGreaterThan(0);
+    expect(auth).toBeLessThan(fn.indexOf("req.json()"));
+    // Signature path untouched for everything else.
+    expect(wh).toContain('if (req.headers.get("x-oev-ach-sync") === "1")');
+    expect(wh).toContain("stripe.webhooks.constructEventAsync(");
+  });
+
+  it("state comes from Stripe, must belong to the invoice, and runs through the normal handler", () => {
+    const fn = wh.slice(wh.indexOf("async function handleAchSyncRequest"), wh.indexOf("serve(withBuild("));
+    expect(fn).toContain("stripe.paymentIntents.retrieve(intentId)");
+    expect(fn).toContain("pi.metadata?.invoice_id !== invoiceId");
+    expect(fn).toContain("handleStandaloneInvoiceEvent(synthetic)");
+    // Stable id: a second click is an already-processed event, not a second receipt.
+    expect(fn).toContain("id: `admin_sync:${pi.id}:${pi.status}`");
+    // Only processing invoices are touched.
+    expect(fn).toContain('inv.payment_status !== "processing"');
+    // No status written directly here.
+    // Only write: linking a session-only intent (round 2); status comes from the handler.
+    expect(fn.match(/\.update\(/g)?.length ?? 0).toBe(1);
+  });
+
+  it("manage-invoice forwards sync_ach to stripe-webhook with the service key, admin-gated", () => {
+    const authAt = mi.indexOf("authorizeAdminOrService(");
+    const syncAt = mi.indexOf('body.action === "sync_ach"');
+    expect(authAt).toBeGreaterThan(0);
+    expect(syncAt).toBeGreaterThan(authAt);
+    expect(mi).toContain('"x-oev-ach-sync": "1"');
+    expect(mi).toContain("JSON.stringify({ invoice_id: invoiceId })");
+  });
+
+  it("admin shows Check with Stripe only on processing invoices", () => {
+    const block = ui.slice(ui.indexOf('{inv.payment_status === "processing" && ('));
+    expect(block.slice(0, 900)).toContain("Check with Stripe");
+    expect(ui).toContain('manageInvoice(supabase, { action: "sync_ach", kind: "invoice", id: inv.id })');
+  });
+
+  it("office copy for each outcome", async () => {
+    const { achSyncMessage } = await import("../../../src/lib/manageInvoice");
+    expect(achSyncMessage({ ok: true, state: "paid", changed: true }).title).toMatch(/now paid/);
+    expect(achSyncMessage({ ok: true, state: "processing", note: "x" }).title).toBe("Still processing");
+    expect(achSyncMessage({ ok: true, state: "pending", changed: true, failure_reason: "R01" })).toEqual({
+      title: "ACH failed: invoice is unpaid again",
+      description: "R01",
+    });
+    expect(achSyncMessage({ ok: false, error: "boom" }).description).toBe("boom");
+  });
+});
+
+describe("receipt failure after paid is recorded, not swallowed", () => {
+  const wh = read("supabase/functions/stripe-webhook/index.ts");
+  const fn = wh.slice(wh.indexOf("async function sendStandaloneInvoicePaidEmails"), wh.indexOf("async function handleStandaloneInvoiceEvent"));
+
+  it("the sender returns why it failed", () => {
+    expect(fn).toContain("Promise<string | null>");
+    expect(fn).toContain("return `${step} failed: ${msg}`");
+    expect(fn).not.toMatch(/catch \{/);
+  });
+
+  it("the paid path stores the result and alerts the office", () => {
+    expect(wh).toContain("const receiptError = await sendStandaloneInvoicePaidEmails(");
+    expect(wh).toContain("receipt_error: receiptError, receipt_sent_at: null");
+    expect(wh).toContain("Receipt NOT sent: ${inv.invoice_number}");
+  });
+
+  it("migration and admin badge exist", () => {
+    const m = read("supabase/migrations/20261204170000_invoice_receipt_status.sql");
+    expect(m).toContain("ADD COLUMN IF NOT EXISTS receipt_sent_at timestamptz");
+    expect(m).toContain("ADD COLUMN IF NOT EXISTS receipt_error text");
+    expect(read("src/pages/admin/Invoices.tsx")).toContain("Receipt not sent");
+  });
+});
+
+describe("payments-auditor round 2 (receipt + sync edge cases)", () => {
+  const wh = read("supabase/functions/stripe-webhook/index.ts");
+  const sender = wh.slice(wh.indexOf("async function sendStandaloneInvoicePaidEmails"), wh.indexOf("async function handleStandaloneInvoiceEvent"));
+
+  it("an office-email failure does not skip the customer receipt", () => {
+    const officeTry = sender.indexOf("// The office copy failing must not cost the customer their receipt.");
+    const officeCatch = sender.indexOf("Office 'Invoice Paid' email not sent:");
+    const customer = sender.indexOf('step = "customer receipt"');
+    expect(officeTry).toBeGreaterThan(0);
+    expect(officeCatch).toBeGreaterThan(officeTry);
+    expect(customer).toBeGreaterThan(officeCatch);
+  });
+
+  it("a close error after both sends is not reported as an unsent receipt", () => {
+    expect(sender).toMatch(/try \{\s*await smtpClient\.close\(\);\s*\} catch/);
+  });
+
+  it("the paid update itself flags the receipt as pending until it goes out", () => {
+    const fn = wh.slice(wh.indexOf("async function handleStandaloneInvoiceEvent"));
+    const paidUpdate = fn.slice(fn.indexOf('payment_status: "paid"'), fn.indexOf('.is("paid_at", null)\n    .select("id");'));
+    expect(paidUpdate).toContain("receipt_error: RECEIPT_PENDING");
+    expect(fn).toContain("receipt_error: null, receipt_sent_at: new Date().toISOString()");
+  });
+
+  it("sync links a session-only intent before a failure is applied", () => {
+    const fn = wh.slice(wh.indexOf("async function handleAchSyncRequest"), wh.indexOf("serve(withBuild("));
+    const link = fn.indexOf(".update({ stripe_payment_intent_id: pi.id })");
+    expect(link).toBeGreaterThan(fn.indexOf("pi.metadata?.invoice_id !== invoiceId"));
+    expect(link).toBeLessThan(fn.indexOf("handleStandaloneInvoiceEvent(synthetic)"));
+    expect(fn).toContain('.is("stripe_payment_intent_id", null)');
+  });
+});

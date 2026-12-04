@@ -23,6 +23,7 @@ import { withBuild } from "../_shared/build-info.ts";
 import { eventTypeLabel } from "../_shared/event-types.ts";
 import {
   ACH_FEE_PCT,
+  achSyncEventType,
   invoiceWebhookAction,
   parsePayMethod,
   sessionPayMethod,
@@ -338,6 +339,8 @@ const STANDALONE_INVOICE_EVENTS = new Set([
   "payment_intent.succeeded",
 ]);
 
+const RECEIPT_PENDING = "Paid, but sending the receipt did not finish";
+
 const INVOICE_READ_COLUMNS =
   "paid_at, payment_status, customer_email, customer_name, title, description, amount, subtotal, discount_type, discount_value, discount_amount, invoice_number, line_items, processing_fee, processing_fee_pct, card_fee_pct, total_charged, paid_via, stripe_payment_intent_id, ach_failed_at";
 
@@ -376,12 +379,19 @@ async function sendOfficeInvoiceNotice(subject: string, lines: string[]): Promis
   }
 }
 
-/** Receipt to the customer + "Invoice Paid" to the office. Same emails as before ACH existed. */
-async function sendStandaloneInvoicePaidEmails(inv0: InvoiceRow, invoiceId: string, amountPaid: number, paidVia: PayMethod): Promise<void> {
+/**
+ * Receipt to the customer + "Invoice Paid" to the office. Same emails as before
+ * ACH existed. Returns null when both went out, otherwise why not, so the
+ * caller can put it on the invoice (it used to be swallowed: paid, no receipt,
+ * nobody knew).
+ */
+async function sendStandaloneInvoicePaidEmails(inv0: InvoiceRow, invoiceId: string, amountPaid: number, paidVia: PayMethod): Promise<string | null> {
   const gmailUser = Deno.env.get("GMAIL_USER");
   const gmailPassword = Deno.env.get("GMAIL_APP_PASSWORD");
+  if (!gmailUser || !gmailPassword) return "Email is not configured (GMAIL_USER / GMAIL_APP_PASSWORD missing)";
+  let step = "connect";
 
-  if (gmailUser && gmailPassword) {
+  {
     try {
       const smtpClient = new SMTPClient({
         connection: {
@@ -403,6 +413,8 @@ async function sendStandaloneInvoicePaidEmails(inv0: InvoiceRow, invoiceId: stri
       const feePct = inv.processing_fee_pct != null ? Number(inv.processing_fee_pct) : 3.5;
       const amtFormatted = `$${totalPaidAmt.toFixed(2)}`;
 
+      // The office copy failing must not cost the customer their receipt.
+      try {
       await smtpClient.send({
         from: gmailUser,
         to: gmailUser,
@@ -437,6 +449,9 @@ async function sendStandaloneInvoicePaidEmails(inv0: InvoiceRow, invoiceId: stri
 </div>
 </div></body></html>`,
       });
+      } catch (e) {
+        console.error("Office 'Invoice Paid' email not sent:", invoiceId, e instanceof Error ? e.message : e);
+      }
 
       const custName = inv.customer_name ? inv.customer_name.split(" ")[0] : "Customer";
       // With a discount the line items sum to the pre-discount subtotal, not
@@ -497,6 +512,7 @@ async function sendStandaloneInvoicePaidEmails(inv0: InvoiceRow, invoiceId: stri
         body: customerBody,
       }));
 
+      step = "customer receipt";
       await smtpClient.send({
         from: gmailUser,
         to: inv.customer_email,
@@ -505,13 +521,21 @@ async function sendStandaloneInvoicePaidEmails(inv0: InvoiceRow, invoiceId: stri
         html: customerHTML,
       });
 
-      await smtpClient.close();
+      // Both sends are done: a close error must not report the receipt as unsent
+      // (the office would send a second one by hand).
+      try {
+        await smtpClient.close();
+      } catch (e) {
+        console.warn("SMTP close failed after sending:", invoiceId, e instanceof Error ? e.message : e);
+      }
       console.log("Standalone invoice emails sent for:", invoiceId);
-    } catch {
-      console.error("Error sending standalone invoice emails:", invoiceId);
+      return null;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      console.error("Error sending standalone invoice emails:", invoiceId, step, msg);
+      return `${step} failed: ${msg}`.slice(0, 500);
     }
   }
-
 }
 
 async function handleStandaloneInvoiceEvent(event: Stripe.Event): Promise<Response> {
@@ -795,6 +819,10 @@ async function handleStandaloneInvoiceEvent(event: Stripe.Event): Promise<Respon
       paid_at: new Date().toISOString(),
       stripe_payment_intent_id: paymentIntentId,
       paid_via: paidVia,
+      // Cleared once the receipt goes out. If the worker dies before that, the
+      // invoice keeps this and OEV Admin shows "Receipt not sent".
+      receipt_error: RECEIPT_PENDING,
+      receipt_sent_at: null,
       ...feeFields,
     })
     .eq("id", invoiceId)
@@ -816,14 +844,144 @@ async function handleStandaloneInvoiceEvent(event: Stripe.Event): Promise<Respon
 
   console.log("Standalone invoice marked as paid:", invoiceId, paidVia);
   const amountPaid = (chargedCents ?? 0) / 100;
-  await sendStandaloneInvoicePaidEmails({ ...inv, ...feeFields }, invoiceId, amountPaid, paidVia);
+  const receiptError = await sendStandaloneInvoicePaidEmails({ ...inv, ...feeFields }, invoiceId, amountPaid, paidVia);
+  // Paid stays paid either way; this only tells the office whether the
+  // customer got a receipt (OEV Admin shows "Receipt not sent").
+  const { error: receiptMarkError } = await db
+    .from("invoices")
+    .update(receiptError
+      ? { receipt_error: receiptError, receipt_sent_at: null }
+      : { receipt_error: null, receipt_sent_at: new Date().toISOString() })
+    .eq("id", invoiceId);
+  if (receiptMarkError) console.error(`Could not record receipt result for ${invoiceId}:`, receiptMarkError);
+  if (receiptError) {
+    // SMTP may be down for this too, but a bad customer address is the
+    // common case and the office notice goes to our own inbox.
+    await sendOfficeInvoiceNotice(
+      `Receipt NOT sent: ${inv.invoice_number}`,
+      [
+        `Invoice ${inv.invoice_number} (${inv.title}) is paid, but the customer's receipt did not go out.`,
+        `Reason: ${receiptError}`,
+        `Customer: ${inv.customer_name || ""} ${inv.customer_email || ""}`.trim(),
+        "Send the customer a receipt by hand. The invoice shows \"Receipt not sent\" in OEV Admin.",
+      ],
+    );
+  }
 
   // The event was already logged as the idempotency claim above.
   console.log(`[STRIPE_EVENT_LOGGED] standalone_invoice ${event.id} for invoice ${invoiceId}`);
   return ok();
 }
 
+// "Check with Stripe" (OEV Admin, through manage-invoice) for an invoice stuck
+// in ACH processing: a missed or never-subscribed event would leave it there
+// forever. The caller sends ONLY an invoice id, with the service-role key; the
+// payment state comes from Stripe's API, never from the request, and runs
+// through the same handler (claim, conditional updates, receipts) as a real
+// event. Second click = same synthetic event id = already processed.
+function sameSecret(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function handleAchSyncRequest(req: Request): Promise<Response> {
+  const reply = (body: Record<string, unknown>, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  const auth = req.headers.get("Authorization") ?? "";
+  if (!sameSecret(auth, `Bearer ${supabaseServiceKey}`)) return reply({ error: "Unauthorized" }, 401);
+
+  const body = await req.json().catch(() => ({}));
+  const invoiceId = String(body?.invoice_id ?? "");
+  if (!invoiceId) return reply({ error: "invoice_id is required" }, 400);
+
+  const db = createClient(supabaseUrl, supabaseServiceKey);
+  const readState = async () => {
+    const { data, error } = await db
+      .from("invoices")
+      .select("payment_status, paid_at, stripe_payment_intent_id, stripe_session_id, ach_failure_reason")
+      .eq("id", invoiceId)
+      .maybeSingle();
+    if (error) throw new Error(`Could not read the invoice: ${error.message}`);
+    return data;
+  };
+
+  const inv = await readState();
+  if (!inv) return reply({ error: "Invoice not found" }, 404);
+  if (inv.paid_at || inv.payment_status !== "processing") {
+    return reply({ ok: true, state: inv.paid_at ? "paid" : inv.payment_status, changed: false });
+  }
+
+  let intentId: string | null = inv.stripe_payment_intent_id ?? null;
+  const intentFromSession = !intentId;
+  if (!intentId && inv.stripe_session_id) {
+    const session = await stripe.checkout.sessions.retrieve(inv.stripe_session_id);
+    intentId = (session.payment_intent as string | null) ?? null;
+  }
+  if (!intentId) return reply({ error: "No Stripe payment is linked to this invoice; check it in the Stripe dashboard." }, 409);
+
+  const pi = await stripe.paymentIntents.retrieve(intentId);
+  if (pi.metadata?.invoice_id !== invoiceId || pi.metadata?.payment_type !== "standalone_invoice") {
+    return reply({ error: `Stripe payment ${intentId} does not belong to this invoice; nothing was changed.` }, 409);
+  }
+
+  // The failure update matches on the stored intent; store it first so a
+  // bounced debit can move the invoice back to unpaid.
+  if (intentFromSession) {
+    const { error: linkError } = await db
+      .from("invoices")
+      .update({ stripe_payment_intent_id: pi.id })
+      .eq("id", invoiceId)
+      .eq("payment_status", "processing")
+      .is("stripe_payment_intent_id", null);
+    if (linkError) return reply({ error: `Could not link the Stripe payment: ${linkError.message}` }, 500);
+  }
+
+  const eventType = achSyncEventType(pi.status);
+  if (!eventType) {
+    return reply({
+      ok: true,
+      state: "processing",
+      stripe_status: pi.status,
+      changed: false,
+      note: pi.status === "requires_action"
+        ? "The customer still has to verify the bank account (micro-deposits)."
+        : "The bank has not settled it yet.",
+    });
+  }
+
+  const synthetic = {
+    id: `admin_sync:${pi.id}:${pi.status}`,
+    type: eventType,
+    data: { object: pi },
+  } as unknown as Stripe.Event;
+  const res = await handleStandaloneInvoiceEvent(synthetic);
+  if (!res.ok) return reply({ error: `Could not apply Stripe's result (${res.status}). Try again.` }, 502);
+
+  const after = await readState();
+  return reply({
+    ok: true,
+    state: after?.paid_at ? "paid" : after?.payment_status,
+    stripe_status: pi.status,
+    changed: after?.payment_status !== "processing",
+    failure_reason: after?.paid_at ? null : after?.ach_failure_reason ?? null,
+  });
+}
+
 serve(withBuild(async (req) => {
+  if (req.headers.get("x-oev-ach-sync") === "1") {
+    try {
+      return await handleAchSyncRequest(req);
+    } catch (e) {
+      console.error("[ach-sync]", e);
+      return new Response(JSON.stringify({ error: e instanceof Error ? e.message : "Internal error" }), {
+        status: 500,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+  }
+
   const signature = req.headers.get("stripe-signature");
   const webhookSecret = Deno.env.get("STRIPE_WEBHOOK_SECRET");
 

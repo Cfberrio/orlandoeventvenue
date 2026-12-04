@@ -13,7 +13,8 @@ export const OFFLINE_METHOD_OPTIONS: { value: string; label: string }[] = [
 ];
 
 export interface ManageInvoicePayload {
-  action: InvoiceAction;
+  // sync_ach: ask Stripe about an invoice stuck in ACH processing (no dialog).
+  action: InvoiceAction | "sync_ach";
   kind: InvoiceKind;
   id: string;
   reason?: string;
@@ -26,6 +27,21 @@ export interface ManageInvoiceResult {
   error?: string;
   email_sent?: boolean;
   recurring_stopped?: boolean;
+  // sync_ach: where the invoice stands after asking Stripe.
+  state?: string;
+  stripe_status?: string;
+  changed?: boolean;
+  note?: string;
+  failure_reason?: string | null;
+}
+
+/** One line for the office after "Check with Stripe". */
+export function achSyncMessage(r: ManageInvoiceResult): { title: string; description?: string } {
+  if (!r.ok) return { title: "Could not check with Stripe", description: r.error };
+  if (r.state === "paid") return { title: r.changed ? "ACH cleared: invoice is now paid" : "Invoice is already paid" };
+  if (r.state === "processing") return { title: "Still processing", description: r.note };
+  if (r.changed) return { title: "ACH failed: invoice is unpaid again", description: r.failure_reason ?? undefined };
+  return { title: `Invoice is ${r.state ?? "unchanged"}` };
 }
 
 interface InvokeClient {
