@@ -40,6 +40,16 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, asChild = false, ...props }, ref) => {
     const Comp = asChild ? Slot : "button";
     const [ripples, setRipples] = React.useState<Array<{ x: number; y: number; id: number }>>([]);
+    // Clear pending ripple timers on unmount: a click that navigates away
+    // otherwise sets state on an unmounted button 600ms later.
+    const timers = React.useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+    React.useEffect(() => {
+      const pending = timers.current;
+      return () => {
+        pending.forEach(clearTimeout);
+        pending.clear();
+      };
+    }, []);
 
     const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
       const rect = e.currentTarget.getBoundingClientRect();
@@ -49,9 +59,11 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       
       setRipples((prev) => [...prev, { x, y, id }]);
       
-      setTimeout(() => {
+      const timer = setTimeout(() => {
+        timers.current.delete(timer);
         setRipples((prev) => prev.filter((ripple) => ripple.id !== id));
       }, 600);
+      timers.current.add(timer);
 
       props.onClick?.(e);
     };
