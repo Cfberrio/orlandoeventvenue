@@ -103,7 +103,7 @@ Not recommended to cut: calls and manual SMS (real sales conversations, 49% of s
 
 ## Before vs after the changes (added 2026-12-07, Luis's question)
 
-**Which numbers are which:** $17.36, $1.58, $1.09 and $2.88 are all **before**. November ran almost entirely on the old templates. The 11/9 rewrite went live in GHL in stages (tour SMS on 11/23, R7 on 11/28, R1 and S04 on 12/04) and C3 started on 12/05. Of 106 automated November texts, only 7 used the new copy. Jaliyla's and Daniella's lifetime texts were all on the old copy.
+**Which numbers are which:** $17.36 and $1.58 are November's **real mix**: 99 of 106 automated texts used the old copy, 7 used the new. The pure "before" (all old copy) is **$17.47 and $1.59**. $1.09 and $2.88 are pure before: every automated text those two guests got used the old copy. The 11/9 rewrite went live in GHL in stages (tour SMS on 11/23, R7 on 11/28, R1 and S04 on 12/04) and C3 started on 12/05.
 
 `before_after.py` takes November's volumes and prices each automated send twice, once on the old template and once on the current one. Calls, manual texts, inbound texts, fixed costs, webhook runs and AI do not depend on templates, so they stay at the November invoice.
 
