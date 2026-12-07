@@ -275,9 +275,9 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
         {selectedPackage === "workshop" && (
           <ProductionSurveyForm
             value={survey}
-            onChange={(next) => {
-              setSurvey(next);
-              if (next.acknowledgedAt) setSurveyAckError(false);
+            onChange={(patch) => {
+              setSurvey((prev) => ({ ...prev, ...patch }));
+              if (patch.acknowledgedAt) setSurveyAckError(false);
             }}
             ackError={surveyAckError}
           />

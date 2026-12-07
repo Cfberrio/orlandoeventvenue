@@ -10,10 +10,13 @@ function Harness({ onValue, ackError = false }: { onValue: (s: ProductionSurvey)
     <ProductionSurveyForm
       value={s}
       ackError={ackError}
-      onChange={(next) => {
-        setS(next);
-        onValue(next);
-      }}
+      onChange={(patch) =>
+        setS((prev) => {
+          const next = { ...prev, ...patch };
+          onValue(next);
+          return next;
+        })
+      }
     />
   );
 }
@@ -43,6 +46,16 @@ describe("ProductionSurveyForm", () => {
     expect(onValue.mock.lastCall?.[0].acknowledgedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     fireEvent.click(screen.getByRole("checkbox"));
     expect(onValue.mock.lastCall?.[0].acknowledgedAt).toBeNull();
+  });
+
+  it("keeps every answer when several change before a re-render", () => {
+    const onValue = vi.fn();
+    render(<Harness onValue={onValue} />);
+    fireEvent.click(screen.getByLabelText("Under 50"));
+    fireEvent.click(screen.getByLabelText("2 cameras (adds a camera operator, extra cost)"));
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(onValue.mock.lastCall?.[0]).toMatchObject({ guests: "under_50", cameras: "2" });
+    expect(onValue.mock.lastCall?.[0].acknowledgedAt).toBeTruthy();
   });
 
   it("shows the error when the box is required but unchecked", () => {

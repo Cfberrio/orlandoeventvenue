@@ -25,10 +25,11 @@ export default function ProductionSurveyForm({
   ackError,
 }: {
   value: ProductionSurvey;
-  onChange: (next: ProductionSurvey) => void;
+  /** Receives only the changed fields; the parent merges them (functional update, no stale state). */
+  onChange: (patch: Partial<ProductionSurvey>) => void;
   ackError: boolean;
 }) {
-  const set = (patch: Partial<ProductionSurvey>) => onChange({ ...value, ...patch });
+  const set = (patch: Partial<ProductionSurvey>) => onChange(patch);
 
   const renderQuestion = (q: SurveyQuestion) => {
     if (q.key === "platform" && !isStreaming(value)) return null;

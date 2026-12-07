@@ -136,7 +136,7 @@ describe("surveyFlags", () => {
 
   it("lists blank answers with their numbers", () => {
     const flags = surveyFlags(full({ cameras: "", screens: "" }), "en");
-    expect(flags.at(-1)).toEqual({ code: "blank", text: "Not answered: Q7, Q9" });
+    expect(flags[flags.length - 1]).toEqual({ code: "blank", text: "Not answered: Q7, Q9" });
   });
 });
 
