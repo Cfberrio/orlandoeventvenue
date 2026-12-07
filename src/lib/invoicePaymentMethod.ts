@@ -19,6 +19,17 @@ export function normalizeMode(raw: unknown): PaymentMethodMode {
   return raw === "ach" || raw === "choice" ? raw : "card";
 }
 
+// Admin sees one switch, "Turn on ACH" (Luis 2026-12-07): off = card only,
+// on = the payer picks card or ACH on /pay. "ach" (ACH only) stays valid in the
+// DB and the edge functions for old rows, but the admin no longer offers it.
+export function isAchOn(raw: unknown): boolean {
+  return normalizeMode(raw) !== "card";
+}
+
+export function modeForAchToggle(on: boolean): PaymentMethodMode {
+  return on ? "choice" : "card";
+}
+
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Fee in dollars for an invoice amount (net of discount). */

@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Plus, X, RefreshCw } from "lucide-react";
+import { Loader2, Plus, X, RefreshCw, Landmark } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { usePricing } from "@/hooks/usePricing";
 import {
@@ -33,9 +33,9 @@ import {
 import SendDaySelect from "@/components/admin/SendDaySelect";
 import {
   ACH_FEE_PCT,
-  PAYMENT_METHOD_LABEL,
-  PAYMENT_METHOD_MODES,
   achFee,
+  isAchOn,
+  modeForAchToggle,
   type PaymentMethodMode,
 } from "@/lib/invoicePaymentMethod";
 
@@ -129,7 +129,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
   const [customDays, setCustomDays] = useState("");
   const [sendDay, setSendDay] = useState<number>(() => defaultSendDay());
   const [firstSend, setFirstSend] = useState<FirstSend>("now");
-  // Card stays the default (Cristian 2026-12-04); ACH / payer's choice on request.
+  // Card stays the default (Cristian 2026-12-04). "Turn on ACH" = payer's choice.
   const [paymentMode, setPaymentMode] = useState<PaymentMethodMode>("card");
 
   const isDuplicate = !!initialData;
@@ -165,7 +165,8 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
       setDiscountValue(
         initialData.discountValue != null ? String(initialData.discountValue) : ""
       );
-      setPaymentMode(initialData.paymentMethodMode ?? "card");
+      // Through the switch: a legacy ACH-only row duplicates as payer's choice.
+      setPaymentMode(modeForAchToggle(isAchOn(initialData.paymentMethodMode)));
     } else if (open && !initialData) {
       resetForm();
     }
@@ -607,28 +608,25 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
           </div>
 
           <div className="space-y-2">
-            <Label>Payment method</Label>
-            <RadioGroup
-              value={paymentMode}
-              onValueChange={(v) => setPaymentMode(v as PaymentMethodMode)}
-              disabled={loading}
-              className="gap-2"
-            >
-              {PAYMENT_METHOD_MODES.map((m) => (
-                <div key={m} className="flex items-center gap-2">
-                  <RadioGroupItem value={m} id={`pay-mode-${m}`} />
-                  <Label htmlFor={`pay-mode-${m}`} className="text-sm font-normal cursor-pointer">
-                    {PAYMENT_METHOD_LABEL[m]}
-                  </Label>
-                </div>
-              ))}
-            </RadioGroup>
-            {paymentMode !== "card" && (
-              <p className="text-xs text-muted-foreground">
-                ACH takes up to 4 business days to clear. The invoice shows "ACH processing" until Stripe confirms; it is
-                marked paid only then.
-              </p>
-            )}
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Landmark className="h-4 w-4 text-muted-foreground" />
+                <Label htmlFor="ach-toggle" className="cursor-pointer">
+                  Turn on ACH
+                </Label>
+              </div>
+              <Switch
+                id="ach-toggle"
+                checked={isAchOn(paymentMode)}
+                onCheckedChange={(on) => setPaymentMode(modeForAchToggle(on))}
+                disabled={loading}
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {isAchOn(paymentMode)
+                ? `The payer chooses card or bank transfer (ACH) on the pay page. ACH fee ${ACH_FEE_PCT}% (max $5) instead of the card fee. ACH takes up to 4 business days; the invoice shows "ACH processing" and is marked paid only when Stripe confirms.`
+                : "Off: card only (same as before)."}
+            </p>
           </div>
 
           <div className="space-y-2">

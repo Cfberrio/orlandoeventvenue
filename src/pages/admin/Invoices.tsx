@@ -26,6 +26,7 @@ import {
   Zap,
   CalendarClock,
 } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import CreateInvoiceDialog, { type InvoiceInitialData } from "@/components/admin/CreateInvoiceDialog";
@@ -39,7 +40,8 @@ import { invoiceTotals, mergeInvoices, type InvoiceSource } from "@/lib/invoiceL
 import { achSyncMessage, manageInvoice } from "@/lib/manageInvoice";
 import {
   PAYMENT_METHOD_LABEL,
-  PAYMENT_METHOD_MODES,
+  isAchOn,
+  modeForAchToggle,
   normalizeMode,
   type PaymentMethodMode,
 } from "@/lib/invoicePaymentMethod";
@@ -218,7 +220,7 @@ export default function Invoices() {
     }
   };
 
-  // Card / ACH / payer's choice, changeable while nothing has been paid. The
+  // "ACH on" (payer's choice) or card only, changeable while nothing has been paid. The
   // /pay page reads it on every visit, and a recurring parent passes it on to
   // the next months' invoices.
   const changePaymentMode = async (inv: Invoice, mode: PaymentMethodMode) => {
@@ -236,7 +238,7 @@ export default function Invoices() {
       toast({ title: "Not changed", description: "The invoice was paid, voided or an ACH payment started. Reload the page.", variant: "destructive" });
     } else {
       toast({
-        title: `${inv.invoice_number}: ${PAYMENT_METHOD_LABEL[mode]}`,
+        title: `${inv.invoice_number}: ${mode === "card" ? "ACH off (card only)" : "ACH on (payer chooses card or ACH)"}`,
         description: inv.email_sent_at
           ? "The pay link already follows it. The amount in the email already sent is not updated; use Resend if the customer needs the new total."
           : undefined,
@@ -543,20 +545,17 @@ export default function Invoices() {
                             </div>
                           )}
                           {!inv.paid_at && (inv.payment_status === "pending" || inv.payment_status === "expired") ? (
-                            <select
-                              aria-label={`Payment method for ${inv.invoice_number}`}
-                              className="mt-1 block w-full max-w-[170px] rounded border bg-background px-1 py-0.5 text-[11px]"
-                              value={normalizeMode(inv.payment_method_mode)}
-                              onChange={(e) => void changePaymentMode(inv, e.target.value as PaymentMethodMode)}
-                            >
-                              {PAYMENT_METHOD_MODES.map((m) => (
-                                <option key={m} value={m}>
-                                  {PAYMENT_METHOD_LABEL[m]}
-                                </option>
-                              ))}
-                            </select>
+                            <label className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground cursor-pointer">
+                              <Switch
+                                aria-label={`ACH for ${inv.invoice_number}`}
+                                className="scale-75 origin-left"
+                                checked={isAchOn(inv.payment_method_mode)}
+                                onCheckedChange={(on) => void changePaymentMode(inv, modeForAchToggle(on))}
+                              />
+                              ACH {isAchOn(inv.payment_method_mode) ? "on" : "off"}
+                            </label>
                           ) : (
-                            normalizeMode(inv.payment_method_mode) !== "card" &&
+                            isAchOn(inv.payment_method_mode) &&
                             !inv.paid_via && (
                               <div className="text-[10px] text-muted-foreground">
                                 {PAYMENT_METHOD_LABEL[normalizeMode(inv.payment_method_mode)]}
