@@ -5,8 +5,13 @@
 //                                        within 7 days, once per booking.
 //   { "booking_id": "...", "manual": true }   admin "Resend" button. Sends now,
 //                                        any number of times.
+//   { "booking_id": "..." }  from the staff portal: the producer assigned to
+//                                        the booking ("Remind client"). Always
+//                                        manual, at most once every
+//                                        PRODUCER_REMINDER_COOLDOWN_HOURS.
 //
-// Callers: pg_cron (internal secret), service role, or a signed-in admin.
+// Callers: pg_cron (internal secret), service role, a signed-in admin, or a
+// signed-in staff member with a live Production assignment on that booking.
 // One automatic send per booking: the guest_message_sends row
 // (booking_id, 'production_schedule_request') is claimed before sending and
 // released if the send fails. A manual send also writes the marker so the
@@ -23,6 +28,8 @@ import {
   orlandoDate,
   PRODUCTION_REQUEST_DAYS_BEFORE,
   PRODUCTION_REQUEST_KIND,
+  PRODUCER_REMINDER_COOLDOWN_HOURS,
+  isProducerAssignment,
   productionRequestSkipReason,
   productionScheduleUrl,
 } from "../_shared/production-schedule.ts";
@@ -58,12 +65,49 @@ async function logEvent(supabase: Client, bookingId: string, eventType: string, 
   if (error) console.error(`booking_events insert failed (${eventType}):`, error);
 }
 
+/**
+ * Staff portal caller: a valid session whose user is an active staff member
+ * with a live Production assignment on this booking. Anything else is refused.
+ */
+async function authorizeProducer(
+  req: Request,
+  supabase: Client,
+  bookingId: string,
+): Promise<{ ok: true; staffId: string } | { ok: false; status: 401 | 403; error: string }> {
+  const token = /^Bearer\s+(.+)$/i.exec(req.headers.get("Authorization") ?? "")?.[1]?.trim();
+  if (!token) return { ok: false, status: 401, error: "Missing Authorization header" };
+  const { data: userData, error: userError } = await supabase.auth.getUser(token);
+  const userId = userData?.user?.id;
+  if (userError || !userId) return { ok: false, status: 401, error: "Invalid or expired session" };
+
+  const { data: staff, error: staffError } = await supabase
+    .from("staff_members")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("is_active", true)
+    .maybeSingle();
+  if (staffError) console.error("producer check: staff lookup failed:", staffError);
+  if (staffError || !staff) return { ok: false, status: 403, error: "Only the producer assigned to this booking can send this" };
+
+  const { data: assignments, error: assignError } = await supabase
+    .from("booking_staff_assignments")
+    .select("assignment_role, assignment_type, status, response_status")
+    .eq("booking_id", bookingId)
+    .eq("staff_id", staff.id);
+  if (assignError) console.error("producer check: assignment lookup failed:", assignError);
+  if (assignError || !(assignments ?? []).some(isProducerAssignment)) {
+    return { ok: false, status: 403, error: "Only the producer assigned to this booking can send this" };
+  }
+  return { ok: true, staffId: staff.id as string };
+}
+
 async function processBooking(
   supabase: Client,
   // deno-lint-ignore no-explicit-any
   booking: any,
   mode: "auto" | "manual",
   actor: string,
+  opts: { cooldownHours?: number } = {},
 ): Promise<SendResult> {
   const bookingId = booking.id as string;
 
@@ -97,7 +141,7 @@ async function processBooking(
 
   const { data: schedule, error: scheduleError } = await supabase
     .from("production_schedules")
-    .select("access_token, status, request_send_count")
+    .select("access_token, status, request_send_count, request_last_sent_at")
     .eq("booking_id", bookingId)
     .single();
   if (scheduleError || !schedule) throw new Error(`Could not read the schedule row: ${scheduleError?.message}`);
@@ -121,12 +165,14 @@ async function processBooking(
     editDeadline: deadline as string | null,
     now: new Date(),
   });
-  if (skip) {
+  // The producer button is a "please fill it out" nudge: never after submit.
+  const producerSkip = !skip && opts.cooldownHours && schedule.status === "submitted" ? "already_submitted" : null;
+  if (skip || producerSkip) {
     // The sweep sees most bookings every hour: only log manual skips.
     if (mode === "manual") {
-      await logEvent(supabase, bookingId, "production_schedule_request_skipped", { reason: skip, actor });
+      await logEvent(supabase, bookingId, "production_schedule_request_skipped", { reason: skip ?? producerSkip, actor });
     }
-    return { booking_id: bookingId, status: "skipped", reason: skip };
+    return { booking_id: bookingId, status: "skipped", reason: (skip ?? producerSkip) as string };
   }
 
   // Claim (auto) or mark (manual).
@@ -149,6 +195,30 @@ async function processBooking(
         .eq("kind", PRODUCTION_REQUEST_KIND);
       if (error) console.error("Could not release the production request claim:", error);
     };
+  } else if (opts.cooldownHours) {
+    // Producer button: claim the send window atomically, so two taps (or two
+    // producers) cannot both send. Released if the send fails.
+    const claimAt = new Date().toISOString();
+    const cutoff = new Date(Date.now() - opts.cooldownHours * 3_600_000).toISOString();
+    const { data: claimed, error: claimError } = await supabase
+      .from("production_schedules")
+      .update({ request_last_sent_at: claimAt })
+      .eq("booking_id", bookingId)
+      .or(`request_last_sent_at.is.null,request_last_sent_at.lt."${cutoff}"`)
+      .select("booking_id");
+    if (claimError) throw new Error(`Could not claim the reminder: ${claimError.message}`);
+    if (!claimed || claimed.length === 0) {
+      await logEvent(supabase, bookingId, "production_schedule_request_skipped", { reason: "recently_sent", actor });
+      return { booking_id: bookingId, status: "skipped", reason: "recently_sent" };
+    }
+    releaseClaim = async () => {
+      const { error } = await supabase
+        .from("production_schedules")
+        .update({ request_last_sent_at: schedule.request_last_sent_at ?? null })
+        .eq("booking_id", bookingId)
+        .eq("request_last_sent_at", claimAt);
+      if (error) console.error("Could not release the producer reminder claim:", error);
+    };
   }
 
   const gmailUser = Deno.env.get("GMAIL_USER");
@@ -158,7 +228,11 @@ async function processBooking(
     throw new Error("Email service not configured");
   }
 
-  const { subject, html } = buildProductionRequestEmail({
+  let subject: string;
+  let html: string;
+  let client: SMTPClient;
+  try {
+    ({ subject, html } = buildProductionRequestEmail({
     fullName: booking.full_name,
     reservationNumber: booking.reservation_number,
     eventDate: booking.event_date,
@@ -167,11 +241,14 @@ async function processBooking(
     packageName: productionPackage,
     url: productionScheduleUrl(schedule.access_token),
     editDeadline: deadline as string,
-  });
-
-  const client = new SMTPClient({
-    connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: gmailUser, password: gmailPassword } },
-  });
+    }));
+    client = new SMTPClient({
+      connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: gmailUser, password: gmailPassword } },
+    });
+  } catch (prepError) {
+    if (releaseClaim) await releaseClaim();
+    throw prepError;
+  }
   // Only a failed send releases the claim. A failure closing the connection
   // after a delivered send must not lead to a second email.
   try {
@@ -202,7 +279,9 @@ async function processBooking(
 
   // Bookkeeping after the email is out. A failure here must not resend, so it
   // is logged, not thrown.
-  if (mode === "manual") {
+  // A producer reminder (cooldown path) leaves the marker alone, so an early
+  // nudge does not cancel the automatic email 7 days before the event.
+  if (mode === "manual" && !opts.cooldownHours) {
     const { error: markError } = await supabase
       .from("guest_message_sends")
       .upsert(
@@ -235,15 +314,26 @@ serve(withBuild(async (req) => {
 
   const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
-  const auth = await authorizeInternalCaller(req, supabase, { allowAdmin: true });
-  if (!auth.ok) return callerRefusal(auth, corsHeaders);
-  const actor = auth.via === "admin" ? `admin:${auth.userId}` : auth.via;
-
   let body: { mode?: string; booking_id?: string; manual?: boolean } = {};
   try {
     body = await req.json();
   } catch (_e) {
     body = {};
+  }
+
+  const auth = await authorizeInternalCaller(req, supabase, { allowAdmin: true });
+  let actor: string;
+  let producer = false;
+  if (auth.ok) {
+    actor = auth.via === "admin" ? `admin:${auth.userId}` : auth.via;
+  } else if (auth.status === 403 && typeof body.booking_id === "string" && body.booking_id) {
+    // Signed in but not an admin: the assigned producer may send for one booking.
+    const prod = await authorizeProducer(req, supabase, body.booking_id);
+    if (!prod.ok) return callerRefusal(prod, corsHeaders);
+    actor = `staff:${prod.staffId}`;
+    producer = true;
+  } else {
+    return callerRefusal(auth, corsHeaders);
   }
 
   try {
@@ -255,7 +345,9 @@ serve(withBuild(async (req) => {
         .maybeSingle();
       if (error) throw new Error(`Could not read the booking: ${error.message}`);
       if (!booking) return json({ ok: false, error: "Booking not found" }, 404);
-      const result = await processBooking(supabase, booking, body.manual ? "manual" : "auto", actor);
+      const result = producer
+        ? await processBooking(supabase, booking, "manual", actor, { cooldownHours: PRODUCER_REMINDER_COOLDOWN_HOURS })
+        : await processBooking(supabase, booking, body.manual ? "manual" : "auto", actor);
       return json({ ok: result.status !== "failed", ...result }, result.status === "failed" ? 502 : 200);
     }
 

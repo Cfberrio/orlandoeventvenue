@@ -3,6 +3,8 @@ import {
   buildProductionRequestEmail,
   daysUntilEvent,
   formatClock,
+  isProducerAssignment,
+  staffRoleKey,
   productionRequestSkipReason,
   productionScheduleUrl,
   safeFileName,
@@ -116,5 +118,33 @@ describe("uploads", () => {
     expect(safeFileName("../../etc/passwd")).toBe("passwd");
     expect(safeFileName("Mi Video Final (1).mp4")).toBe("Mi_Video_Final_1_.mp4");
     expect(safeFileName("")).toBe("file");
+  });
+});
+
+describe("producer reminder", () => {
+  const a = (over: Record<string, string | null> = {}) => ({
+    assignment_role: "Production",
+    assignment_type: "other",
+    status: "assigned",
+    response_status: "accepted",
+    ...over,
+  });
+  it("maps roles like public._staff_role_key", () => {
+    expect(staffRoleKey("Production", "other")).toBe("production");
+    expect(staffRoleKey(null, "production")).toBe("production");
+    expect(staffRoleKey("Custodial", "cleaning")).toBe("cleaning");
+    expect(staffRoleKey("Assistant", null)).toBe("assistant");
+    expect(staffRoleKey("Bartender", "bar_service")).toBe("bartender");
+  });
+  it("accepts a live Production assignment, pending or accepted", () => {
+    expect(isProducerAssignment(a())).toBe(true);
+    expect(isProducerAssignment(a({ response_status: null, status: null }))).toBe(true);
+    expect(isProducerAssignment(a({ assignment_role: null, assignment_type: "production" }))).toBe(true);
+  });
+  it("refuses other roles, cancelled and rejected assignments", () => {
+    expect(isProducerAssignment(a({ assignment_role: "Assistant" }))).toBe(false);
+    expect(isProducerAssignment(a({ assignment_role: "Custodial", assignment_type: "cleaning" }))).toBe(false);
+    expect(isProducerAssignment(a({ status: "cancelled" }))).toBe(false);
+    expect(isProducerAssignment(a({ response_status: "rejected" }))).toBe(false);
   });
 });

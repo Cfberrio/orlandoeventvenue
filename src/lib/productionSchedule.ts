@@ -331,3 +331,29 @@ export function scheduleStatusLabel(input: {
   if (input.request_last_sent_at) return { label: "Email sent, not started", tone: "sent" };
   return { label: "Not sent yet", tone: "none" };
 }
+
+/** Server rule: send-production-schedule-request, PRODUCER_REMINDER_COOLDOWN_HOURS. */
+export const PRODUCER_REMINDER_COOLDOWN_HOURS = 12;
+
+export function formatScheduleTime(iso: string) {
+  return new Date(iso).toLocaleString("en-US", {
+    timeZone: "America/New_York",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+/** Producer "Remind client" button: reason it is disabled right now, or null when it can be sent. */
+export function reminderBlockedReason(
+  schedule: { status?: string | null; request_last_sent_at?: string | null } | null | undefined,
+  now: Date = new Date(),
+): string | null {
+  const last = schedule?.request_last_sent_at ? Date.parse(schedule.request_last_sent_at) : NaN;
+  if (Number.isFinite(last) && now.getTime() - last < PRODUCER_REMINDER_COOLDOWN_HOURS * 3_600_000) {
+    return `Sent ${formatScheduleTime(schedule!.request_last_sent_at!)}. You can send another one ${PRODUCER_REMINDER_COOLDOWN_HOURS} hours after that.`;
+  }
+  return null;
+}
+

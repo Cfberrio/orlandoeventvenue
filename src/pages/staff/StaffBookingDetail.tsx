@@ -22,6 +22,7 @@ import StaffPackageCard from "@/components/staff/StaffPackageCard";
 import StaffPrepChecklist from "@/components/staff/StaffPrepChecklist";
 import StaffLoadError from "@/components/staff/StaffLoadError";
 import StaffProductionScheduleCard from "@/components/production/StaffProductionScheduleCard";
+import { roleKeyOf } from "@/lib/staffingRoles";
 import ProductionSurveyCard from "@/components/production/ProductionSurveyCard";
 import { getAssignmentHours } from "@/lib/assignmentHours";
 import { answerBeforeLabel, canSelfUnassign, errorText, isCleaningAssignment, staffWorkState, STAFF_WORK_STATE_UI } from "@/lib/staffPortal";
@@ -337,6 +338,7 @@ export default function StaffBookingDetail() {
           (!!booking.package && booking.package !== "none") ||
           (booking.paid_addons ?? []).some((a) => !!a.package && a.package !== "none")
         }
+        canRemind={roleKeyOf(booking.assignment_role, booking.assignment_type) === "production"}
       />
 
       {/* Tablecloths (color + qty) and setup, paid or pending, with the

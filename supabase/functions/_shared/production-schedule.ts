@@ -7,7 +7,10 @@
 //   * manual (office "Resend" button): any active production booking, any
 //     number of times;
 //   * never after the editing deadline (24 hours before the event starts):
-//     the page would be read-only.
+//     the page would be read-only;
+//   * producer "Remind client" button (Luis 2026-12-07): the producer assigned
+//     to the booking can send the same email from the staff portal, at most
+//     once every PRODUCER_REMINDER_COOLDOWN_HOURS so the guest is not spammed.
 
 import {
   BRAND,
@@ -28,6 +31,34 @@ import {
 export const PRODUCTION_PAGE_URL = "https://orlandoeventvenue.org/production";
 export const PRODUCTION_REQUEST_KIND = "production_schedule_request";
 export const PRODUCTION_REQUEST_DAYS_BEFORE = 7;
+export const PRODUCER_REMINDER_COOLDOWN_HOURS = 12;
+
+/** Same mapping as public._staff_role_key / src/lib/staffingRoles.ts roleKeyOf. */
+export function staffRoleKey(role: string | null | undefined, type: string | null | undefined): string {
+  const r = role ?? "";
+  const t = type ?? "";
+  if (t === "bar_service" || r === "Bar Vendor" || r === "Bartender") return "bartender";
+  if (r === "Custodial" || r === "cleaner" || t === "cleaning") return "cleaning";
+  if (r === "Production" || t === "production") return "production";
+  if (r === "Assistant") return "assistant";
+  return r.toLowerCase();
+}
+
+export interface AssignmentLike {
+  assignment_role: string | null;
+  assignment_type: string | null;
+  status: string | null;
+  response_status: string | null;
+}
+
+/** A live Production assignment (same rule as staff_set_production_review). */
+export function isProducerAssignment(a: AssignmentLike): boolean {
+  return (
+    staffRoleKey(a.assignment_role, a.assignment_type) === "production" &&
+    (a.status ?? "assigned") !== "cancelled" &&
+    a.response_status !== "rejected"
+  );
+}
 
 export const PACKAGE_LABELS: Record<string, string> = {
   basic: "Basic Production",
