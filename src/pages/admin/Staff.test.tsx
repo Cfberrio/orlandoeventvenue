@@ -89,3 +89,18 @@ describe("Staff page: role and pay per person", () => {
     });
   });
 });
+
+describe("Staff page: switching pay type", () => {
+  it("clears the rate so a flat fee is never saved as an hourly rate", async () => {
+    updateMock.mockClear();
+    const user = userEvent.setup();
+    render(<Staff />);
+    const row = screen.getByText("Luis Eduardo").closest("tr")!;
+    await user.click(within(row).getByRole("button"));
+    const form = within(row).getByRole("dialog");
+    await user.click(within(form).getByRole("button", { name: "Per event" }));
+    expect(within(form).getByRole("spinbutton")).toHaveValue(null);
+    await user.click(within(form).getByRole("button", { name: "Update Staff Member" }));
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+});

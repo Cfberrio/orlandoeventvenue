@@ -123,8 +123,9 @@ export default function BookingStaffingCard({ bookingId }: { bookingId: string }
 
   const openPay = (a: StaffAssignment) => {
     setEditing(a);
-    // Start from the job's own rate, else the person's rate on the Staff page.
-    const staffRate = Number(a.staff_member?.hourly_rate ?? 0);
+    // Start from the job's own rate, else the person's hourly rate on the Staff
+    // page. For per-event staff hourly_rate holds a flat fee, never an hourly rate.
+    const staffRate = a.staff_member?.payroll_type === "hourly" ? Number(a.staff_member?.hourly_rate ?? 0) : 0;
     setRate(a.pay_hourly_rate != null ? String(a.pay_hourly_rate) : staffRate > 0 ? String(staffRate) : "");
     setLabel(a.pay_label ?? "");
   };

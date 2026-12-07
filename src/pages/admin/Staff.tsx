@@ -68,6 +68,13 @@ export default function Staff() {
     setFormRate("");
   };
 
+  // hourly_rate means $/h for hourly staff and a flat fee for per-event staff:
+  // never carry one into the other when the pay type changes.
+  const changePayType = (v: string) => {
+    if (v !== formPayType) setFormRate("");
+    setFormPayType(v as PayrollType);
+  };
+
   const payError = () => validateStaffPay({ payrollType: formPayType, role: formRole, rate: formRate });
   const payValues = () => staffPayValues({ payrollType: formPayType, role: formRole, rate: formRate });
 
@@ -198,7 +205,7 @@ export default function Staff() {
               </div>
               <div>
                 <label className="text-sm font-medium">Pay type *</label>
-                <Select value={formPayType} onValueChange={(v) => setFormPayType(v as PayrollType)}>
+                <Select value={formPayType} onValueChange={changePayType}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
@@ -364,7 +371,7 @@ export default function Staff() {
                             </div>
                             <div>
                               <label className="text-sm font-medium">Pay type *</label>
-                              <Select value={formPayType} onValueChange={(v) => setFormPayType(v as PayrollType)}>
+                              <Select value={formPayType} onValueChange={changePayType}>
                                 <SelectTrigger>
                                   <SelectValue />
                                 </SelectTrigger>
