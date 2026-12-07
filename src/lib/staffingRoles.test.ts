@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  PRODUCTION_DEFAULT_RATE,
-  defaultAssignmentRate,
   describeAssignmentPay,
   evaluateStaffing,
   normalizeRoles,
@@ -98,11 +96,15 @@ describe("staffing gate (mirrors evaluate_booking_readiness)", () => {
 });
 
 describe("assignment pay", () => {
-  it("defaults a producer on a Production job to $50/h", () => {
-    expect(PRODUCTION_DEFAULT_RATE).toBe(50);
-    expect(defaultAssignmentRate("Production", "hourly")).toBe(50);
-    expect(defaultAssignmentRate("Production", "none")).toBeNull();
-    expect(defaultAssignmentRate("Assistant", "hourly")).toBeNull();
+  it("with no rate on the job, shows the person's Staff-page rate, never a made-up $50", () => {
+    const row = {
+      assignment_role: "Production", assignment_type: "other", cleaning_type: null,
+      pay_override_mode: null, pay_override_amount: null, pay_hourly_rate: null, pay_label: null,
+      staff_payroll_type: "hourly", staff_hourly_rate: 40,
+    };
+    expect(describeAssignmentPay(row)).toBe("$40.00/h (staff rate)");
+    expect(describeAssignmentPay({ ...row, staff_hourly_rate: 0 })).toMatch(/no rate: set it on the Staff page/);
+    expect(describeAssignmentPay({ ...row, assignment_role: "Bar Vendor", staff_hourly_rate: 50 })).toBe("$50.00/h (staff rate)");
   });
 
   it("validates the hourly rate and label", () => {

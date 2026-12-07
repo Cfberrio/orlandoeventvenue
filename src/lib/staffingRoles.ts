@@ -158,18 +158,16 @@ export function evaluateStaffing(input: {
 }
 
 // ---------------------------------------------------------------------------
-// Assignment pay (Luis, 2026-11-30): a producer on a Production job defaults
-// to $50/h, stamped when the assignment is created (trg_guard_pay_override);
-// the office can change it until the pay line is paid.
+// Assignment pay. Each person's pay type and rate live on the Staff page
+// (staff_members.payroll_type + hourly_rate) and the admin edits them there
+// (Luis, 2026-12-07, ClickUp 1dfqjx6y5nt). Payroll reads that rate when the
+// pay line is built (job completed or hours saved). The office can still set
+// another rate on one job; that wins until the pay line is paid. Until
+// 2026-12-07 the DB stamped a fixed $50/h on every Production job, which hid
+// rate changes made on the Staff page (removed in 20261207150000).
 // ---------------------------------------------------------------------------
-export const PRODUCTION_DEFAULT_RATE = 50;
 export const MAX_HOURLY_RATE = 1000;
 export const MAX_PAY_LABEL = 80;
-
-/** Rate the DB stamps on a new assignment, or null when it stamps none. */
-export function defaultAssignmentRate(assignmentRole: string, staffPayrollType: string | null | undefined): number | null {
-  return assignmentRole === "Production" && staffPayrollType === "hourly" ? PRODUCTION_DEFAULT_RATE : null;
-}
 
 export function validateHourlyRate(rate: string, label = ""): string | null {
   const n = Number(rate);
@@ -203,7 +201,10 @@ export function describeAssignmentPay(a: AssignmentPayRow): string {
   if (a.pay_override_mode === "excluded") return "No pay (void)";
   if (a.staff_payroll_type === "none") return "Not paid through payroll: set a rate";
   if (a.staff_payroll_type === "hourly") {
-    return `$${Number(a.staff_hourly_rate || PRODUCTION_DEFAULT_RATE).toFixed(2)}/h (staff rate)`;
+    // A 0 rate pays $0 in payroll, so never show a made-up default here.
+    return Number(a.staff_hourly_rate) > 0
+      ? `$${Number(a.staff_hourly_rate).toFixed(2)}/h (staff rate)`
+      : "Hourly with no rate: set it on the Staff page";
   }
   if (a.assignment_role === "Bar Vendor" || a.assignment_type === "bar_service") {
     return a.staff_hourly_rate ? `$${Number(a.staff_hourly_rate).toFixed(2)} per event` : "Per event";

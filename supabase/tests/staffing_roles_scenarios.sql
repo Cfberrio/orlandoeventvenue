@@ -1,6 +1,7 @@
 -- =============================================================================
 -- Regression scenarios: staffing per booking + assignment pay rates (2026-11-30)
--- Migration under test: supabase/migrations/20261201112000_staffing_roles_pay_rates.sql
+-- Migrations under test: supabase/migrations/20261201112000_staffing_roles_pay_rates.sql
+--                       supabase/migrations/20261207150000_staff_rate_is_source_of_truth.sql (S4)
 --
 -- SAFE TO RUN AGAINST PRODUCTION: the block ALWAYS ends in RAISE EXCEPTION,
 -- so every row it creates (test bookings, assignments, pay lines, events,
@@ -75,12 +76,13 @@ BEGIN
   IF NOT raised THEN RAISE EXCEPTION 'FAIL S3 unknown role accepted'; END IF;
   log := log || 'S3 ';
 
-  -- S4 producer assigned: $50/h stamped at assignment; pending blocks the role
+  -- S4 producer assigned: no rate stamped (pay follows the person's rate on the
+  -- Staff page, 20261207150000); pending blocks the role
   INSERT INTO booking_staff_assignments (booking_id, staff_id, assignment_role, assignment_type, scheduled_start_time, scheduled_end_time)
   VALUES (bk, s_prod, 'Production', 'other', '18:00', '22:00') RETURNING id INTO a_prod;
-  IF (SELECT pay_override_mode FROM booking_staff_assignments WHERE id = a_prod) IS DISTINCT FROM 'hourly'
-     OR (SELECT pay_hourly_rate FROM booking_staff_assignments WHERE id = a_prod) IS DISTINCT FROM 50.00 THEN
-    RAISE EXCEPTION 'FAIL S4 production default rate not stamped'; END IF;
+  IF (SELECT pay_override_mode FROM booking_staff_assignments WHERE id = a_prod) IS NOT NULL
+     OR (SELECT pay_hourly_rate FROM booking_staff_assignments WHERE id = a_prod) IS NOT NULL THEN
+    RAISE EXCEPTION 'FAIL S4 a rate was stamped on the assignment'; END IF;
   r := booking_readiness(bk);
   SELECT string_agg(e->>'code', ',' ORDER BY e->>'code') INTO codes FROM jsonb_array_elements(r->'unmet') e;
   IF codes <> 'no_staff,staff_pending' OR r->'unmet'->0->'roles' <> '["cleaning"]'::jsonb THEN
@@ -201,6 +203,19 @@ BEGIN
   IF NOT (r->>'ready')::boolean OR lc <> 'pre_event_ready' THEN
     RAISE EXCEPTION 'FAIL S14 external without cleaner: lc=% r=%', lc, r; END IF;
   log := log || 'S14 ';
+
+  -- S15 (1dfqjx6y5nt, 2026-12-07) the admin lowers the person's rate on the
+  -- Staff page before the job: payroll pays the new rate, nothing stamped.
+  SELECT id INTO a_x FROM booking_staff_assignments WHERE booking_id = bx AND staff_id = s_prod;
+  IF (SELECT pay_override_mode FROM booking_staff_assignments WHERE id = a_x) IS NOT NULL THEN
+    RAISE EXCEPTION 'FAIL S15 rate stamped on insert'; END IF;
+  UPDATE staff_members SET hourly_rate = 40 WHERE id = s_prod;
+  UPDATE booking_staff_assignments SET scheduled_start_time = '18:00', scheduled_end_time = '22:00' WHERE id = a_x;
+  UPDATE booking_staff_assignments SET status = 'completed' WHERE id = a_x;
+  SELECT count(*), sum(amount), max(rate) INTO n, amt, descr FROM staff_payroll_items WHERE assignment_id = a_x;
+  IF n <> 1 OR amt <> 160.00 OR descr::numeric <> 40 THEN
+    RAISE EXCEPTION 'FAIL S15 staff rate change not applied: n=% amt=% rate=%', n, amt, descr; END IF;
+  log := log || 'S15 ';
 
   RAISE EXCEPTION 'STAFFING_SCENARIOS_PASS %', log;
 END

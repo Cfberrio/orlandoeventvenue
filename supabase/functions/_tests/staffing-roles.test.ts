@@ -49,10 +49,21 @@ describe("readiness: staffing per booking", () => {
 describe("assignment pay rates", () => {
   const guard = section("FUNCTION public.trg_guard_pay_override", "DROP TRIGGER IF EXISTS trg_guard_pay_override");
 
-  it("a producer on a Production job is stamped at $50/h when assigned", () => {
-    expect(guard).toMatch(/NEW\.assignment_role = 'Production'/);
-    expect(guard).toMatch(/v_pay_type = 'hourly' THEN\s+NEW\.pay_override_mode := 'hourly';\s+NEW\.pay_hourly_rate := 50\.00;/);
+  it("the guard trigger fires on insert and update", () => {
     expect(mig).toMatch(/BEFORE INSERT OR UPDATE ON public\.booking_staff_assignments\s+FOR EACH ROW EXECUTE FUNCTION public\.trg_guard_pay_override\(\)/);
+  });
+
+  // 1dfqjx6y5nt (Luis, 2026-12-07): the rate on the Staff page is what payroll
+  // pays. The old $50/h stamp on Production jobs overrode it.
+  it("a new assignment is not stamped with a fixed rate; the person's Staff-page rate applies", () => {
+    const fix = read("supabase/migrations/20261207150000_staff_rate_is_source_of_truth.sql");
+    const fn = fix.slice(fix.indexOf("CREATE OR REPLACE FUNCTION public.trg_guard_pay_override"));
+    expect(fn).not.toMatch(/50\.00/);
+    expect(fn).not.toMatch(/NEW\.pay_override_mode := 'hourly'/);
+    expect(fn).toMatch(/AND NEW\.pay_hourly_rate IS NULL AND NEW\.pay_label IS NULL THEN\s+-- [^\n]*\n\s+RETURN NEW;/);
+    // the office-only and RPC-only guards are kept
+    expect(fn).toMatch(/NOT public\._is_admin_or_service\(\) THEN\s+RAISE EXCEPTION 'only the office can set pay on an assignment'/);
+    expect(fn).toMatch(/RAISE EXCEPTION 'pay overrides change only through admin_set_assignment_pay'/);
   });
 
   it("only admin/service may insert an assignment carrying its own pay; updates go through the RPC", () => {

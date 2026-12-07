@@ -2,9 +2,9 @@
 // - The office picks the roles this event needs, or "No staff needed". The DB
 //   readiness rule (evaluate_booking_readiness) then asks for one accepted
 //   person per required role; with nothing picked it keeps the old rule.
-// - Each assignment shows what it will pay. A producer on a Production job
-//   starts at $50/h (stamped by the DB when assigned); the office can change the
-//   rate and the label until the pay line is paid.
+// - Each assignment shows what it will pay: the person's rate from the Staff
+//   page, unless the office sets another rate on this job (allowed until the
+//   pay line is paid).
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Pencil } from "lucide-react";
@@ -19,7 +19,6 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { invalidateBookingLifecycle, useBookingStaffAssignments, type StaffAssignment } from "@/hooks/useAdminData";
 import {
-  PRODUCTION_DEFAULT_RATE,
   STAFF_ROLE_OPTIONS,
   assignmentRoleLabel,
   describeAssignmentPay,
@@ -124,7 +123,9 @@ export default function BookingStaffingCard({ bookingId }: { bookingId: string }
 
   const openPay = (a: StaffAssignment) => {
     setEditing(a);
-    setRate(a.pay_hourly_rate != null ? String(a.pay_hourly_rate) : String(PRODUCTION_DEFAULT_RATE));
+    // Start from the job's own rate, else the person's rate on the Staff page.
+    const staffRate = Number(a.staff_member?.hourly_rate ?? 0);
+    setRate(a.pay_hourly_rate != null ? String(a.pay_hourly_rate) : staffRate > 0 ? String(staffRate) : "");
     setLabel(a.pay_label ?? "");
   };
 
@@ -254,8 +255,8 @@ export default function BookingStaffingCard({ bookingId }: { bookingId: string }
           <DialogHeader>
             <DialogTitle>Hourly rate for this job</DialogTitle>
             <DialogDescription>
-              {editing?.staff_member?.full_name} · {assignmentRoleLabel(editing?.assignment_role, editing?.assignment_type)}. Pay = hours worked × this rate. You can change it
-              until the pay line is marked paid.
+              {editing?.staff_member?.full_name} · {assignmentRoleLabel(editing?.assignment_role, editing?.assignment_type)}. Pay = hours worked × this rate, for this job only.
+              The person's usual rate is set on the Staff page. You can change it until the pay line is marked paid.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">

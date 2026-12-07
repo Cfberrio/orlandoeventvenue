@@ -11,10 +11,28 @@ import { Users, Plus, Edit, Filter } from "lucide-react";
 import { useStaffMembers, useCreateStaffMember, useUpdateStaffMember } from "@/hooks/useAdminData";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
-import { PAYROLL_TYPES, payExplanation, rateField, staffPayValues, staffRoleOptions, validateStaffPay, type PayrollType } from "@/lib/staffPay";
+import {
+  PAYROLL_TYPES,
+  payExplanation,
+  rateField,
+  staffPayNeedsAttention,
+  staffPaySummary,
+  staffPayValues,
+  staffRoleOptions,
+  validateStaffPay,
+  type PayrollType,
+} from "@/lib/staffPay";
+import { ASSIGNMENT_ROLE_OPTIONS, assignmentRoleLabel } from "@/lib/staffingRoles";
 import { staffSaveErrorMessage } from "@/lib/staffForm";
 
-const staffRoles = ["Custodial", "Production", "Assistant", "Bar Vendor"];
+// Stored values stay Custodial / Bar Vendor (payroll, portal, reminders and GHL
+// key on them); the office reads the same labels as everywhere else:
+// Production · Cleaning · Assistant · Bartender (ClickUp 1dfqjx6y5nt).
+const staffRoles = ASSIGNMENT_ROLE_OPTIONS.map((o) => o.value);
+const roleText = (role: string) => assignmentRoleLabel(role);
+
+const PAY_HELP =
+  "Payroll uses the pay set here. Change it any time: it applies to every job completed from now on. Pay lines already built or paid do not change. A rate set on one booking (Staff tab → Rate) wins for that job.";
 
 export default function Staff() {
   const { toast } = useToast();
@@ -133,7 +151,12 @@ export default function Staff() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-4">
-        <h1 className="text-2xl font-bold text-foreground">Staff</h1>
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Staff</h1>
+          <p className="text-sm text-muted-foreground max-w-2xl">
+            Each person's role and pay. {PAY_HELP}
+          </p>
+        </div>
         <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
           <DialogTrigger asChild>
             <Button onClick={resetForm}>
@@ -167,7 +190,7 @@ export default function Staff() {
                   <SelectContent>
                     {staffRoles.map((role) => (
                       <SelectItem key={role} value={role}>
-                        {role.replace(/_/g, " ")}
+                        {roleText(role)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -197,6 +220,7 @@ export default function Staff() {
               <p className="text-xs text-muted-foreground">
                 {payExplanation(formPayType, formRole, formRate ? Number(formRate) : null)}
               </p>
+              <p className="text-xs text-muted-foreground">{PAY_HELP}</p>
               <div className="flex items-center gap-2">
                 <Checkbox checked={formActive} onCheckedChange={(c) => setFormActive(!!c)} />
                 <label className="text-sm">Active</label>
@@ -229,7 +253,7 @@ export default function Staff() {
                   <SelectItem value="all">All roles</SelectItem>
                   {staffRoles.map((role) => (
                     <SelectItem key={role} value={role}>
-                      {role.replace(/_/g, " ")}
+                      {roleText(role)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -286,18 +310,12 @@ export default function Staff() {
                     <TableCell>{staff.email || "-"}</TableCell>
                     <TableCell>{staff.phone || "-"}</TableCell>
                     <TableCell>
-                      <Badge variant="outline">{staff.role.replace(/_/g, " ")}</Badge>
+                      <Badge variant="outline">{roleText(staff.role)}</Badge>
                     </TableCell>
                     <TableCell className="text-sm">
-                      {staff.payroll_type === "hourly" ? (
-                        `$${Number(staff.hourly_rate ?? 0).toFixed(2)}/h`
-                      ) : staff.payroll_type === "per_assignment" ? (
-                        staff.role === "Bar Vendor" || (staff.role === "Assistant" && Number(staff.hourly_rate ?? 0) > 0)
-                          ? `$${Number(staff.hourly_rate ?? 0).toFixed(2)} per event`
-                          : "Per event"
-                      ) : (
-                        <span className="text-amber-600">Not paid</span>
-                      )}
+                      <span className={staffPayNeedsAttention(staff.payroll_type, staff.role, staff.hourly_rate) ? "text-amber-600" : undefined}>
+                        {staffPaySummary(staff.payroll_type, staff.role, staff.hourly_rate)}
+                      </span>
                     </TableCell>
                     <TableCell>
                       <Badge variant={staff.is_active ? "default" : "secondary"}>
@@ -338,8 +356,7 @@ export default function Staff() {
                                 <SelectContent>
                                   {staffRoleOptions(staffRoles, formRole).map((role) => (
                                     <SelectItem key={role} value={role}>
-                                      {role.replace(/_/g, " ")}
-                                      {!staffRoles.includes(role) && " (old role: pick Custodial or another)"}
+                                      {staffRoles.includes(role) ? roleText(role) : `${role} (old role: pick Cleaning or another)`}
                                     </SelectItem>
                                   ))}
                                 </SelectContent>
@@ -369,6 +386,7 @@ export default function Staff() {
                             <p className="text-xs text-muted-foreground">
                               {payExplanation(formPayType, formRole, formRate ? Number(formRate) : null)}
                             </p>
+                            <p className="text-xs text-muted-foreground">{PAY_HELP}</p>
                             <div className="flex items-center gap-2">
                               <Checkbox checked={formActive} onCheckedChange={(c) => setFormActive(!!c)} />
                               <label className="text-sm">Active</label>

@@ -96,3 +96,28 @@ export function staffPayValues(input: StaffPayInput): { payroll_type: PayrollTyp
 export function staffRoleOptions(base: readonly string[], current: string | null | undefined): string[] {
   return current && !base.includes(current) ? [...base, current] : [...base];
 }
+
+/**
+ * One line for the Staff table: how this person is paid (Luis, 2026-12-07:
+ * "a list of people with their role and their pay: rate, hourly or flat").
+ * Mirrors populate_staff_payroll_items, same as payExplanation.
+ */
+export function staffPaySummary(payrollType: string | null | undefined, role: string, rate: number | string | null | undefined): string {
+  const n = Number(rate ?? 0);
+  if (payrollType === "hourly") return n > 0 ? `Hourly · $${n.toFixed(2)}/h` : "Hourly · no rate set";
+  if (payrollType === "per_assignment") {
+    if (role === "Bar Vendor") return n > 0 ? `Flat · $${n.toFixed(2)} per event` : "Flat · no fee set";
+    if (role === "Assistant") return `Flat · $${(n > 0 ? n : ASSISTANT_DEFAULT_FEE).toFixed(2)} per event`;
+    if (role === "Custodial") return "Flat · by cleaning type ($40/$80/$150)";
+    return "Per event · no rule for this role";
+  }
+  return "Not paid through payroll";
+}
+
+/** True when the pay line would come out at $0 or missing: the table flags it. */
+export function staffPayNeedsAttention(payrollType: string | null | undefined, role: string, rate: number | string | null | undefined): boolean {
+  const n = Number(rate ?? 0);
+  if (payrollType === "hourly") return !(n > 0);
+  if (payrollType === "per_assignment") return role === "Bar Vendor" ? !(n > 0) : !PER_EVENT_ROLES.includes(role);
+  return true;
+}

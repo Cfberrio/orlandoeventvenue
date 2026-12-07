@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { payExplanation, rateField, staffPayValues, staffRoleOptions, validateStaffPay } from "./staffPay";
+import {
+  payExplanation,
+  rateField,
+  staffPayNeedsAttention,
+  staffPaySummary,
+  staffPayValues,
+  staffRoleOptions,
+  validateStaffPay,
+} from "./staffPay";
 
 describe("staff pay (E-5)", () => {
   it("asks for a rate only where payroll reads it", () => {
@@ -55,5 +63,25 @@ describe("staff pay (E-5)", () => {
     expect(validateStaffPay({ payrollType: "per_assignment", role: "Production", rate: "" })).toMatch(/choose Hourly/);
     expect(validateStaffPay({ payrollType: "per_assignment", role: "Assistant", rate: "" })).toBeNull();
     expect(validateStaffPay({ payrollType: "per_assignment", role: "Assistant", rate: "-5" })).toMatch(/flat fee/);
+  });
+});
+
+describe("Staff table pay line (1dfqjx6y5nt)", () => {
+  it("says hourly or flat, with the rate payroll will use", () => {
+    expect(staffPaySummary("hourly", "Bar Vendor", "50")).toBe("Hourly · $50.00/h");
+    expect(staffPaySummary("hourly", "Production", 40)).toBe("Hourly · $40.00/h");
+    expect(staffPaySummary("per_assignment", "Bar Vendor", 175)).toBe("Flat · $175.00 per event");
+    expect(staffPaySummary("per_assignment", "Assistant", 0)).toBe("Flat · $80.00 per event");
+    expect(staffPaySummary("per_assignment", "Custodial", 0)).toMatch(/by cleaning type/);
+    expect(staffPaySummary("none", "Assistant", 0)).toBe("Not paid through payroll");
+  });
+
+  it("flags settings that would pay $0 or nothing", () => {
+    expect(staffPayNeedsAttention("hourly", "Production", 0)).toBe(true);
+    expect(staffPayNeedsAttention("hourly", "Production", "50")).toBe(false);
+    expect(staffPayNeedsAttention("per_assignment", "Bar Vendor", 0)).toBe(true);
+    expect(staffPayNeedsAttention("per_assignment", "Custodial", 0)).toBe(false);
+    expect(staffPayNeedsAttention("per_assignment", "Production", 0)).toBe(true);
+    expect(staffPayNeedsAttention("none", "Assistant", 0)).toBe(true);
   });
 });
