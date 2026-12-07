@@ -347,3 +347,37 @@ export function useStaffPaidAddons(bookingId: string | undefined) {
     },
   });
 }
+
+// Live Workshop (ClickUp 1dfqjx6y5d8): the producer answers the client's
+// production survey: can do + cost per hour, or can't do + why. The RPC
+// accepts the Production assignee on the booking, or an admin recording it.
+export function useSetProductionReview() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({
+      bookingId,
+      decision,
+      reason,
+      costPerHour,
+    }: {
+      bookingId: string;
+      decision: "can_do" | "cannot_do";
+      reason: string;
+      costPerHour: number | null;
+    }) => {
+      const { data, error } = await staffRpc("staff_set_production_review", {
+        p_booking_id: bookingId,
+        p_decision: decision,
+        p_reason: reason.trim() || null,
+        p_cost_per_hour: decision === "can_do" ? costPerHour : null,
+      });
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["staff-booking-detail", vars.bookingId] });
+      queryClient.invalidateQueries({ queryKey: ["production-review", vars.bookingId] });
+    },
+  });
+}

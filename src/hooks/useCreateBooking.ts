@@ -1,8 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
 import { BookingFormData } from "@/pages/Book";
 import { format, parseISO, isWithinInterval } from "date-fns";
 import { DAILY_END_TIME, DAILY_START_TIME } from "@/lib/dailyWindow";
+import { isAcknowledged, surveyForBooking } from "@/lib/productionSurvey";
 
 interface CreateBookingResult {
   bookingId: string;
@@ -59,6 +61,9 @@ export const useCreateBooking = () => {
       if (!formData.signature) throw new Error("Signature is required");
       if (!formData.initials) throw new Error("Initials are required");
       if (!formData.signerName) throw new Error("Signer name is required");
+      if (formData.package === "workshop" && !isAcknowledged(formData.productionSurvey)) {
+        throw new Error("Please confirm the production price note in the Add-Ons step");
+      }
 
       // Get the WEBSITE_FULL_FLOW policy for website bookings
       const { data: policyData, error: policyError } = await supabase
@@ -240,6 +245,9 @@ export const useCreateBooking = () => {
         license_front_path: formData.licenseFrontPath || null,
         license_back_path: formData.licenseBackPath || null,
         policy_id: policyData.id,
+        // Live Workshop production survey (1dfqjx6y5d8). NULL for every other
+        // package, which also clears it if a pending booking switched away.
+        production_survey: surveyForBooking(formData.package, formData.productionSurvey) as unknown as Json | null,
       };
 
       // If a pending booking already exists for this email+date, update it instead of creating a duplicate

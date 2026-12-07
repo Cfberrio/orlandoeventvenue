@@ -28,6 +28,14 @@ const ALLOWLIST = {
     "matches the Spanish quoted-reply header of inbound email; it parses Spanish, it never renders it",
   "supabase/functions/ghl-sms-draft/index.ts":
     "matches the Spanish quoted-reply header of inbound messages; it parses Spanish, it never renders it",
+  // Live Workshop survey (ClickUp 1dfqjx6y5d8): the task asks for the producer
+  // view in Spanish (Pablo and Giezer). Clients and admins get the English
+  // labels from the same question list; the ES text only renders with lang="es".
+  "src/lib/productionSurvey.ts":
+    "bilingual question list; Spanish renders only in the producer's staff-portal card (task 1dfqjx6y5d8)",
+  "src/lib/productionSurvey.test.ts": "asserts the Spanish producer labels of productionSurvey.ts",
+  "src/components/production/ProductionSurveyCard.tsx":
+    "producer card is Spanish in the staff portal (lang=\"es\"), English in admin (task 1dfqjx6y5d8)",
 };
 
 const WORDS = [

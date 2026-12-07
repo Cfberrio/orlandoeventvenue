@@ -3,6 +3,7 @@
 // (supabase/migrations/20261130180000_staff_booking_rpcs.sql) and the merge of
 // the booking row with its paid add-on invoices.
 
+import { normalizeProductionSurvey, normalizeReview } from "@/lib/productionSurvey";
 import { higherPackage, packageIncludes, getPackage, type PackageKey } from "./packageCatalog";
 import type { PrepSources } from "./tableclothPrep";
 
@@ -142,6 +143,11 @@ export interface StaffBookingDetail {
   /** Since 20261202120000; older payloads omit them. */
   pending_addons?: StaffPendingAddon[];
   prep_checks?: StaffPrepCheck[];
+  /** Since 20261207120000 (Live Workshop survey, 1dfqjx6y5d8). */
+  production_survey?: unknown;
+  can_review_production?: boolean;
+  /** Only sent to Production assignees (it carries a price). */
+  production_review?: unknown;
 }
 
 export interface StaffPackageWindow {
@@ -313,6 +319,9 @@ export function flattenStaffBookingDetail(detail: StaffBookingDetail) {
     paid_addons: detail.paid_addons ?? [],
     pending_addons: detail.pending_addons ?? [],
     prep_checks: detail.prep_checks ?? [],
+    production_survey: normalizeProductionSurvey(detail.production_survey),
+    can_review_production: detail.can_review_production === true,
+    production_review: normalizeReview(detail.production_review),
   };
 }
 

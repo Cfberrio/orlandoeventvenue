@@ -7,6 +7,7 @@ import { EventCloseCard } from "@/components/admin/EventCloseCard";
 import { RescheduleReviewCards } from "@/components/admin/RescheduleReviewCards";
 import { EditServicesCard } from "@/components/admin/EditServicesDialog";
 import AdminPrepCard from "@/components/admin/AdminPrepCard";
+import AdminProductionSurveyCard from "@/components/admin/AdminProductionSurveyCard";
 import { tableclothColorLabel } from "@/lib/tableclothPrep";
 import { amountDue, type ChargeableBooking, type ChargedAddon, formatMoney, paymentRows, totalCharged } from "@/lib/paymentSummary";
 import { supabase } from "@/integrations/supabase/client";
@@ -1182,6 +1183,11 @@ export default function BookingDetail() {
             </Card>
 
             <AdminPrepCard booking={booking as typeof booking & { tablecloth_color?: string | null }} addonInvoices={addonInvoices} />
+
+            <AdminProductionSurveyCard
+              bookingId={booking.id}
+              productionSurvey={(booking as typeof booking & { production_survey?: unknown }).production_survey}
+            />
 
             {/* Production Configuration - Only for External Bookings */}
             {booking.booking_origin === "external" && (

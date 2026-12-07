@@ -14,6 +14,7 @@ import ContactPoliciesStep from "@/components/booking/ContactPoliciesStep";
 import PaymentStep from "@/components/booking/PaymentStep";
 import { PhotoBackdrop } from "@/components/PhotoBand";
 import { canJumpToStep } from "@/lib/bookSteps";
+import type { ProductionSurvey } from "@/lib/productionSurvey";
 import {
   trackAddonsSelected,
   trackBookLandingViewed,
@@ -50,6 +51,8 @@ export interface BookingFormData {
   barGuestCount: number | null;
   barRatePerGuest: number;
   barSubtotal: number;
+  /** Live Workshop only (ClickUp 1dfqjx6y5d8); saved to bookings.production_survey. */
+  productionSurvey?: ProductionSurvey;
   
   // Step 4 (calculated)
   pricing: {

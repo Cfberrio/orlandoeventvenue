@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -13,6 +13,8 @@ import { usePricing } from "@/hooks/usePricing";
 import { useBarPackages, calcBarSubtotal, getBarLabel, getBarRate, BarPackageKey } from "@/hooks/useBarPackages";
 import { Loader2 } from "lucide-react";
 import { isServiceOffered, serviceDescription, serviceLabel } from "@/lib/serviceCatalog";
+import ProductionSurveyForm from "@/components/booking/ProductionSurveyForm";
+import { emptyProductionSurvey, isAcknowledged, normalizeProductionSurvey, type ProductionSurvey } from "@/lib/productionSurvey";
 
 interface AddOnsStepProps {
   data: Partial<BookingFormData>;
@@ -35,6 +37,12 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
   const offersSetup = isServiceOffered(catalog, "setup_breakdown");
   const offersTablecloths = isServiceOffered(catalog, "tablecloth_rental");
   const { packages: barPackages, isLoading: barLoading } = useBarPackages();
+  // Live Workshop production survey (ClickUp 1dfqjx6y5d8): kept when the guest
+  // goes back and forth; only saved on the booking if the package is workshop.
+  const [survey, setSurvey] = useState<ProductionSurvey>(
+    () => normalizeProductionSurvey(data.productionSurvey) ?? emptyProductionSurvey(),
+  );
+  const [surveyAckError, setSurveyAckError] = useState(false);
   // Get booking time constraints
   const getTimeConstraints = () => {
     if (data.bookingType === "daily") {
@@ -137,6 +145,13 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
   );
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
+    const isWorkshop = values.package === "workshop";
+    if (isWorkshop && !isAcknowledged(survey)) {
+      setSurveyAckError(true);
+      document.getElementById("production-survey-ack")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      document.getElementById("ps-ack")?.focus({ preventScroll: true });
+      return;
+    }
     const isBarNone = values.barPackage === "none";
     const rate = isBarNone ? 0 : getBarRate(barPackages, values.barPackage as BarPackageKey);
     const guests = isBarNone ? null : Number(values.barGuestCount) || 0;
@@ -150,6 +165,7 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
       barGuestCount: guests,
       barRatePerGuest: rate,
       barSubtotal: subtotal,
+      productionSurvey: isWorkshop ? normalizeProductionSurvey(survey) ?? undefined : undefined,
     });
     onNext();
   };
@@ -254,6 +270,17 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
               />
             </div>
           </div>
+        )}
+
+        {selectedPackage === "workshop" && (
+          <ProductionSurveyForm
+            value={survey}
+            onChange={(next) => {
+              setSurvey(next);
+              if (next.acknowledgedAt) setSurveyAckError(false);
+            }}
+            ackError={surveyAckError}
+          />
         )}
 
         <div className="space-y-4">
