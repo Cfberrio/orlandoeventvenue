@@ -11,7 +11,8 @@
 --      only when package = 'workshop'. Shape: src/lib/productionSurvey.ts.
 --   2. booking_production_reviews: the producer's answer, one row per booking:
 --      can_do / cannot_do (reason) / cost per hour. Written only through
---      staff_set_production_review: Production staff assigned to the booking,
+--      staff_set_production_review: Production staff assigned to the booking
+--      (public._staff_role_key = 'production', same rule as staffingRoles.ts),
 --      or an admin recording it for them.
 --   3. get_staff_booking_detail also returns production_survey to anyone
 --      assigned (no money in it) and, to Production assignees only,
@@ -125,7 +126,7 @@ BEGIN
     FROM public.booking_staff_assignments a
     WHERE a.booking_id = p_booking_id
       AND a.staff_id = v_staff_id
-      AND a.assignment_role = 'Production'
+      AND public._staff_role_key(a.assignment_role, a.assignment_type) = 'production'
       AND COALESCE(a.status, 'assigned') <> 'cancelled'
       AND a.response_status IS DISTINCT FROM 'rejected'
   ) THEN
@@ -213,7 +214,7 @@ BEGIN
     FROM public.booking_staff_assignments a
     WHERE a.booking_id = p_booking_id
       AND a.staff_id = v_staff_id
-      AND a.assignment_role = 'Production'
+      AND public._staff_role_key(a.assignment_role, a.assignment_type) = 'production'
       AND COALESCE(a.status, 'assigned') <> 'cancelled'
       AND a.response_status IS DISTINCT FROM 'rejected'
   );
