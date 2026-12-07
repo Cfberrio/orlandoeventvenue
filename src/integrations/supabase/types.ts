@@ -1088,6 +1088,76 @@ export type Database = {
           },
         ]
       }
+      booking_production_reviews: {
+        Row: {
+          booking_id: string
+          cost_per_hour: number | null
+          decision: string
+          reason: string | null
+          reviewed_at: string
+          reviewed_by_name: string | null
+          reviewed_by_staff_id: string | null
+          reviewed_by_user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          booking_id: string
+          cost_per_hour?: number | null
+          decision: string
+          reason?: string | null
+          reviewed_at?: string
+          reviewed_by_name?: string | null
+          reviewed_by_staff_id?: string | null
+          reviewed_by_user_id?: string | null
+        }
+        Update: {
+          booking_id?: string
+          cost_per_hour?: number | null
+          decision?: string
+          reason?: string | null
+          reviewed_at?: string
+          reviewed_by_name?: string | null
+          reviewed_by_staff_id?: string | null
+          reviewed_by_user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "booking_production_reviews_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: true
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "booking_production_reviews_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: true
+            referencedRelation: "v_bar_service_bookings"
+            referencedColumns: ["booking_id"]
+          },
+          {
+            foreignKeyName: "booking_production_reviews_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: true
+            referencedRelation: "v_paid_booking_attribution"
+            referencedColumns: ["booking_id"]
+          },
+          {
+            foreignKeyName: "booking_production_reviews_reviewed_by_staff_id_fkey"
+            columns: ["reviewed_by_staff_id"]
+            isOneToOne: false
+            referencedRelation: "booking_custodial_staff"
+            referencedColumns: ["staff_id"]
+          },
+          {
+            foreignKeyName: "booking_production_reviews_reviewed_by_staff_id_fkey"
+            columns: ["reviewed_by_staff_id"]
+            isOneToOne: false
+            referencedRelation: "staff_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       booking_refunds: {
         Row: {
           amount: number
@@ -1525,6 +1595,7 @@ export type Database = {
           policy_id: string
           pre_event_ready: string
           processing_fee_pct: number | null
+          production_survey: Json | null
           required_staff_roles: string[]
           reservation_number: string | null
           series_id: string | null
@@ -1538,7 +1609,6 @@ export type Database = {
           status: Database["public"]["Enums"]["booking_status"]
           stripe_payment_intent_id: string | null
           stripe_session_id: string | null
-          production_survey: Json | null
           tablecloth_color: string | null
           tablecloth_quantity: number
           tablecloths: boolean
@@ -1624,6 +1694,7 @@ export type Database = {
           policy_id: string
           pre_event_ready?: string
           processing_fee_pct?: number | null
+          production_survey?: Json | null
           required_staff_roles?: string[]
           reservation_number?: string | null
           series_id?: string | null
@@ -1637,7 +1708,6 @@ export type Database = {
           status?: Database["public"]["Enums"]["booking_status"]
           stripe_payment_intent_id?: string | null
           stripe_session_id?: string | null
-          production_survey?: Json | null
           tablecloth_color?: string | null
           tablecloth_quantity?: number
           tablecloths?: boolean
@@ -1722,6 +1792,7 @@ export type Database = {
           policy_id?: string
           pre_event_ready?: string
           processing_fee_pct?: number | null
+          production_survey?: Json | null
           required_staff_roles?: string[]
           reservation_number?: string | null
           series_id?: string | null
@@ -1735,7 +1806,6 @@ export type Database = {
           status?: Database["public"]["Enums"]["booking_status"]
           stripe_payment_intent_id?: string | null
           stripe_session_id?: string | null
-          production_survey?: Json | null
           tablecloth_color?: string | null
           tablecloth_quantity?: number
           tablecloths?: boolean
@@ -2547,6 +2617,7 @@ export type Database = {
           recurring_period: string | null
           recurring_send_claimed_at: string | null
           recurring_template_only: boolean
+          series_id: string | null
           stripe_payment_intent_id: string | null
           stripe_session_id: string | null
           subtotal: number | null
@@ -2600,6 +2671,7 @@ export type Database = {
           recurring_period?: string | null
           recurring_send_claimed_at?: string | null
           recurring_template_only?: boolean
+          series_id?: string | null
           stripe_payment_intent_id?: string | null
           stripe_session_id?: string | null
           subtotal?: number | null
@@ -2652,6 +2724,7 @@ export type Database = {
           recurring_period?: string | null
           recurring_send_claimed_at?: string | null
           recurring_template_only?: boolean
+          series_id?: string | null
           stripe_payment_intent_id?: string | null
           stripe_session_id?: string | null
           subtotal?: number | null
@@ -3953,6 +4026,34 @@ export type Database = {
           },
         ]
       }
+      test_bookings_archive: {
+        Row: {
+          archived_at: string
+          booking: NonNullable<Json>
+          booking_id: string
+          reason: string
+          related: NonNullable<Json>
+          reservation_number: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string
+          booking: NonNullable<Json>
+          booking_id: string
+          reason: string
+          related: NonNullable<Json>
+          reservation_number?: string | null
+        }
+        Update: {
+          archived_at?: string
+          booking?: NonNullable<Json>
+          booking_id?: string
+          reason?: string
+          related?: NonNullable<Json>
+          reservation_number?: string | null
+        }
+        Relationships: []
+      }
       tracking_event: {
         Row: {
           anonymous_id: string | null
@@ -4881,6 +4982,10 @@ export type Database = {
         }[]
       }
       admin_create_blocking_booking: { Args: { p: Json }; Returns: Json }
+      admin_create_series_balance_invoice: {
+        Args: { p_booking_id: string }
+        Returns: Json
+      }
       admin_create_services_invoice: {
         Args: { p_review_id: string }
         Returns: Json
@@ -5792,6 +5897,15 @@ export type Database = {
       }
       staff_set_prep_check: {
         Args: { p_booking_id: string; p_done: boolean; p_item: string }
+        Returns: Json
+      }
+      staff_set_production_review: {
+        Args: {
+          p_booking_id: string
+          p_cost_per_hour: number
+          p_decision: string
+          p_reason: string
+        }
         Returns: Json
       }
       staff_submit_cleaning_report: {
