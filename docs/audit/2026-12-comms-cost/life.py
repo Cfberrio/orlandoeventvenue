@@ -4,7 +4,7 @@ H={"Authorization":f"Bearer {T}","Version":"2021-07-28","Accept":"application/js
 def get(p,q):
     u="https://services.leadconnectorhq.com"+p+"?"+urllib.parse.urlencode(q)
     return json.load(urllib.request.urlopen(urllib.request.Request(u,headers=H),timeout=30))
-src=open("/private/tmp/claude-501/s/792000718000/scratchpad/cost-audit/analyze.py").read()
+src=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),"analyze.py")).read()
 exec(src[src.index("GSM ="):src.index("out = collections")])
 OUT=2.72/364+1.93/305; IN=1.85/247; VIN=2.51/228; VOUT=1.99/126; EM=0.06/85
 for cid in sys.argv[1:]:

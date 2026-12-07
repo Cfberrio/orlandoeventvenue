@@ -10,7 +10,7 @@ def segs(b):
     return (1 if n <= 70 else math.ceil(n / 67)), "UCS2", n
 
 RULES = [
-    ("MCTB missed-call text-back", r"just missed your call"),
+    ("MCTB missed-call text-back", r"just missed your call|Sorry I missed your call"),
     ("TC01 tour confirmed (SMS)", r"tour of Orlando Event Venue is confirmed|tour is confirmed for"),
     ("T01/T02 tour reminder (SMS)", r"reminder about your tour|Orlando Event Venue tour is "),
     ("T03 thanks for touring (SMS)", r"thanks for touring"),
@@ -20,7 +20,7 @@ RULES = [
     ("Drip PLAN50 expires tonight (SMS)", r"PLAN50\) expires tonight"),
     ("R7 one week away (SMS)", r"one week away|1 week away"),
     ("R1 event tomorrow / door code (SMS)", r"your event is tomorrow"),
-    ("S04 post-event thank you (SMS)", r"thank you for hosting with us"),
+    ("S04 post-event thank you (SMS)", r"thank you for hosting with us|thanks for hosting with us"),
 ]
 def cls(b):
     for name, rx in RULES:

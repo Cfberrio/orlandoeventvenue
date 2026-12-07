@@ -1,8 +1,12 @@
 import calendar, json, os, sys, time, urllib.request, urllib.parse
 TOKEN = os.environ["GHL_PRIVATE_KEY_OEV"]
 L = "fSCCE6NpjF7cR5GgzIA0"
-START = 1793509200000  # 2026-11-01 00:00 America/New_York (UTC-4)
-END = 1796104800000    # 2026-12-01 00:00 America/New_York (UTC-5)
+# usage: pull.py OUT.json [START_YYYY-MM-DD END_YYYY-MM-DD]  (ET dates, END exclusive; default Nov 2026)
+from datetime import datetime
+from zoneinfo import ZoneInfo
+def et_ms(d): return int(datetime.strptime(d, "%Y-%m-%d").replace(tzinfo=ZoneInfo("America/New_York")).timestamp() * 1000)
+START = et_ms(sys.argv[2]) if len(sys.argv) > 3 else 1793509200000  # 2026-11-01 00:00 ET
+END = et_ms(sys.argv[3]) if len(sys.argv) > 3 else 1796104800000    # 2026-12-01 00:00 ET
 OUT = sys.argv[1]
 H = {"Authorization": f"Bearer {TOKEN}", "Version": "2021-07-28", "Accept": "application/json", "User-Agent": "curl/8.7.1"}
 

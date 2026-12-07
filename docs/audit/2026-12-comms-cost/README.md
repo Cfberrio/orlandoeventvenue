@@ -101,11 +101,46 @@ MCTB proposed copy (158 chars, 1 segment):
 
 Not recommended to cut: calls and manual SMS (real sales conversations, 49% of spend), A2P and the number (compliance / required), caller-name lookup ($0.33, it is how leads get named in GHL), T03 ($0.03).
 
+## Before vs after the changes (added 2026-12-07, Luis's question)
+
+**Which numbers are which:** $17.36, $1.58, $1.09 and $2.88 are all **before**. November ran almost entirely on the old templates. The 11/9 rewrite went live in GHL in stages (tour SMS on 11/23, R7 on 11/28, R1 and S04 on 12/04) and C3 started on 12/05. Of 106 automated November texts, only 7 used the new copy. Jaliyla's and Daniella's lifetime texts were all on the old copy.
+
+`before_after.py` takes November's volumes and prices each automated send twice, once on the old template and once on the current one. Calls, manual texts, inbound texts, fixed costs, webhook runs and AI do not depend on templates, so they stay at the November invoice.
+
+| Measure | Before (old templates) | Nov actual (mix) | After (current templates, projected) |
+|---|---|---|---|
+| Automated SMS chain | $3.42/mo | $3.31 | **$1.85/mo** |
+| OEV comms total | $17.47/mo | $17.36 | **$15.90/mo** (−$1.57, −9%) |
+| Blended per booking (÷11) | $1.59 | $1.58 | **$1.45** |
+| Typical booking (Jaliyla, OEV-9CMUGG) | $1.09 | — | **$0.88** |
+| Most expensive (Daniella) | $2.88 | — | **$2.63** (small drop: most of her cost is calls and texts with Luis) |
+
+Segments per send, before → after: R1 9.5 → 2 · S04 6 → 2 · MCTB 2 → 1.2 · TC01 4 → 1.8 · T01/T02 4 → 2 · R7 3 → 1.8. Unchanged: Kit, drips, T03.
+
+### Confirmation with real December data (Dec 1–7, 227 messages)
+
+| Template | Projected seg/send | Measured Dec | Status |
+|---|---|---|---|
+| R1 | 2 | 2.0 (2 sends) | ✅ matches. **Not 1 segment** as the 12/04 comment said: 155 chars + first name, so 2 segments for any name longer than 5 letters |
+| R7 | 1.8 | 1.0 (2 delivered) | ✅ better |
+| MCTB (C3) | 1.2 | 1.08 (12 sends since 12/05) | ✅ |
+| TC01 / T01-T02 | 1.8 / 2 | 1.5 / 2.0 | ✅ |
+| S04 | 2 | none delivered (2 failed 12/05) | pending |
+
+The full December $/booking comes from the December GHL invoice (By Activity → Orlando Event Venue). Re-run on Jan 2: `pull.py dec.json 2026-12-01 2027-01-01`, `analyze.py`, `before_after.py`.
+
+### Found while re-checking (Dec)
+
+1. **12/05: 3 workflow texts failed** with GHL's generic error "Unable to send message, please contact support!": S04 to Maribel (OEV-E6CHMR) and Tatiana (OEV-KXHDHC), and R7 to Tiffany (OEV-S9F3FS). The same day, 16 manual texts and 1 workflow text went out fine. The contacts have no DND and the API returns no carrier code. The new alert caught all 3 and emailed the office 15 minutes after each one (`sms_failure_alerts`). If it happens again it needs a GHL support ticket.
+2. **The missed-call text goes to booked guests, and nothing throttles it.** 16 of 45 in November (36%), 12 of 19 so far in December. On 12/05, during her event, Maribel got "What date are you considering for your event?" **9 times in 7 minutes** while she was calling about the white tablecloths. Cost is small (~$0.25/mo). The guest experience is the bigger cost.
+3. The classifier missed the new MCTB copy and the new S04 copy. Fixed in `analyze.py`.
+
 ## Re-run next month
 
 ```bash
 set -a; . ./.env; set +a
-SSL_CERT_FILE=/etc/ssl/cert.pem python3 -I docs/audit/2026-12-comms-cost/pull.py /tmp/msgs.json   # edit START/END
+SSL_CERT_FILE=/etc/ssl/cert.pem python3 -I docs/audit/2026-12-comms-cost/pull.py /tmp/msgs.json 2026-12-01 2027-01-01   # ET dates, end exclusive
 python3 -I docs/audit/2026-12-comms-cost/analyze.py /tmp/msgs.json
+python3 -I docs/audit/2026-12-comms-cost/before_after.py /tmp/nov.json /tmp/msgs.json   # before/after per template
 ```
 Invoice lines: GHL agency → Settings → Billing → Wallet & Transactions → By Activity → sub-account Orlando Event Venue → month → Expand all.
