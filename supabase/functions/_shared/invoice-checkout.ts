@@ -112,7 +112,7 @@ export async function createInvoiceCheckout(
   if (invoiceAmountCents < STRIPE_MIN_CENTS) {
     throw new Error("Invoice total must be at least $0.50 to be charged");
   }
-  // Card: the card % (3.75%). ACH: 0.8% max $5. Never a card fee on ACH.
+  // Card: the card % (3.75%). ACH: 1%. Never a card fee on ACH.
   const fee = feeForMethod(method, invoiceAmountCents, cardFeePct);
   const FEE_PCT = fee.feePct;
   const FEE_LABEL = fee.label;
@@ -188,6 +188,8 @@ export async function createInvoiceCheckout(
     payment_type: "standalone_invoice",
     invoice_number: invoice.invoice_number,
     pay_method: method,
+    // The % this session charges, so the receipt names it even after the rate changes.
+    fee_pct: String(FEE_PCT),
   };
 
   const session = await stripe.checkout.sessions.create({

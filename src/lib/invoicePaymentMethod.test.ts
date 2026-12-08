@@ -21,8 +21,9 @@ describe("ACH switch", () => {
     expect(normalizeMode(modeForAchToggle(true))).toBe("choice");
   });
 
-  it("ACH fee is 0.8% capped at $5", () => {
-    expect(achFee(100)).toBe(0.8);
-    expect(achFee(1000)).toBe(5);
+  it("ACH fee is 1% with no cap", () => {
+    expect(achFee(5)).toBe(0.05);
+    expect(achFee(100)).toBe(1);
+    expect(achFee(1000)).toBe(10);
   });
 });

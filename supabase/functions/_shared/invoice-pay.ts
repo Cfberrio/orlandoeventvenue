@@ -157,9 +157,11 @@ export function resolvePayMethod(mode: unknown, requested: unknown): PayMethod |
   return want && allowed.includes(want) ? want : null;
 }
 
-/** Stripe charges OEV 0.8% for ACH Direct Debit, capped at $5. The payer covers exactly that. */
-export const ACH_FEE_PCT = 0.8;
-export const ACH_FEE_CAP_CENTS = 500;
+/**
+ * ACH fee the payer covers: a flat 1% of the invoice, no cap (Luis 2026-12-07,
+ * cap dropped by Cristian 2026-12-08). Stripe charges OEV 0.8% max $5.
+ */
+export const ACH_FEE_PCT = 1;
 
 export interface MethodFee {
   method: PayMethod;
@@ -170,12 +172,16 @@ export interface MethodFee {
 
 /**
  * The fee line for one method. Card: the invoice's card % (3.75% today, from
- * venue_pricing). ACH: 0.8% of the invoice amount, max $5.
+ * venue_pricing). ACH: 1% of the invoice amount, no cap.
  */
+export function achFeeLabel(pct: number): string {
+  return `Bank Transfer Fee (${pct}%)`;
+}
+
 export function feeForMethod(method: PayMethod, invoiceAmountCents: number, cardFeePct: number): MethodFee {
   if (method === "us_bank_account") {
-    const feeCents = Math.min(Math.round(invoiceAmountCents * ACH_FEE_PCT / 100), ACH_FEE_CAP_CENTS);
-    return { method, feePct: ACH_FEE_PCT, feeCents, label: `Bank Transfer Fee (${ACH_FEE_PCT}%, max $5)` };
+    const feeCents = Math.round(invoiceAmountCents * ACH_FEE_PCT / 100);
+    return { method, feePct: ACH_FEE_PCT, feeCents, label: achFeeLabel(ACH_FEE_PCT) };
   }
   const feeCents = Math.round(invoiceAmountCents * cardFeePct / 100);
   return { method, feePct: cardFeePct, feeCents, label: `Processing Fee (${cardFeePct}%)` };

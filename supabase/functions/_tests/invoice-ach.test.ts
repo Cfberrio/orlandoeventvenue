@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  ACH_FEE_CAP_CENTS,
   ACH_FEE_PCT,
   defaultMethodForMode,
   feeForMethod,
@@ -51,24 +50,34 @@ describe("which method a visit charges", () => {
 });
 
 describe("fee matches the method actually used", () => {
-  it("FCG lease $1,000: card $37.50 (3.75%), ACH $5 (0.8% capped)", () => {
+  it("FCG lease $1,000: card $37.50 (3.75%), ACH $10 (1%, no cap)", () => {
     expect(feeForMethod("card", 100000, 3.75).feeCents).toBe(3750);
     const ach = feeForMethod("us_bank_account", 100000, 3.75);
-    expect(ach.feeCents).toBe(ACH_FEE_CAP_CENTS);
+    expect(ACH_FEE_PCT).toBe(1);
+    expect(ach.feeCents).toBe(1000);
     expect(ach.feePct).toBe(ACH_FEE_PCT);
-    expect(ach.label).toBe("Bank Transfer Fee (0.8%, max $5)");
+    expect(ach.label).toBe("Bank Transfer Fee (1%)");
     expect(ach.label).not.toMatch(/Processing Fee/);
   });
 
-  it("ACH under the cap is 0.8%, never the card %", () => {
-    expect(feeForMethod("us_bank_account", 20000, 3.75).feeCents).toBe(160); // $200 → $1.60
-    expect(feeForMethod("us_bank_account", 62500, 3.75).feeCents).toBe(500); // $625 → exactly $5
+  it("ACH is 1% at any size, never the card %, never capped", () => {
+    expect(feeForMethod("us_bank_account", 500, 3.75).feeCents).toBe(5); // $5 test → $0.05
+    expect(feeForMethod("us_bank_account", 20000, 3.75).feeCents).toBe(200); // $200 → $2.00
+    expect(feeForMethod("us_bank_account", 250000, 3.75).feeCents).toBe(2500); // $2,500 → $25
+  });
+
+  it("the session records its ACH % and the receipt reads it from there", () => {
+    const checkout = read("supabase/functions/_shared/invoice-checkout.ts");
+    expect(checkout).toMatch(/fee_pct: String\(FEE_PCT\)/);
+    const wh = read("supabase/functions/stripe-webhook/index.ts");
+    expect(wh).toMatch(/sessionAchFeePct\(obj\.metadata\?\.fee_pct\)/);
+    expect(wh).not.toMatch(/max \$5/);
   });
 
   it("admin preview (src/lib) computes the same numbers as the edge function", () => {
     expect(front.ACH_FEE_PCT).toBe(ACH_FEE_PCT);
-    expect(front.ACH_FEE_CAP * 100).toBe(ACH_FEE_CAP_CENTS);
-    for (const amt of [1, 200, 625, 1000, 1234.56]) {
+    expect("ACH_FEE_CAP" in front).toBe(false);
+    for (const amt of [1, 5, 200, 625, 1000, 1234.56, 2500]) {
       expect(Math.round(front.achFee(amt) * 100)).toBe(feeForMethod("us_bank_account", Math.round(amt * 100), 3.75).feeCents);
     }
   });

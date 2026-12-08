@@ -577,7 +577,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
                 {paymentMode !== "card" && (
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-muted-foreground">
-                      {paymentMode === "choice" ? "If ACH: " : ""}Bank Transfer Fee ({ACH_FEE_PCT}%, max $5)
+                      {paymentMode === "choice" ? "If ACH: " : ""}Bank Transfer Fee ({ACH_FEE_PCT}%)
                     </span>
                     <span className="text-sm">
                       ${achFeeAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -624,7 +624,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
             </div>
             <p className="text-xs text-muted-foreground">
               {isAchOn(paymentMode)
-                ? `The payer chooses card or bank transfer (ACH) on the pay page. ACH fee ${ACH_FEE_PCT}% (max $5) instead of the card fee. ACH takes up to 4 business days; the invoice shows "ACH processing" and is marked paid only when Stripe confirms.`
+                ? `The payer chooses card or bank transfer (ACH) on the pay page. ACH fee ${ACH_FEE_PCT}% instead of the card fee. ACH takes up to 4 business days; the invoice shows "ACH processing" and is marked paid only when Stripe confirms.`
                 : "Off: card only (same as before)."}
             </p>
           </div>

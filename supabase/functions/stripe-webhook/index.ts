@@ -23,6 +23,7 @@ import { withBuild } from "../_shared/build-info.ts";
 import { eventTypeLabel } from "../_shared/event-types.ts";
 import {
   ACH_FEE_PCT,
+  achFeeLabel,
   achSyncEventType,
   invoiceWebhookAction,
   parsePayMethod,
@@ -347,6 +348,13 @@ const INVOICE_READ_COLUMNS =
 // deno-lint-ignore no-explicit-any
 type InvoiceRow = Record<string, any>;
 
+// The ACH % the session itself charged (metadata.fee_pct); sessions opened
+// before that key existed fall back to the current rate.
+function sessionAchFeePct(raw: unknown): number {
+  const n = Number(raw);
+  return raw != null && raw !== "" && Number.isFinite(n) && n >= 0 ? n : ACH_FEE_PCT;
+}
+
 function isStandaloneInvoiceEvent(event: Stripe.Event): boolean {
   if (!STANDALONE_INVOICE_EVENTS.has(event.type)) return false;
   // deno-lint-ignore no-explicit-any
@@ -477,7 +485,7 @@ async function sendStandaloneInvoicePaidEmails(inv0: InvoiceRow, invoiceId: stri
       if (feeAmt > 0) {
         receiptRows.push([
                 paidVia === "us_bank_account"
-                  ? `Bank Transfer Fee (${feePct}%, max $5)`
+                  ? achFeeLabel(feePct)
                   : `Processing Fee (${feePct}%)`,
                 `$${feeAmt.toFixed(2)}`,
               ]);
@@ -691,7 +699,7 @@ async function handleStandaloneInvoiceEvent(event: Stripe.Event): Promise<Respon
       total_charged: chargedCents / 100,
       processing_fee: (chargedCents - amountCents) / 100,
       processing_fee_pct: paidVia === "us_bank_account"
-        ? ACH_FEE_PCT
+        ? sessionAchFeePct(obj.metadata?.fee_pct)
         : Number(inv.card_fee_pct ?? inv.processing_fee_pct ?? 3.5),
     }
     : {};

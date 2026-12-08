@@ -25,7 +25,7 @@ interface PayResponse {
 const METHOD_COPY: Record<PayMethod, { title: string; detail: string; Icon: typeof CreditCard }> = {
   us_bank_account: {
     title: "Pay by bank transfer (ACH)",
-    detail: "From a US bank account. 0.8% fee, max $5. Usually clears in about 4 business days.",
+    detail: "From a US bank account. 1% fee. Usually clears in about 4 business days.",
     Icon: Landmark,
   },
   card: {

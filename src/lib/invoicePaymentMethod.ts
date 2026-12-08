@@ -1,5 +1,5 @@
 // Card or ACH for standalone invoices (ClickUp 1dfqjx6y59h).
-// Mirrors supabase/functions/_shared/invoice-pay.ts (feeForMethod, ACH_FEE_*);
+// Mirrors supabase/functions/_shared/invoice-pay.ts (feeForMethod, ACH_FEE_PCT);
 // supabase/functions/_tests/invoice-ach.test.ts keeps the two in step.
 
 export type PaymentMethodMode = "card" | "ach" | "choice";
@@ -12,8 +12,7 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethodMode, string> = {
   choice: "Payer's choice (card or ACH)",
 };
 
-export const ACH_FEE_PCT = 0.8;
-export const ACH_FEE_CAP = 5;
+export const ACH_FEE_PCT = 1;
 
 export function normalizeMode(raw: unknown): PaymentMethodMode {
   return raw === "ach" || raw === "choice" ? raw : "card";
@@ -38,5 +37,5 @@ export function cardFee(amount: number, cardFeePct: number): number {
 }
 
 export function achFee(amount: number): number {
-  return Math.min(round2(amount * ACH_FEE_PCT / 100), ACH_FEE_CAP);
+  return round2(amount * ACH_FEE_PCT / 100);
 }
