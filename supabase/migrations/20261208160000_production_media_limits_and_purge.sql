@@ -112,8 +112,12 @@ $function$;
 REVOKE ALL ON FUNCTION public.production_media_purge_candidates(interval, integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.production_media_purge_candidates(interval, integer) TO service_role;
 
--- Called after the Storage API removed p_paths: drops their registry rows and
--- stamps the schedule. Only paths that belong to the booking are touched.
+-- Called after the Storage API removed p_paths: drops their registry rows,
+-- removes those files from the schedule items and stamps the schedule. Only
+-- paths that belong to the booking are touched.
+-- The items must lose the files too: production_schedule_save refuses any
+-- file path that is not in production_media, so a purged booking moved to a
+-- later date could not be saved at all.
 -- Idempotent: a second call with the same paths deletes nothing and adds 0.
 CREATE OR REPLACE FUNCTION public.production_media_mark_purged(p_booking_id uuid, p_paths text[])
 RETURNS integer
@@ -132,6 +136,27 @@ BEGIN
     RETURNING size_bytes
   )
   SELECT count(*), COALESCE(sum(size_bytes), 0) INTO v_count, v_bytes FROM gone;
+
+  UPDATE public.production_schedules s
+     SET items = (
+       SELECT COALESCE(jsonb_agg(
+                CASE WHEN jsonb_typeof(t.it -> 'files') = 'array' THEN
+                  jsonb_set(t.it, '{files}', (
+                    SELECT COALESCE(jsonb_agg(f.v ORDER BY f.n), '[]'::jsonb)
+                      FROM jsonb_array_elements(t.it -> 'files') WITH ORDINALITY AS f(v, n)
+                     WHERE NOT (COALESCE(f.v ->> 'path', '') = ANY (p_paths))
+                  ))
+                ELSE t.it END
+                ORDER BY t.ord), '[]'::jsonb)
+         FROM jsonb_array_elements(s.items) WITH ORDINALITY AS t(it, ord)
+     )
+   WHERE s.booking_id = p_booking_id
+     AND EXISTS (
+       SELECT 1
+         FROM jsonb_array_elements(s.items) i,
+              jsonb_array_elements(CASE WHEN jsonb_typeof(i -> 'files') = 'array' THEN i -> 'files' ELSE '[]'::jsonb END) f
+        WHERE f ->> 'path' = ANY (p_paths)
+     );
 
   IF v_count > 0 THEN
     UPDATE public.production_schedules
