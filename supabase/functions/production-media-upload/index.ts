@@ -8,7 +8,7 @@
 //   3. the path is registered in production_media BEFORE the URL is handed
 //      out, so production_schedule_save only accepts registered paths;
 //   4. a signed upload URL (2 hours) is returned. The browser PUTs the file
-//      straight to Storage: 500 MB files never pass through this function.
+//      straight to Storage: 2 GB files never pass through this function.
 //
 // Public at the gateway (verify_jwt = false): the token check is the gate.
 
@@ -28,9 +28,9 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const MESSAGES: Record<string, string> = {
   unsupported_type: "That file type isn't supported. Use MP4/MOV video, PDF or PowerPoint slides, PNG/JPG images, or MP3/WAV audio.",
   empty_file: "That file looks empty. Please try another one.",
-  file_too_large: "That file is over 500 MB. Please compress it, or paste a YouTube or Google Drive link instead.",
+  file_too_large: "That file is over 2 GB. Please compress it, or paste a YouTube or Google Drive link instead.",
   too_many_files: "You've reached the upload limit for this event. Paste links for anything else, or contact us.",
-  quota_exceeded: "You've reached the 5 GB upload limit for this event. Paste YouTube or Google Drive links for anything else.",
+  quota_exceeded: "You've reached the 10 GB upload limit for this event. Paste YouTube or Google Drive links for anything else.",
 };
 
 function json(body: unknown, status = 200): Response {

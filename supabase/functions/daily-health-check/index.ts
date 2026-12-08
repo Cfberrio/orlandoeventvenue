@@ -718,6 +718,36 @@ serve(async (req) => {
     if (pruneError) console.log(`[WARN] Could not prune old client_errors: ${pruneError.message}`);
 
     // =====================================================
+    // 7f. Production Schedule uploads not deleted after the event
+    // =====================================================
+    // production-media-purge (pg_cron, daily) deletes guest uploads 4 hours
+    // after the event, and the page tells guests it does. The cron does not
+    // read the response, so a failing purge would only show up here.
+    const { data: overdueMedia, error: overdueMediaError } = await supabase.rpc("production_media_overdue");
+    if (overdueMediaError) {
+      console.log(`[MEDIUM] Could not check production media purge: ${overdueMediaError.message}`);
+      issues.push({
+        type: "production_media_purge_check_failed",
+        severity: "MEDIUM",
+        count: 1,
+        description: `Could not check that Production Schedule uploads are deleted after events: ${overdueMediaError.message}`,
+      });
+    } else {
+      const row = (Array.isArray(overdueMedia) ? overdueMedia[0] : overdueMedia) as
+        | { files: number; bookings: number; reservation_numbers: string[] | null }
+        | null;
+      if (row && Number(row.files) > 0) {
+        console.log(`[HIGH] ${row.files} production upload(s) still stored 2+ days after the event`);
+        issues.push({
+          type: "production_media_not_purged",
+          severity: "HIGH",
+          count: Number(row.files),
+          description: `${row.files} Production Schedule file(s) from ${row.bookings} past event(s) are still stored 2+ days after the event (${(row.reservation_numbers ?? []).join(", ")}). Guests are told files are deleted after the event. Check the production-media-purge logs and the pg_cron job "production-media-purge".`,
+        });
+      }
+    }
+
+    // =====================================================
     // 8. Send alert email if issues found
     // =====================================================
     if (issues.length > 0) {

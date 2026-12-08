@@ -183,3 +183,6 @@ verify_jwt = false
 
 [functions.production-media-upload]
 verify_jwt = false
+
+[functions.production-media-purge]
+verify_jwt = false

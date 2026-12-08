@@ -227,8 +227,14 @@ export function buildProductionRequestEmail(i: ProductionEmailInput): { subject:
 // ---------------------------------------------------------------------------
 // Upload rules (shared with the page through src/lib/productionSchedule.ts)
 // ---------------------------------------------------------------------------
-export const PRODUCTION_MAX_FILE_BYTES = 500 * 1024 * 1024;
+// Luis 2026-12-08 "as high as we can hold", Cristian chose 2 GB: Lovable
+// Cloud's project-wide upload limit defaults to 2 GB and the browser sends the
+// file in one request with no resume. Per booking: 60 files, 10 GB
+// (claim_production_media_slot). Keep in step with src/lib/productionSchedule.ts
+// and the production-media bucket limit.
+export const PRODUCTION_MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024;
 export const PRODUCTION_MAX_FILES_PER_BOOKING = 60;
+export const PRODUCTION_MAX_BOOKING_BYTES = 10 * 1024 * 1024 * 1024;
 
 export const PRODUCTION_ALLOWED_TYPES: Record<string, string> = {
   "video/mp4": "mp4",
@@ -265,4 +271,53 @@ export function uploadRefusal(input: { contentType: string; size: number; existi
   if (input.size > PRODUCTION_MAX_FILE_BYTES) return "file_too_large";
   if (input.existingFiles >= PRODUCTION_MAX_FILES_PER_BOOKING) return "too_many_files";
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Purge after the event (Luis 2026-12-08: "we don't need to keep any of this
+// content"). production-media-purge deletes every uploaded file of a booking
+// PRODUCTION_PURGE_GRACE_HOURS after its event ends; the daily cron runs at
+// 10:15 UTC, so in practice files go the morning after the event.
+// ---------------------------------------------------------------------------
+export const PRODUCTION_PURGE_GRACE_HOURS = 4;
+/** Storage API remove() takes a list; keep each call small. */
+export const PRODUCTION_PURGE_BATCH = 100;
+
+export interface PurgeCandidate {
+  booking_id: string;
+  path: string;
+  size_bytes: number | string | null;
+}
+
+export interface PurgeBatch {
+  booking_id: string;
+  paths: string[];
+  bytes: number;
+}
+
+/** Groups candidate rows by booking and splits them into Storage-sized batches. */
+export function purgeBatches(rows: PurgeCandidate[], batchSize = PRODUCTION_PURGE_BATCH): PurgeBatch[] {
+  const size = Math.max(1, Math.floor(batchSize));
+  const byBooking = new Map<string, PurgeCandidate[]>();
+  for (const r of rows) {
+    if (!r || typeof r.booking_id !== "string" || typeof r.path !== "string" || !r.path) continue;
+    // Only files under this booking's own folder: a bad row must not reach
+    // another booking's media.
+    if (!r.path.startsWith(`bookings/${r.booking_id}/`)) continue;
+    const list = byBooking.get(r.booking_id) ?? [];
+    if (!list.some((x) => x.path === r.path)) list.push(r);
+    byBooking.set(r.booking_id, list);
+  }
+  const out: PurgeBatch[] = [];
+  for (const [booking_id, list] of byBooking) {
+    for (let i = 0; i < list.length; i += size) {
+      const chunk = list.slice(i, i + size);
+      out.push({
+        booking_id,
+        paths: chunk.map((c) => c.path),
+        bytes: chunk.reduce((n, c) => n + (Number(c.size_bytes) || 0), 0),
+      });
+    }
+  }
+  return out;
 }

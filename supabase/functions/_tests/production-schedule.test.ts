@@ -9,8 +9,13 @@ import {
   productionScheduleUrl,
   safeFileName,
   uploadRefusal,
+  purgeBatches,
+  PRODUCTION_MAX_FILE_BYTES,
+  PRODUCTION_MAX_BOOKING_BYTES,
+  PRODUCTION_PURGE_GRACE_HOURS,
   type ProductionRequestInput,
 } from "../_shared/production-schedule.ts";
+import { readFileSync } from "node:fs";
 
 // 2026-12-02 15:00 UTC = 10:00 AM Orlando
 const NOW = new Date("2026-12-02T15:00:00Z");
@@ -107,9 +112,10 @@ describe("email", () => {
 });
 
 describe("uploads", () => {
-  it("accepts supported types up to 500 MB", () => {
-    expect(uploadRefusal({ contentType: "video/mp4", size: 400 * 1024 * 1024, existingFiles: 0 })).toBeNull();
-    expect(uploadRefusal({ contentType: "video/mp4", size: 501 * 1024 * 1024, existingFiles: 0 })).toBe("file_too_large");
+  it("accepts supported types up to 2 GB", () => {
+    expect(uploadRefusal({ contentType: "video/mp4", size: 1900 * 1024 * 1024, existingFiles: 0 })).toBeNull();
+    expect(uploadRefusal({ contentType: "video/mp4", size: 2 * 1024 * 1024 * 1024, existingFiles: 0 })).toBeNull();
+    expect(uploadRefusal({ contentType: "video/mp4", size: 2 * 1024 * 1024 * 1024 + 1, existingFiles: 0 })).toBe("file_too_large");
     expect(uploadRefusal({ contentType: "text/html", size: 10, existingFiles: 0 })).toBe("unsupported_type");
     expect(uploadRefusal({ contentType: "image/png", size: 0, existingFiles: 0 })).toBe("empty_file");
     expect(uploadRefusal({ contentType: "image/png", size: 10, existingFiles: 60 })).toBe("too_many_files");
@@ -146,5 +152,54 @@ describe("producer reminder", () => {
     expect(isProducerAssignment(a({ assignment_role: "Custodial", assignment_type: "cleaning" }))).toBe(false);
     expect(isProducerAssignment(a({ status: "cancelled" }))).toBe(false);
     expect(isProducerAssignment(a({ response_status: "rejected" }))).toBe(false);
+  });
+});
+
+describe("limits stay in step", () => {
+  const migration = readFileSync("supabase/migrations/20261208160000_production_media_limits_and_purge.sql", "utf8");
+  it("bucket and per-booking quota match the edge constants", () => {
+    expect(PRODUCTION_MAX_FILE_BYTES).toBe(2147483648);
+    expect(PRODUCTION_MAX_BOOKING_BYTES).toBe(10737418240);
+    expect(migration).toContain(`file_size_limit = ${PRODUCTION_MAX_FILE_BYTES}`);
+    expect(migration).toContain(`v_bytes + p_size > ${PRODUCTION_MAX_BOOKING_BYTES}`);
+  });
+  it("purge grace and cron are set", () => {
+    expect(PRODUCTION_PURGE_GRACE_HOURS).toBe(4);
+    expect(migration).toContain("'production-media-purge', '15 10 * * *'");
+    expect(migration).toContain("public._internal_call_headers()");
+  });
+});
+
+describe("purgeBatches", () => {
+  const A = "11111111-1111-1111-1111-111111111111";
+  const B = "22222222-2222-2222-2222-222222222222";
+  it("groups by booking and sums bytes", () => {
+    const out = purgeBatches([
+      { booking_id: A, path: `bookings/${A}/x.mp4`, size_bytes: "100" },
+      { booking_id: B, path: `bookings/${B}/y.pdf`, size_bytes: 5 },
+      { booking_id: A, path: `bookings/${A}/z.png`, size_bytes: 7 },
+    ]);
+    expect(out).toEqual([
+      { booking_id: A, paths: [`bookings/${A}/x.mp4`, `bookings/${A}/z.png`], bytes: 107 },
+      { booking_id: B, paths: [`bookings/${B}/y.pdf`], bytes: 5 },
+    ]);
+  });
+  it("splits big bookings into batches", () => {
+    const rows = Array.from({ length: 5 }, (_, i) => ({ booking_id: A, path: `bookings/${A}/${i}`, size_bytes: 1 }));
+    const out = purgeBatches(rows, 2);
+    expect(out.map((b) => b.paths.length)).toEqual([2, 2, 1]);
+  });
+  it("never touches a path outside the booking folder and drops duplicates", () => {
+    const out = purgeBatches([
+      { booking_id: A, path: `bookings/${B}/other.mp4`, size_bytes: 1 },
+      { booking_id: A, path: `../bookings/${A}/x`, size_bytes: 1 },
+      { booking_id: A, path: "", size_bytes: 1 },
+      { booking_id: A, path: `bookings/${A}/x`, size_bytes: 1 },
+      { booking_id: A, path: `bookings/${A}/x`, size_bytes: 1 },
+    ]);
+    expect(out).toEqual([{ booking_id: A, paths: [`bookings/${A}/x`], bytes: 1 }]);
+  });
+  it("returns nothing for no rows", () => {
+    expect(purgeBatches([])).toEqual([]);
   });
 });

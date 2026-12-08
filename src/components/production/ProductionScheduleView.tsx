@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Loader2, Download, ExternalLink, Volume2, VolumeX, Lightbulb, Phone, StickyNote } from "lucide-react";
+import { Loader2, Download, ExternalLink, Volume2, VolumeX, Lightbulb, Phone, StickyNote, Trash2 } from "lucide-react";
 import {
   formatBytes,
   KIND_META,
@@ -27,6 +27,9 @@ export interface ProductionScheduleRow {
   request_last_sent_at: string | null;
   request_send_count: number;
   updated_at: string;
+  /** Uploaded files were deleted after the event (production-media-purge). */
+  media_purged_at?: string | null;
+  media_purged_count?: number;
 }
 
 export function useProductionSchedule(bookingId: string | undefined, enabled = true) {
@@ -72,10 +75,22 @@ function FileLink({ file }: { file: MomentFile }) {
   );
 }
 
+/** A file that production-media-purge already deleted: name only, no download. */
+function PurgedFile({ file }: { file: MomentFile }) {
+  return (
+    <div className="flex w-full items-center gap-2 rounded-md border border-dashed px-2.5 py-1.5 text-sm text-muted-foreground">
+      <Trash2 className="h-4 w-4 shrink-0" />
+      <span className="min-w-0 flex-1 truncate line-through">{file.name}</span>
+      <span className="shrink-0 text-xs">Deleted after the event</span>
+    </div>
+  );
+}
+
 /** Read-only run of show for the office and the production technician. */
 export default function ProductionScheduleView({ schedule }: { schedule: ProductionScheduleRow }) {
   const items = normalizeMoments(schedule.items);
   const lighting = schedule.lighting_preset as LightingPreset | null;
+  const purged = !!schedule.media_purged_at;
 
   if (schedule.status === "not_started" && items.length === 0) {
     return <p className="text-sm text-muted-foreground">The guest hasn't started the schedule yet.</p>;
@@ -98,6 +113,15 @@ export default function ProductionScheduleView({ schedule }: { schedule: Product
           </a>
         )}
       </div>
+
+      {purged && (
+        <p className="flex items-center gap-2 rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+          <Trash2 className="h-3.5 w-3.5 shrink-0" />
+          Uploaded files were deleted automatically after the event
+          {" "}({new Date(schedule.media_purged_at!).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}).
+          Times, links and notes are kept.
+        </p>
+      )}
 
       {schedule.lighting_notes && (
         <p className="rounded-md bg-muted/60 px-3 py-2 text-sm">
@@ -138,7 +162,7 @@ export default function ProductionScheduleView({ schedule }: { schedule: Product
                   {m.files.length > 0 && (
                     <div className="space-y-1.5 pt-1">
                       {m.files.map((f) => (
-                        <FileLink key={f.path} file={f} />
+                        purged ? <PurgedFile key={f.path} file={f} /> : <FileLink key={f.path} file={f} />
                       ))}
                     </div>
                   )}

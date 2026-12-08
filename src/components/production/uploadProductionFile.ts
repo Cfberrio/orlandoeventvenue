@@ -28,7 +28,7 @@ export async function uploadProductionFile(
     throw new Error("That file type isn't supported. Use MP4/MOV video, PDF or PowerPoint slides, PNG/JPG images, or MP3/WAV audio.");
   }
   if (file.size > MAX_FILE_BYTES) {
-    throw new Error("That file is over 500 MB. Please compress it, or paste a YouTube or Google Drive link instead.");
+    throw new Error("That file is over 2 GB. Please compress it, or paste a YouTube or Google Drive link instead.");
   }
 
   const { data, error } = await supabase.functions.invoke("production-media-upload", {

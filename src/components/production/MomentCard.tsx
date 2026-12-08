@@ -227,7 +227,8 @@ export default function MomentCard({ index, total, moment, token, disabled, onCh
                     choose one
                   </button>
                 </p>
-                <p className="text-xs text-muted-foreground">MP4 · MOV · PDF · PPTX · PNG · JPG · MP3 · WAV — up to 500 MB each, 16:9 looks best</p>
+                <p className="text-xs text-muted-foreground">MP4 · MOV · PDF · PPTX · PNG · JPG · MP3 · WAV — up to 2 GB each, 16:9 looks best</p>
+                <p className="text-xs text-muted-foreground">We delete your files automatically after the event.</p>
                 <input
                   ref={fileInput}
                   type="file"

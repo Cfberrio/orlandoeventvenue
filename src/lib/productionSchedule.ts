@@ -61,7 +61,8 @@ export interface SchedulePayload {
 
 export const MAX_MOMENTS = 40;
 export const MAX_FILES_PER_MOMENT = 10;
-export const MAX_FILE_BYTES = 500 * 1024 * 1024;
+// 2 GB per file, same as PRODUCTION_MAX_FILE_BYTES (edge) and the bucket limit.
+export const MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024;
 
 export const KIND_META: Record<MomentKind, { label: string; hint: string; placeholder: string }> = {
   video: {
