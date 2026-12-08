@@ -3021,6 +3021,9 @@ export type Database = {
           items: NonNullable<Json>
           lighting_notes: string | null
           lighting_preset: string | null
+          media_purged_at: string | null
+          media_purged_bytes: number
+          media_purged_count: number
           request_last_sent_at: string | null
           request_send_count: number
           status: string
@@ -3038,6 +3041,9 @@ export type Database = {
           items?: NonNullable<Json>
           lighting_notes?: string | null
           lighting_preset?: string | null
+          media_purged_at?: string | null
+          media_purged_bytes?: number
+          media_purged_count?: number
           request_last_sent_at?: string | null
           request_send_count?: number
           status?: string
@@ -3054,6 +3060,9 @@ export type Database = {
           items?: NonNullable<Json>
           lighting_notes?: string | null
           lighting_preset?: string | null
+          media_purged_at?: string | null
+          media_purged_bytes?: number
+          media_purged_count?: number
           request_last_sent_at?: string | null
           request_send_count?: number
           status?: string
@@ -5821,6 +5830,26 @@ export type Database = {
       populate_staff_payroll_items: {
         Args: { p_assignment_id: string; p_is_historical?: boolean }
         Returns: undefined
+      }
+      production_media_mark_purged: {
+        Args: { p_booking_id: string; p_paths: string[] }
+        Returns: number
+      }
+      production_media_overdue: {
+        Args: { p_after?: string }
+        Returns: {
+          bookings: number
+          files: number
+          reservation_numbers: string[]
+        }[]
+      }
+      production_media_purge_candidates: {
+        Args: { p_grace?: string; p_limit?: number }
+        Returns: {
+          booking_id: string
+          path: string
+          size_bytes: number
+        }[]
       }
       production_schedule_open: {
         Args: {
