@@ -1,0 +1,36 @@
+# .cursorignore — archivos que Cursor / Grok Build NO debe leer ni indexar.
+# Pedido por Luis (ClickUp 1dfqjx6wguw, 1-dic y 7-dic-2026). Agregado 8-dic-2026.
+# Ojo: Cursor lo aplica "best effort". No bloquea comandos de terminal ni herramientas MCP
+# que el agente decida correr. Por eso los agentes de Cursor solo corren en modo con
+# aprobación de comandos, nunca en auto-run, en este repo.
+
+# Secretos y credenciales
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+**/*secret*.json
+**/*credential*.json
+**/*service-account*.json
+**/.last-token
+
+# Config local de agentes (contiene tokens en allowlists y configs de MCP)
+.claude/settings.local.json
+.claude/settings.local.json.*
+.mcp.json
+.mcp.json.*
+.claude/worktrees/
+
+# Supabase CLI (ref del proyecto y metadata local)
+supabase/.temp/
+
+# Datos de clientes y copias viejas con secretos
+exports/
+archive/
+*.csv
