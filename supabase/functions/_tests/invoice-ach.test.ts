@@ -70,7 +70,7 @@ describe("fee matches the method actually used", () => {
     const checkout = read("supabase/functions/_shared/invoice-checkout.ts");
     expect(checkout).toMatch(/fee_pct: String\(FEE_PCT\)/);
     const wh = read("supabase/functions/stripe-webhook/index.ts");
-    expect(wh).toMatch(/sessionAchFeePct\(obj\.metadata\?\.fee_pct\)/);
+    expect(wh).toMatch(/sessionAchFeePct\(obj\.metadata\?\.fee_pct, inv\.processing_fee_pct\)/);
     expect(wh).not.toMatch(/max \$5/);
   });
 

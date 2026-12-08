@@ -348,11 +348,18 @@ const INVOICE_READ_COLUMNS =
 // deno-lint-ignore no-explicit-any
 type InvoiceRow = Record<string, any>;
 
-// The ACH % the session itself charged (metadata.fee_pct); sessions opened
-// before that key existed fall back to the current rate.
-function sessionAchFeePct(raw: unknown): number {
-  const n = Number(raw);
-  return raw != null && raw !== "" && Number.isFinite(n) && n >= 0 ? n : ACH_FEE_PCT;
+// The ACH % the session itself charged (metadata.fee_pct). Sessions opened
+// before that key existed came from the old rate (0.8%): use the % stored on
+// the row when the session was swapped in, if it is an ACH-sized one.
+function sessionAchFeePct(raw: unknown, storedPct: unknown): number {
+  const pct = (v: unknown) => {
+    const n = Number(v);
+    return v != null && v !== "" && Number.isFinite(n) && n >= 0 ? n : null;
+  };
+  const fromSession = pct(raw);
+  if (fromSession != null) return fromSession;
+  const stored = pct(storedPct);
+  return stored != null && stored <= ACH_FEE_PCT ? stored : ACH_FEE_PCT;
 }
 
 function isStandaloneInvoiceEvent(event: Stripe.Event): boolean {
@@ -699,7 +706,7 @@ async function handleStandaloneInvoiceEvent(event: Stripe.Event): Promise<Respon
       total_charged: chargedCents / 100,
       processing_fee: (chargedCents - amountCents) / 100,
       processing_fee_pct: paidVia === "us_bank_account"
-        ? sessionAchFeePct(obj.metadata?.fee_pct)
+        ? sessionAchFeePct(obj.metadata?.fee_pct, inv.processing_fee_pct)
         : Number(inv.card_fee_pct ?? inv.processing_fee_pct ?? 3.5),
     }
     : {};
