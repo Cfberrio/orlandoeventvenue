@@ -5,6 +5,7 @@ import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 import { getFrontendUrl } from "../_shared/config.ts";
 import { authorizeAdminOrService, supabaseAdminAuthDeps } from "../_shared/admin-auth.ts";
 import { withBuild } from "../_shared/build-info.ts";
+import { normalizeInvoiceCc } from "../_shared/invoice-cc.ts";
 import {
   defaultMethodForMode,
   effectiveMode,
@@ -347,9 +348,14 @@ serve(withBuild(async (req: Request) => {
           methodBlock,
         ));
 
+        // Leases page: other people at the tenant copied on the same email
+        // (stored on the invoice row, like the main recipient).
+        const ccEmails = normalizeInvoiceCc(invoice.cc_emails, customer_email);
+
         await client.send({
           from: gmailUser,
           to: customer_email,
+          ...(ccEmails.length > 0 ? { cc: ccEmails } : {}),
           subject: `Invoice ${invoice.invoice_number}: ${subjectTotal} | Orlando Event Venue`,
           content: `You have a new invoice of ${subjectTotal} from Orlando Event Venue. Pay here: ${payUrl}`,
           html: emailHTML,
@@ -357,7 +363,7 @@ serve(withBuild(async (req: Request) => {
 
         await client.close();
         emailSent = true;
-        console.log("Invoice email sent to:", customer_email);
+        console.log("Invoice email sent to:", customer_email, ccEmails.length ? `cc ${ccEmails.length}` : "");
         const { error: sentError } = await supabase
           .from("invoices")
           .update({ email_sent_at: new Date().toISOString() })

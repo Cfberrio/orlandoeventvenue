@@ -19,7 +19,8 @@ import {
   Settings,
   FileEdit,
   IdCard,
-  KanbanSquare
+  KanbanSquare,
+  KeyRound
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,7 @@ const navItems = [
   { to: "/admin/inventory", icon: Package, label: "Inventory" },
   { to: "/admin/discounts", icon: Tag, label: "Discounts" },
   { to: "/admin/invoices", icon: FileText, label: "Invoices" },
+  { to: "/admin/leases", icon: KeyRound, label: "Leases" },
   { to: "/admin/analytics", icon: BarChart3, label: "Analytics" },
   { to: "/admin/pricing", icon: Settings, label: "Pricing" },
   { to: "/admin/page-content", icon: FileEdit, label: "Page Content" },

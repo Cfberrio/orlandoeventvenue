@@ -44,6 +44,8 @@ import Analytics from "./pages/admin/Analytics";
 import Pricing from "./pages/admin/Pricing";
 import PageContent from "./pages/admin/PageContent";
 import DriverLicenses from "./pages/admin/DriverLicenses";
+import Leases from "./pages/admin/Leases";
+import LeaseDetail from "./pages/admin/LeaseDetail";
 // Staff Dashboard imports
 import StaffLayout from "./components/staff/StaffLayout";
 import StaffProtectedRoute from "./components/staff/StaffProtectedRoute";
@@ -123,6 +125,8 @@ const App = () => (
                 <Route path="inventory" element={<Inventory />} />
                 <Route path="discounts" element={<Discounts />} />
                 <Route path="invoices" element={<Invoices />} />
+                <Route path="leases" element={<Leases />} />
+                <Route path="leases/:tenantId" element={<LeaseDetail />} />
                 <Route path="analytics" element={<Analytics />} />
                 <Route path="pricing" element={<Pricing />} />
                 <Route path="page-content" element={<PageContent />} />

@@ -31,6 +31,7 @@ import {
   sendDayPhrase,
 } from "@/lib/recurringSchedule";
 import SendDaySelect from "@/components/admin/SendDaySelect";
+import { MAX_CC, parseCcInput } from "@/lib/leases";
 import {
   ACH_FEE_PCT,
   achFee,
@@ -48,6 +49,20 @@ export interface InvoiceInitialData {
   discountType: DiscountType | null;
   discountValue: number | null;
   paymentMethodMode?: PaymentMethodMode | null;
+  /** Extra recipients copied on the email (invoices.cc_emails). */
+  ccEmails?: string[] | null;
+  /** Tenant on the Leases page this invoice belongs to. */
+  leaseTenantId?: string | null;
+  /** Lines that bill a lease extra charge (marked invoiced once created). */
+  chargeLines?: { chargeId: string; label: string; amount: number }[];
+}
+
+/** Opened from a tenant on the Leases page. */
+export interface LeaseInvoiceContext {
+  tenantId: string;
+  tenantName: string;
+  /** Quick-add lines taken from the lease (rent, deposit, extra hour...). */
+  presets: { label: string; amount: number }[];
 }
 
 interface Props {
@@ -55,11 +70,14 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   onSuccess: () => void;
   initialData?: InvoiceInitialData | null;
+  leaseContext?: LeaseInvoiceContext | null;
 }
 
 interface LineItem {
   label: string;
   amount: string;
+  /** Set when the line bills a lease extra charge. */
+  chargeId?: string;
 }
 
 type FrequencyPreset = "weekly" | "biweekly" | "monthly" | "custom";
@@ -110,7 +128,7 @@ function computeNextSendUtc(intervalDays: number): string {
   )).toISOString();
 }
 
-export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, initialData }: Props) {
+export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, initialData, leaseContext }: Props) {
   const { toast } = useToast();
   const { user } = useAuth();
 
@@ -119,6 +137,8 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
   const [lineItems, setLineItems] = useState<LineItem[]>([{ label: "", amount: "" }]);
   const [customerEmail, setCustomerEmail] = useState("");
   const [customerName, setCustomerName] = useState("");
+  const [ccInput, setCcInput] = useState("");
+  const [leaseTenantId, setLeaseTenantId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const [discountType, setDiscountType] = useState<DiscountType>("percent");
@@ -132,7 +152,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
   // Card stays the default (Cristian 2026-12-04). "Turn on ACH" = payer's choice.
   const [paymentMode, setPaymentMode] = useState<PaymentMethodMode>("card");
 
-  const isDuplicate = !!initialData;
+  const isDuplicate = !!initialData && !leaseContext;
 
   const intervalDays =
     frequencyPreset === "custom"
@@ -154,11 +174,16 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
     if (open && initialData) {
       setTitle(initialData.title);
       setDescription(initialData.description ?? "");
-      setLineItems(
-        initialData.lineItems.length > 0
-          ? initialData.lineItems.map((i) => ({ label: i.label, amount: String(i.amount) }))
-          : [{ label: "", amount: "" }]
-      );
+      const plainLines = initialData.lineItems.map((i) => ({ label: i.label, amount: String(i.amount) }));
+      const chargeLines = (initialData.chargeLines ?? []).map((c) => ({
+        label: c.label,
+        amount: String(c.amount),
+        chargeId: c.chargeId,
+      }));
+      const allLines = [...plainLines, ...chargeLines];
+      setLineItems(allLines.length > 0 ? allLines : [{ label: "", amount: "" }]);
+      setCcInput((initialData.ccEmails ?? []).join(", "));
+      setLeaseTenantId(initialData.leaseTenantId ?? leaseContext?.tenantId ?? null);
       setCustomerEmail(initialData.customerEmail);
       setCustomerName(initialData.customerName ?? "");
       setDiscountType(initialData.discountType ?? "percent");
@@ -170,7 +195,10 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
     } else if (open && !initialData) {
       resetForm();
     }
-  }, [open, initialData]);
+    // Only the tenant matters here: the context object is rebuilt on every
+    // render of the Leases page, and depending on it would wipe the form.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialData, leaseContext?.tenantId]);
 
   const resetForm = () => {
     setTitle("");
@@ -178,6 +206,8 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
     setLineItems([{ label: "", amount: "" }]);
     setCustomerEmail("");
     setCustomerName("");
+    setCcInput("");
+    setLeaseTenantId(leaseContext?.tenantId ?? null);
     setDiscountType("percent");
     setDiscountValue("");
     setPaymentMode("card");
@@ -190,6 +220,20 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
 
   const addItem = () => {
     setLineItems([...lineItems, { label: "", amount: "" }]);
+  };
+
+  // Leases page: one click adds a line with the amount from the lease. The
+  // first empty row is reused so the form does not start with a blank line.
+  const addPreset = (preset: { label: string; amount: number }) => {
+    const line = { label: preset.label, amount: String(preset.amount) };
+    const emptyIndex = lineItems.findIndex((i) => !i.label.trim() && !i.amount.trim());
+    if (emptyIndex >= 0) {
+      const updated = [...lineItems];
+      updated[emptyIndex] = line;
+      setLineItems(updated);
+    } else {
+      setLineItems([...lineItems, line]);
+    }
   };
 
   const removeItem = (index: number) => {
@@ -273,6 +317,28 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
       return;
     }
 
+    const cc = parseCcInput(ccInput, customerEmail);
+    if (cc.invalid.length > 0) {
+      toast({ title: `Not an email address: ${cc.invalid.join(", ")}`, variant: "destructive" });
+      return;
+    }
+    if (cc.emails.length > MAX_CC) {
+      toast({ title: `At most ${MAX_CC} CC addresses`, variant: "destructive" });
+      return;
+    }
+
+    // Each month's invoice copies the parent's lines, so an extra charge on a
+    // recurring invoice would be billed again every month.
+    const chargeIds = validItems.map((i) => i.chargeId).filter((id): id is string => !!id);
+    if (isRecurring && chargeIds.length > 0) {
+      toast({
+        title: "Extra charges can't go on a recurring invoice",
+        description: "Send them on a one-time invoice, or remove those lines.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     if (isRecurring && intervalDays < 1) {
       toast({ title: "Recurring frequency must be at least 1 day", variant: "destructive" });
       return;
@@ -299,7 +365,9 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
         customer_name: customerName.trim() || null,
         created_by: user?.id || null,
         payment_method_mode: paymentMode,
+        cc_emails: cc.emails,
       };
+      if (leaseTenantId) insertPayload.lease_tenant_id = leaseTenantId;
 
       if (isRecurring) {
         // For monthly rows the invoices_schedule_monthly_parent trigger
@@ -322,6 +390,33 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
 
       if (insertError) throw insertError;
       const invoiceData = invoice as any;
+
+      // Lease extra charges on this invoice: link them before the email goes
+      // out, so a retry never bills the same charge on a second invoice. Only
+      // charges still unbilled are taken.
+      if (chargeIds.length > 0) {
+        const { data: linked, error: linkError } = await supabase
+          .from("lease_charges" as any)
+          .update({ status: "invoiced", invoice_id: invoiceData.id })
+          .in("id", chargeIds)
+          .eq("status", "unbilled")
+          .select("id");
+        const linkedCount = (linked as unknown[] | null)?.length ?? 0;
+        if (linkError || linkedCount !== chargeIds.length) {
+          // Nothing was emailed yet: remove the invoice. Deleting it releases
+          // any charge it already took (DB trigger, migration 20261209180000).
+          const { error: deleteError } = await supabase
+            .from("invoices" as any)
+            .delete()
+            .eq("id", invoiceData.id)
+            .is("payment_url", null);
+          throw new Error(
+            deleteError
+              ? `Invoice ${invoiceData.invoice_number} was created but not sent: some charges were already billed or changed. Void it on the Invoices page and try again.`
+              : "Some of these charges were already billed or changed. Nothing was sent; refresh and try again."
+          );
+        }
+      }
 
       // Wait-until-day: nothing goes out now. The parent stays as the template
       // and the cron sends the first invoice on the chosen day.
@@ -349,7 +444,22 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
       );
 
       if (fnError) {
-        if (!isRecurring) throw fnError;
+        if (!isRecurring) {
+          // The link never went out: free the charges so they can be billed
+          // again. Deleting the unsent invoice releases them (DB trigger).
+          if (chargeIds.length > 0) {
+            const { data: removed } = await supabase
+              .from("invoices" as any)
+              .delete()
+              .eq("id", invoiceData.id)
+              .is("payment_url", null)
+              .select("id");
+            if (removed && (removed as unknown[]).length > 0) {
+              throw new Error("The invoice could not be sent and was removed. The charges are unbilled again; try again.");
+            }
+          }
+          throw fnError;
+        }
         // The parent is already scheduled for next month. If the first invoice
         // never went out, stop the schedule so the cron does not start billing
         // a customer who never got invoice #1, and so the row reads as a
@@ -384,7 +494,9 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
 
       toast({
         title: "Invoice created & sent",
-        description: `Payment link emailed to ${customerEmail.trim()}.${recurringNote}`,
+        description: `Payment link emailed to ${customerEmail.trim()}${
+          cc.emails.length ? ` (cc ${cc.emails.join(", ")})` : ""
+        }.${recurringNote}`,
       });
 
       resetForm();
@@ -398,7 +510,9 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
     }
   };
 
-  const dialogTitle = isDuplicate
+  const dialogTitle = leaseContext
+    ? `Invoice for ${leaseContext.tenantName}`
+    : isDuplicate
     ? "Duplicate Invoice"
     : isRecurring
     ? "Create Recurring Invoice"
@@ -445,6 +559,8 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
                     value={item.label}
                     onChange={(e) => updateItem(index, "label", e.target.value)}
                     disabled={loading}
+                    readOnly={!!item.chargeId}
+                    title={item.chargeId ? "From an extra charge. Edit it on the Leases page." : undefined}
                     className="flex-1"
                   />
                   <div className="relative w-28 shrink-0">
@@ -459,6 +575,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
                       value={item.amount}
                       onChange={(e) => updateItem(index, "amount", e.target.value)}
                       disabled={loading}
+                      readOnly={!!item.chargeId}
                       className="pl-7"
                     />
                   </div>
@@ -475,16 +592,31 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
                 </div>
               ))}
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={addItem}
-              disabled={loading}
-            >
-              <Plus className="h-4 w-4 mr-1" />
-              Add Item
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={addItem}
+                disabled={loading}
+              >
+                <Plus className="h-4 w-4 mr-1" />
+                Add Item
+              </Button>
+              {leaseContext?.presets.map((preset) => (
+                <Button
+                  key={preset.label}
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => addPreset(preset)}
+                  disabled={loading}
+                >
+                  <Plus className="h-3.5 w-3.5 mr-1" />
+                  {preset.label} ${preset.amount.toFixed(2)}
+                </Button>
+              ))}
+            </div>
 
             <div className="pt-3 border-t space-y-3">
               <div className="flex items-center gap-2">
@@ -639,6 +771,20 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
               onChange={(e) => setCustomerEmail(e.target.value)}
               disabled={loading}
             />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="invoice-cc">CC</Label>
+            <Input
+              id="invoice-cc"
+              placeholder="Optional: other emails, separated by commas"
+              value={ccInput}
+              onChange={(e) => setCcInput(e.target.value)}
+              disabled={loading}
+            />
+            <p className="text-xs text-muted-foreground">
+              Copied on the same email with the same pay link. Up to {MAX_CC}.
+            </p>
           </div>
 
           <div className="space-y-2">

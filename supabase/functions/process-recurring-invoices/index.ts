@@ -108,6 +108,9 @@ serve(async (req: Request) => {
               customer_name: parent.customer_name,
               // Card / ACH / payer's choice carries over to every month.
               payment_method_mode: parent.payment_method_mode ?? "card",
+              // Leases page: the tenant link and the cc list carry over too.
+              lease_tenant_id: parent.lease_tenant_id ?? null,
+              cc_emails: Array.isArray(parent.cc_emails) ? parent.cc_emails : [],
               recurring_parent_id: parent.id,
               recurring_period: period,
               created_by: parent.created_by,

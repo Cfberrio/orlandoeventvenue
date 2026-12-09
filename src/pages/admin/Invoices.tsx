@@ -80,6 +80,8 @@ interface Invoice {
   paid_offline_reference?: string | null;
   // Card or ACH (ClickUp 1dfqjx6y59h).
   payment_method_mode?: PaymentMethodMode | null;
+  cc_emails?: string[] | null;
+  lease_tenant_id?: string | null;
   paid_via?: string | null;
   email_sent_at?: string | null;
   ach_processing_at?: string | null;
@@ -257,6 +259,8 @@ export default function Invoices() {
       discountType: inv.discount_type,
       discountValue: inv.discount_value != null ? Number(inv.discount_value) : null,
       paymentMethodMode: normalizeMode(inv.payment_method_mode),
+      ccEmails: inv.cc_emails ?? [],
+      leaseTenantId: inv.lease_tenant_id ?? null,
     });
     setDialogOpen(true);
   };
