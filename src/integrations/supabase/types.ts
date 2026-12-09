@@ -2582,6 +2582,7 @@ export type Database = {
           admin_action_claimed_at: string | null
           amount: number
           card_fee_pct: number | null
+          cc_emails: string[]
           created_at: string
           created_by: string | null
           customer_email: string
@@ -2594,6 +2595,7 @@ export type Database = {
           id: string
           invoice_number: string
           is_recurring: boolean
+          lease_tenant_id: string | null
           line_items: Json | null
           paid_at: string | null
           paid_offline_method: string | null
@@ -2636,6 +2638,7 @@ export type Database = {
           admin_action_claimed_at?: string | null
           amount: number
           card_fee_pct?: number | null
+          cc_emails?: string[]
           created_at?: string
           created_by?: string | null
           customer_email: string
@@ -2648,6 +2651,7 @@ export type Database = {
           id?: string
           invoice_number?: string
           is_recurring?: boolean
+          lease_tenant_id?: string | null
           line_items?: Json | null
           paid_at?: string | null
           paid_offline_method?: string | null
@@ -2689,6 +2693,7 @@ export type Database = {
           admin_action_claimed_at?: string | null
           amount?: number
           card_fee_pct?: number | null
+          cc_emails?: string[]
           created_at?: string
           created_by?: string | null
           customer_email?: string
@@ -2701,6 +2706,7 @@ export type Database = {
           id?: string
           invoice_number?: string
           is_recurring?: boolean
+          lease_tenant_id?: string | null
           line_items?: Json | null
           paid_at?: string | null
           paid_offline_method?: string | null
@@ -2737,10 +2743,405 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "invoices_lease_tenant_id_fkey"
+            columns: ["lease_tenant_id"]
+            isOneToOne: false
+            referencedRelation: "lease_tenants"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "invoices_recurring_parent_id_fkey"
             columns: ["recurring_parent_id"]
             isOneToOne: false
             referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lease_charges: {
+        Row: {
+          amount: number | null
+          charge_date: string
+          charge_type: string
+          created_at: string
+          description: string
+          id: string
+          invoice_id: string | null
+          lease_id: string | null
+          notes: string | null
+          quantity: number
+          status: string
+          tenant_id: string
+          unit_amount: number
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: never
+          charge_date?: string
+          charge_type: string
+          created_at?: string
+          description: string
+          id?: string
+          invoice_id?: string | null
+          lease_id?: string | null
+          notes?: string | null
+          quantity?: number
+          status?: string
+          tenant_id: string
+          unit_amount: number
+        }
+        Update: {
+          amount?: never
+          charge_date?: string
+          charge_type?: string
+          created_at?: string
+          description?: string
+          id?: string
+          invoice_id?: string | null
+          lease_id?: string | null
+          notes?: string | null
+          quantity?: number
+          status?: string
+          tenant_id?: string
+          unit_amount?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lease_charges_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lease_charges_lease_id_fkey"
+            columns: ["lease_id"]
+            isOneToOne: false
+            referencedRelation: "leases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lease_charges_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "lease_tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lease_contacts: {
+        Row: {
+          created_at: string
+          email: string | null
+          id: string
+          name: string
+          notes: string | null
+          phone: string | null
+          receives_invoices: boolean
+          role: string | null
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email?: string | null
+          id?: string
+          name: string
+          notes?: string | null
+          phone?: string | null
+          receives_invoices?: boolean
+          role?: string | null
+          tenant_id: string
+        }
+        Update: {
+          created_at?: string
+          email?: string | null
+          id?: string
+          name?: string
+          notes?: string | null
+          phone?: string | null
+          receives_invoices?: boolean
+          role?: string | null
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lease_contacts_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "lease_tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lease_documents: {
+        Row: {
+          content_type: string | null
+          doc_type: string
+          file_name: string
+          id: string
+          is_signed: boolean
+          lease_id: string | null
+          notes: string | null
+          size_bytes: number | null
+          storage_path: string
+          tenant_id: string
+          uploaded_at: string
+          uploaded_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          content_type?: string | null
+          doc_type?: string
+          file_name: string
+          id?: string
+          is_signed?: boolean
+          lease_id?: string | null
+          notes?: string | null
+          size_bytes?: number | null
+          storage_path: string
+          tenant_id: string
+          uploaded_at?: string
+          uploaded_by?: string | null
+        }
+        Update: {
+          content_type?: string | null
+          doc_type?: string
+          file_name?: string
+          id?: string
+          is_signed?: boolean
+          lease_id?: string | null
+          notes?: string | null
+          size_bytes?: number | null
+          storage_path?: string
+          tenant_id?: string
+          uploaded_at?: string
+          uploaded_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lease_documents_lease_id_fkey"
+            columns: ["lease_id"]
+            isOneToOne: false
+            referencedRelation: "leases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lease_documents_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "lease_tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lease_open_items: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          due_date: string | null
+          id: string
+          notes: string | null
+          owner: string | null
+          status: string
+          tenant_id: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          due_date?: string | null
+          id?: string
+          notes?: string | null
+          owner?: string | null
+          status?: string
+          tenant_id: string
+          title: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          due_date?: string | null
+          id?: string
+          notes?: string | null
+          owner?: string | null
+          status?: string
+          tenant_id?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lease_open_items_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "lease_tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lease_signers: {
+        Row: {
+          created_at: string
+          email: string | null
+          id: string
+          lease_id: string
+          name: string
+          notes: string | null
+          party: string
+          role: string | null
+          sign_link: string | null
+          signed_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email?: string | null
+          id?: string
+          lease_id: string
+          name: string
+          notes?: string | null
+          party?: string
+          role?: string | null
+          sign_link?: string | null
+          signed_at?: string | null
+        }
+        Update: {
+          created_at?: string
+          email?: string | null
+          id?: string
+          lease_id?: string
+          name?: string
+          notes?: string | null
+          party?: string
+          role?: string | null
+          sign_link?: string | null
+          signed_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lease_signers_lease_id_fkey"
+            columns: ["lease_id"]
+            isOneToOne: false
+            referencedRelation: "leases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lease_tenants: {
+        Row: {
+          address: string | null
+          created_at: string
+          dba: string | null
+          entity_number: string | null
+          id: string
+          legal_name: string
+          notes: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          address?: string | null
+          created_at?: string
+          dba?: string | null
+          entity_number?: string | null
+          id?: string
+          legal_name: string
+          notes?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          address?: string | null
+          created_at?: string
+          dba?: string | null
+          entity_number?: string | null
+          id?: string
+          legal_name?: string
+          notes?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      leases: {
+        Row: {
+          cleaning_minimum: number | null
+          created_at: string
+          deposit_amount: number | null
+          deposit_held: number
+          extra_hour_rate: number | null
+          extra_hour_rate_unapproved: number | null
+          id: string
+          included_extra_hours: number | null
+          insurance_expires_at: string | null
+          insurance_received_at: string | null
+          insurance_required: string | null
+          monthly_rent: number | null
+          rent_due_day: number | null
+          schedule: string | null
+          status: string
+          tenant_id: string
+          term_end: string | null
+          term_start: string | null
+          terms_notes: string | null
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cleaning_minimum?: number | null
+          created_at?: string
+          deposit_amount?: number | null
+          deposit_held?: number
+          extra_hour_rate?: number | null
+          extra_hour_rate_unapproved?: number | null
+          id?: string
+          included_extra_hours?: number | null
+          insurance_expires_at?: string | null
+          insurance_received_at?: string | null
+          insurance_required?: string | null
+          monthly_rent?: number | null
+          rent_due_day?: number | null
+          schedule?: string | null
+          status?: string
+          tenant_id: string
+          term_end?: string | null
+          term_start?: string | null
+          terms_notes?: string | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          cleaning_minimum?: number | null
+          created_at?: string
+          deposit_amount?: number | null
+          deposit_held?: number
+          extra_hour_rate?: number | null
+          extra_hour_rate_unapproved?: number | null
+          id?: string
+          included_extra_hours?: number | null
+          insurance_expires_at?: string | null
+          insurance_received_at?: string | null
+          insurance_required?: string | null
+          monthly_rent?: number | null
+          rent_due_day?: number | null
+          schedule?: string | null
+          status?: string
+          tenant_id?: string
+          term_end?: string | null
+          term_start?: string | null
+          terms_notes?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "leases_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "lease_tenants"
             referencedColumns: ["id"]
           },
         ]
