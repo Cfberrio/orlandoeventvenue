@@ -129,3 +129,6 @@ Contenido, copy y estrategia de OEV no se mezclan con DR ni CTS. Este repo es l�
 ## Sistema operativo personal (Cris 2026)
 Regla de comunicación, cierre de tasks, análisis previo y evidencia para el plan de 90 días de Cristian. Se carga en todos los repos.
 @.claude/rules/05-cris-2026.md
+
+## Credentials
+Logins, tokens and keys come from `creds` (macOS Keychain), never from chat. Rule: `.claude/rules/06-credentials.md`.
