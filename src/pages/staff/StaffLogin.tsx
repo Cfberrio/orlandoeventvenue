@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useStaffSession } from "@/hooks/useStaffSession";
-import oevLogoIcon from "@/assets/oev-logo-icon.png";
+import oevLogoIcon from "@/assets/oev-icon.svg";
 import { safeStaffNext } from "@/lib/staffPortal";
 import { resolveAppRole, ROLE_HOME } from "@/lib/appEntry";
 import EmailCodeLogin, { CODE_LENGTH } from "@/components/auth/EmailCodeLogin";

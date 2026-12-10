@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
-import oevLogoIcon from "@/assets/oev-logo-icon.png";
+import oevLogoIcon from "@/assets/oev-icon.svg";
 import { 
   LayoutDashboard, 
   Calendar, 

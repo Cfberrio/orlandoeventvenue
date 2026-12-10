@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useStaffSession } from "@/hooks/useStaffSession";
 import { useNavigate } from "react-router-dom";
-import oevLogoIcon from "@/assets/oev-logo-icon.png";
+import oevLogoIcon from "@/assets/oev-icon.svg";
 
 const baseNavItems = [
   { to: "/staff", icon: CalendarDays, label: "My Bookings", end: true },

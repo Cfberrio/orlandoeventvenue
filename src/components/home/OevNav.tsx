@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Menu, X } from "lucide-react";
-import oevLogoIcon from "@/assets/oev-logo-icon.png";
+import oevLogoIcon from "@/assets/oev-icon.svg";
 
 const NAV_ITEMS = [
   { href: "#pricing", label: "Pricing" },

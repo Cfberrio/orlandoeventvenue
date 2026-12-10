@@ -4,7 +4,7 @@ import EmailCodeLogin, { CODE_LENGTH } from "@/components/auth/EmailCodeLogin";
 import RouteRetry from "@/components/auth/RouteRetry";
 import { useRoleSignIn } from "@/hooks/useRoleSignIn";
 import { APP_HOMES } from "@/lib/appEntry";
-import oevLogoIcon from "@/assets/oev-logo-icon.png";
+import oevLogoIcon from "@/assets/oev-icon.svg";
 
 // /app — front door of the OEV Ops app (iOS shell and phone browser).
 // One login: email → 8-digit code. The office account's code goes to the

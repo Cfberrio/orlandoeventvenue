@@ -1,7 +1,7 @@
 import { useState, useCallback } from "react";
 import { Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import oevLogoIcon from "@/assets/oev-logo-icon.png";
+import oevLogoIcon from "@/assets/oev-icon.svg";
 
 const NAV_ITEMS = [
   { id: "pricing", label: "Pricing" },
