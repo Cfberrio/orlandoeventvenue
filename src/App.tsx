@@ -20,6 +20,7 @@ const ScheduleTour = lazy(() => import("./pages/ScheduleTour"));
 const PlanningKit = lazy(() => import("./pages/PlanningKit"));
 const StripeConnectCallback = lazy(() => import("./pages/StripeConnectCallback"));
 import { lazy, Suspense } from "react";
+import { Loader2 } from "lucide-react";
 
 const VirtualTour = lazy(() => import("./pages/VirtualTour"));
 const NotFound = lazy(() => import("./pages/NotFound"));
@@ -64,6 +65,13 @@ const StaffPayments = lazy(() => import("./pages/staff/StaffPayments"));
 import { TrackingRoot } from "@/components/tracking/TrackingRoot";
 const queryClient = createAppQueryClient();
 
+/** Shown while a lazy route's chunk downloads, so navigation never blanks the screen. */
+const RouteLoading = () => (
+  <div className="fixed inset-0 flex items-center justify-center" role="status" aria-label="Loading">
+    <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+  </div>
+);
+
 const App = () => (
   <AppErrorBoundary>
   <QueryClientProvider client={queryClient}>
@@ -83,7 +91,7 @@ const App = () => (
             {/* Every route but the homepage loads on demand, so the public
                 homepage no longer ships the admin and staff dashboards in its
                 first bundle (mobile LCP was 9.2 s on 12/10, SEO 1dfqjx6yvnb). */}
-            <Suspense fallback={null}>
+            <Suspense fallback={<RouteLoading />}>
             <Routes>
               <Route path="/" element={<Index />} />
               <Route path="/book" element={<Book />} />
