@@ -131,7 +131,7 @@ const OevHero = () => {
           5 stars on Google
         </a>
         <h1>
-          <span className="pre">Modern venue for</span>
+          <span className="pre">Orlando event venue for</span>
           <span className="giant">events that just work.</span>
         </h1>
         <a
