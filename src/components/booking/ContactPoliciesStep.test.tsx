@@ -91,11 +91,22 @@ describe("ContactPoliciesStep: Proceed with missing items", () => {
     await waitFor(() => expect(screen.queryByText(MSG.initials)).not.toBeInTheDocument());
   });
 
-  it("optional company and beer & wine never block", async () => {
+  it("optional company never blocks", async () => {
     const { onNext, updateData, proceed } = setup(complete);
     fireEvent.click(proceed);
     await waitFor(() => expect(onNext).toHaveBeenCalledTimes(1));
     expect(scrollTo).not.toHaveBeenCalled();
-    expect(updateData).toHaveBeenCalledWith(expect.objectContaining({ company: "", beerWineService: false }));
+    expect(updateData).toHaveBeenCalledWith(expect.objectContaining({ company: "" }));
+  });
+
+  it("states the bring-your-own alcohol rule and has no beer & wine box (1dfqjx6yzpd)", () => {
+    setup(complete);
+    expect(
+      screen.getByText(
+        "Alcohol: You're welcome to bring your own beer, wine or liquor. If alcohol is served at your event, an Orlando Event Venue bartender must serve it: $99/hour, 2-hour minimum, booked with your reservation. Guests must be 21 or older to drink. Serving alcohol without an OEV bartender carries a $500 fee.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Beer & Wine Service/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No outside alcohol/)).not.toBeInTheDocument();
   });
 });

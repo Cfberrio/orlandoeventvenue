@@ -5,6 +5,7 @@ import { BookingFormData } from "@/pages/Book";
 import { format, parseISO, isWithinInterval } from "date-fns";
 import { DAILY_END_TIME, DAILY_START_TIME } from "@/lib/dailyWindow";
 import { isAcknowledged, surveyForBooking } from "@/lib/productionSurvey";
+import { bartenderHoursProblem } from "@/lib/bookingPricing";
 
 interface CreateBookingResult {
   bookingId: string;
@@ -64,6 +65,16 @@ export const useCreateBooking = () => {
       if (formData.package === "workshop" && !isAcknowledged(formData.productionSurvey)) {
         throw new Error("Please confirm the production price note in the Add-Ons step");
       }
+
+      // Same rule create-checkout enforces (2026-12 bar policy, 1dfqjx6yzpd).
+      const bartenderProblem = bartenderHoursProblem({
+        alcoholServed: formData.alcoholServed,
+        bartenderStartTime: formData.bartenderStartTime,
+        bartenderEndTime: formData.bartenderEndTime,
+        startTime: formData.bookingType === "hourly" ? formData.startTime : DAILY_START_TIME,
+        endTime: formData.bookingType === "hourly" ? formData.endTime : DAILY_END_TIME,
+      });
+      if (bartenderProblem) throw new Error(bartenderProblem.message);
 
       // Get the WEBSITE_FULL_FLOW policy for website bookings
       const { data: policyData, error: policyError } = await supabase
@@ -232,12 +243,18 @@ export const useCreateBooking = () => {
         phone: formData.phone,
         company: formData.company || null,
         agree_to_rules: formData.agreeToRules || false,
-        beer_wine_service: formData.beerWineService || false,
-        bar_package: formData.barPackage || "none",
-        bar_guest_count:
-          formData.barPackage && formData.barPackage !== "none"
-            ? formData.barGuestCount ?? null
-            : null,
+        // Per-guest bar packages are retired (2026-12); the legacy columns stay
+        // for old bookings. beer_wine_service mirrors alcohol_served so older
+        // screens that read it still flag the event.
+        beer_wine_service: !!formData.alcoholServed,
+        bar_package: "none",
+        bar_guest_count: null,
+        alcohol_served: !!formData.alcoholServed,
+        bartender_start_time: formData.alcoholServed ? formData.bartenderStartTime || null : null,
+        bartender_end_time: formData.alcoholServed ? formData.bartenderEndTime || null : null,
+        bartender_cost: formData.alcoholServed ? formData.pricing.bartenderCost ?? 0 : 0,
+        bar_setup: !!formData.barSetup,
+        bar_setup_cost: formData.barSetup ? formData.pricing.barSetupCost ?? 0 : 0,
         initials: formData.initials,
         signer_name: formData.signerName,
         signature: formData.signature,

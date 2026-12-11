@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -7,10 +7,10 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormDescription, For
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { BookingFormData } from "@/pages/Book";
 import { usePricing } from "@/hooks/usePricing";
-import { useBarPackages, calcBarSubtotal, getBarLabel, getBarRate, BarPackageKey } from "@/hooks/useBarPackages";
+import { bartenderHoursProblem, hoursBetween } from "@/lib/bookingPricing";
+import { DAILY_END_TIME, DAILY_START_TIME } from "@/lib/dailyWindow";
 import { Loader2 } from "lucide-react";
 import { isServiceOffered, serviceDescription, serviceLabel } from "@/lib/serviceCatalog";
 import ProductionSurveyForm from "@/components/booking/ProductionSurveyForm";
@@ -36,7 +36,10 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
     }));
   const offersSetup = isServiceOffered(catalog, "setup_breakdown");
   const offersTablecloths = isServiceOffered(catalog, "tablecloth_rental");
-  const { packages: barPackages, isLoading: barLoading } = useBarPackages();
+  // Reservation window the bartender hours must fall inside (same rule the
+  // server applies; daily bookings are stored as the full-day window).
+  const rentalStart = data.bookingType === "daily" ? DAILY_START_TIME : data.startTime;
+  const rentalEnd = data.bookingType === "daily" ? DAILY_END_TIME : data.endTime;
   // Live Workshop production survey (ClickUp 1dfqjx6y5d8): kept when the guest
   // goes back and forth; only saved on the booking if the package is workshop.
   const [survey, setSurvey] = useState<ProductionSurvey>(
@@ -68,17 +71,28 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
     tablecloths: z.boolean(),
     tableclothQuantity: z.coerce.number().min(0).max(10, "Maximum 10 tablecloths"),
     tableclothColor: z.enum(["", "white", "black"]),
-    barPackage: z.enum(["none", "house_beer_wine", "essential_bar", "signature_bar", "bespoke_bar"]),
-    barGuestCount: z.coerce.number().nullable().optional(),
+    alcoholServed: z.boolean(),
+    bartenderStartTime: z.string(),
+    bartenderEndTime: z.string(),
+    barSetup: z.boolean(),
   }).refine((d) => !d.tablecloths || d.tableclothColor !== "", {
     message: "Choose white or black",
     path: ["tableclothColor"],
-  }).refine((d) => {
-    if (d.barPackage === "none") return true;
-    return d.barGuestCount != null && d.barGuestCount > 0;
-  }, {
-    message: "Guest count is required for bar service",
-    path: ["barGuestCount"],
+  }).superRefine((d, ctx) => {
+    const problem = bartenderHoursProblem({
+      alcoholServed: d.alcoholServed,
+      bartenderStartTime: d.bartenderStartTime,
+      bartenderEndTime: d.bartenderEndTime,
+      startTime: rentalStart,
+      endTime: rentalEnd,
+    });
+    if (problem) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: problem.message,
+        path: [problem.code === "missing" && !d.bartenderStartTime ? "bartenderStartTime" : "bartenderEndTime"],
+      });
+    }
   }).refine((data) => {
     if (data.package === "none") return true;
     if (!data.packageStartTime || !data.packageEndTime) return false;
@@ -115,34 +129,20 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
       tablecloths: data.tablecloths || false,
       tableclothQuantity: data.tableclothQuantity || 0,
       tableclothColor: data.tableclothColor || "",
-      barPackage: data.barPackage || "none",
-      barGuestCount: data.barGuestCount ?? data.numberOfGuests ?? null,
+      alcoholServed: data.alcoholServed || false,
+      bartenderStartTime: data.bartenderStartTime || "",
+      bartenderEndTime: data.bartenderEndTime || "",
+      barSetup: data.barSetup || false,
     },
   });
 
   const tableclothsChecked = form.watch("tablecloths");
   const selectedPackage = form.watch("package");
-  const selectedBarPackage = form.watch("barPackage") as BarPackageKey;
-  const barGuestCount = form.watch("barGuestCount");
-
-  // Auto-sync bar guest count with main numberOfGuests if user hasn't manually changed it
-  // (i.e. it currently equals the previous main guest count or is empty)
-  useEffect(() => {
-    if (selectedBarPackage === "none") return;
-    const current = form.getValues("barGuestCount");
-    if (current == null || current === 0) {
-      form.setValue("barGuestCount", data.numberOfGuests ?? null);
-    }
-  }, [selectedBarPackage, data.numberOfGuests, form]);
-
-  const barRate = useMemo(
-    () => getBarRate(barPackages, selectedBarPackage),
-    [barPackages, selectedBarPackage]
-  );
-  const barSubtotal = useMemo(
-    () => calcBarSubtotal(barRate, Number(barGuestCount) || 0),
-    [barRate, barGuestCount]
-  );
+  const alcoholServed = form.watch("alcoholServed");
+  const bartenderStart = form.watch("bartenderStartTime");
+  const bartenderEnd = form.watch("bartenderEndTime");
+  const bartenderHours = Math.max(0, hoursBetween(bartenderStart, bartenderEnd));
+  const offersBarSetup = isServiceOffered(catalog, "bar_setup");
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
     const isWorkshop = values.package === "workshop";
@@ -152,25 +152,19 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
       document.getElementById("ps-ack")?.focus({ preventScroll: true });
       return;
     }
-    const isBarNone = values.barPackage === "none";
-    const rate = isBarNone ? 0 : getBarRate(barPackages, values.barPackage as BarPackageKey);
-    const guests = isBarNone ? null : Number(values.barGuestCount) || 0;
-    const subtotal = isBarNone ? 0 : calcBarSubtotal(rate, guests || 0);
-
     updateData({
       ...values,
       packageStartTime: values.package === "none" ? "" : values.packageStartTime,
       packageEndTime: values.package === "none" ? "" : values.packageEndTime,
-      barPackage: values.barPackage,
-      barGuestCount: guests,
-      barRatePerGuest: rate,
-      barSubtotal: subtotal,
+      bartenderStartTime: values.alcoholServed ? values.bartenderStartTime : "",
+      bartenderEndTime: values.alcoholServed ? values.bartenderEndTime : "",
+      barSetup: offersBarSetup ? values.barSetup : false,
       productionSurvey: isWorkshop ? normalizeProductionSurvey(survey) ?? undefined : undefined,
     });
     onNext();
   };
 
-  if (pricingLoading || barLoading) {
+  if (pricingLoading) {
     return (
       <div className="flex items-center justify-center h-64">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
@@ -387,96 +381,91 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
             />
           )}
 
-          {/* Bar Service */}
-          <div className="pt-4 border-t mt-4">
-            <FormLabel className="text-base font-semibold">Bar Service</FormLabel>
-            <FormDescription className="mb-4">
-              Choose a bar package and confirm your guest count. We coordinate the vendor and handle the bar service logistics.
-            </FormDescription>
-
+          {/* Bar (2026-12 policy, 1dfqjx6yzpd): bring your own drinks; an OEV
+              bartender serves any alcohol, booked by the hour. */}
+          <div className="pt-4 border-t mt-4 space-y-4">
             <FormField
               control={form.control}
-              name="barPackage"
+              name="alcoholServed"
               render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-sm font-medium">
-                    Would you like to add bar service to your event?
-                  </FormLabel>
+                <FormItem className="flex flex-row items-start space-x-3 space-y-0 border rounded-lg p-4">
                   <FormControl>
-                    <RadioGroup
-                      onValueChange={field.onChange}
-                      value={field.value}
-                      className="space-y-3 mt-2"
-                    >
-                      <div className="flex items-start space-x-3 border rounded-lg p-4 hover:bg-accent/50 transition-colors">
-                        <RadioGroupItem value="none" id="bar-none" className="mt-1" />
-                        <label htmlFor="bar-none" className="flex-1 cursor-pointer">
-                          <div className="font-semibold">No bar service</div>
-                          <div className="text-sm text-muted-foreground">No bar service for this event</div>
-                        </label>
-                      </div>
-                      {barPackages.map((bp) => (
-                        <div
-                          key={bp.key}
-                          className="flex items-start space-x-3 border rounded-lg p-4 hover:bg-accent/50 transition-colors"
-                        >
-                          <RadioGroupItem value={bp.key} id={`bar-${bp.key}`} className="mt-1" />
-                          <label htmlFor={`bar-${bp.key}`} className="flex-1 cursor-pointer">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-semibold">
-                                {bp.label}: ${bp.ratePerGuest.toFixed(2)}/guest
-                              </span>
-                              {bp.badge && (
-                                <Badge className="bg-primary text-primary-foreground">{bp.badge}</Badge>
-                              )}
-                            </div>
-                          </label>
-                        </div>
-                      ))}
-                    </RadioGroup>
+                    <Checkbox checked={field.value} onCheckedChange={field.onChange} />
                   </FormControl>
+                  <div className="flex-1">
+                    <FormLabel className="font-semibold cursor-pointer">
+                      Will alcohol be served at your event?
+                    </FormLabel>
+                    <FormDescription>
+                      Bring your own beer, wine or liquor. An OEV bartender must serve it: ${p.bartender_rate}/hour, 2-hour minimum.
+                    </FormDescription>
+                  </div>
                 </FormItem>
               )}
             />
 
-            {selectedBarPackage !== "none" && (
-              <div className="mt-4 space-y-4 border rounded-lg p-4 bg-accent/20">
-                <FormField
-                  control={form.control}
-                  name="barGuestCount"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Guest count for bar service</FormLabel>
-                      <FormDescription>
-                        This should match the number of guests receiving bar service.
-                      </FormDescription>
-                      <FormControl>
-                        <Input
-                          type="number"
-                          min={1}
-                          max={90}
-                          className="max-w-xs"
-                          value={field.value ?? ""}
-                          onChange={(e) =>
-                            field.onChange(e.target.value === "" ? null : Number(e.target.value))
-                          }
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <div className="text-sm bg-background border rounded-md p-3">
-                  <div className="font-semibold mb-1">Bar Service Subtotal</div>
-                  <div className="text-muted-foreground">
-                    {Number(barGuestCount) || 0} × ${barRate.toFixed(2)}/guest ={" "}
+            {alcoholServed && (
+              <div className="border rounded-lg p-4 bg-accent/20 space-y-4">
+                <FormLabel className="font-semibold text-base">Bartender hours</FormLabel>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <FormField
+                    control={form.control}
+                    name="bartenderStartTime"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Start Time</FormLabel>
+                        <FormControl>
+                          <Input type="time" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="bartenderEndTime"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>End Time</FormLabel>
+                        <FormControl>
+                          <Input type="time" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+                {bartenderHours > 0 && (
+                  <div className="text-sm text-muted-foreground">
+                    {bartenderHours} h × ${p.bartender_rate} ={" "}
                     <span className="text-foreground font-semibold">
-                      ${barSubtotal.toFixed(2)}
+                      ${(bartenderHours * p.bartender_rate).toFixed(2)}
                     </span>
                   </div>
-                </div>
+                )}
               </div>
+            )}
+
+            {offersBarSetup && (
+              <FormField
+                control={form.control}
+                name="barSetup"
+                render={({ field }) => (
+                  <FormItem className="flex flex-row items-start space-x-3 space-y-0 border rounded-lg p-4">
+                    <FormControl>
+                      <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                    </FormControl>
+                    <div className="flex-1">
+                      <FormLabel className="font-semibold cursor-pointer">
+                        Bar Setup (${p.bar_setup} flat)
+                      </FormLabel>
+                      <FormDescription>
+                        2 high-top cocktail tables, 1 tall serving table/bar, a cooler or drink tubs, and serving utensils. Drinks and ice are not included.
+                      </FormDescription>
+                    </div>
+                  </FormItem>
+                )}
+              />
             )}
           </div>
         </div>

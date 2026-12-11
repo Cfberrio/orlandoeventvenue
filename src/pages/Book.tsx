@@ -46,11 +46,12 @@ export interface BookingFormData {
   tableclothQuantity: number;
   /** Price does not depend on it; staff set out this color (1dfqjx6x0p9). */
   tableclothColor: "" | "white" | "black";
-  // Bar Service (Step 3 — Optional Services)
-  barPackage: "none" | "house_beer_wine" | "essential_bar" | "signature_bar" | "bespoke_bar";
-  barGuestCount: number | null;
-  barRatePerGuest: number;
-  barSubtotal: number;
+  // Bar (Step 3, 2026-12 policy 1dfqjx6yzpd): guests bring their own drinks;
+  // if alcohol is served an OEV bartender is booked by the hour.
+  alcoholServed: boolean;
+  bartenderStartTime: string;
+  bartenderEndTime: string;
+  barSetup: boolean;
   /** Live Workshop only (ClickUp 1dfqjx6y5d8); saved to bookings.production_survey. */
   productionSurvey?: ProductionSurvey;
   
@@ -60,6 +61,9 @@ export interface BookingFormData {
     cleaningFee: number;
     packageCost: number;
     optionalServices: number;
+    /** OEV bartender hours × rate (0 when no alcohol is served). */
+    bartenderCost?: number;
+    barSetupCost?: number;
     discount?: number;
     discountCode?: string;
     /** e.g. "$100 off base rental" */
@@ -77,7 +81,6 @@ export interface BookingFormData {
   company?: string;
   agreeToRules: boolean;
   agreeToSms: boolean;
-  beerWineService: boolean;
   initials: string;
   signerName: string;
   signature: string;
@@ -105,13 +108,12 @@ const Book = () => {
     tablecloths: false,
     tableclothQuantity: 0,
     tableclothColor: "",
-    barPackage: "none",
-    barGuestCount: null,
-    barRatePerGuest: 0,
-    barSubtotal: 0,
+    alcoholServed: false,
+    bartenderStartTime: "",
+    bartenderEndTime: "",
+    barSetup: false,
     agreeToRules: false,
     agreeToSms: false,
-    beerWineService: false,
   });
 
   const totalSteps = 6;
@@ -165,7 +167,8 @@ const Book = () => {
           package: formData.package ?? null,
           setup_breakdown: formData.setupBreakdown ?? false,
           tablecloths: formData.tablecloths ?? false,
-          bar_package: formData.barPackage ?? null,
+          alcohol_served: formData.alcoholServed ?? false,
+          bar_setup: formData.barSetup ?? false,
         });
         break;
       case 4:

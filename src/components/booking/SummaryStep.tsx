@@ -7,10 +7,17 @@ import { format } from "date-fns";
 import { Edit, Tag, Check, X, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { usePricing } from "@/hooks/usePricing";
-import { useBarPackages, getBarLabel } from "@/hooks/useBarPackages";
 import { serviceLabel } from "@/lib/serviceCatalog";
-import { checkCouponForBooking, computeBookingPrice, feeCentsFor, toCents, type CouponTerms } from "@/lib/bookingPricing";
-import { DAILY_WINDOW_LABEL } from "@/lib/dailyWindow";
+import {
+  BAR_SETUP_LABEL,
+  bartenderLineLabel,
+  checkCouponForBooking,
+  computeBookingPrice,
+  feeCentsFor,
+  toCents,
+  type CouponTerms,
+} from "@/lib/bookingPricing";
+import { DAILY_END_TIME, DAILY_START_TIME, DAILY_WINDOW_LABEL } from "@/lib/dailyWindow";
 
 interface SummaryStepProps {
   data: Partial<BookingFormData>;
@@ -22,7 +29,6 @@ interface SummaryStepProps {
 
 const SummaryStep = ({ data, updateData, onNext, onBack, goToStep }: SummaryStepProps) => {
   const { pricing: p, items: catalog, isLoading: pricingLoading } = usePricing();
-  const { packages: barPackages } = useBarPackages();
   const [discountCode, setDiscountCode] = useState("");
   // Terms of the validated code. The dollar amount is computed by the shared
   // pricing engine (same code create-checkout uses to re-check the booking).
@@ -98,15 +104,20 @@ const SummaryStep = ({ data, updateData, onNext, onBack, goToStep }: SummaryStep
     const price = computeBookingPrice(
       {
         bookingType: data.bookingType === "daily" ? "daily" : "hourly",
-        startTime: data.startTime,
-        endTime: data.endTime,
+        // Daily bookings are stored (and re-priced by create-checkout) with the
+        // full-day window, which is also the bartender-hours window.
+        startTime: data.bookingType === "daily" ? DAILY_START_TIME : data.startTime,
+        endTime: data.bookingType === "daily" ? DAILY_END_TIME : data.endTime,
         package: (data.package || "none") as "none" | "basic" | "led" | "workshop",
         packageStartTime: data.packageStartTime,
         packageEndTime: data.packageEndTime,
         setupBreakdown: data.setupBreakdown,
         tablecloths: data.tablecloths,
         tableclothQuantity: data.tableclothQuantity,
-        barSubtotal: data.barPackage && data.barPackage !== "none" ? Number(data.barSubtotal) || 0 : 0,
+        alcoholServed: data.alcoholServed,
+        bartenderStartTime: data.bartenderStartTime,
+        bartenderEndTime: data.bartenderEndTime,
+        barSetup: data.barSetup,
       },
       p,
       appliedDiscount,
@@ -118,6 +129,8 @@ const SummaryStep = ({ data, updateData, onNext, onBack, goToStep }: SummaryStep
         cleaningFee: price.cleaningFee,
         packageCost: price.packageCost,
         optionalServices: price.optionalServices,
+        bartenderCost: price.bartenderCost,
+        barSetupCost: price.barSetupCost,
         discount: price.discount?.amount ?? 0,
         discountCode: price.discount?.code,
         discountDescription: price.discount?.description,
@@ -241,11 +254,10 @@ const SummaryStep = ({ data, updateData, onNext, onBack, goToStep }: SummaryStep
                   • {serviceLabel(catalog, "tablecloth_rental")} ({data.tableclothQuantity}{data.tableclothColor ? ` ${data.tableclothColor}` : ""} tablecloths)
                 </p>
               )}
-              {data.barPackage && data.barPackage !== "none" && (
-                <p>
-                  • Bar Service: {getBarLabel(barPackages, data.barPackage) || data.barPackage} ({data.barGuestCount} guests)
-                </p>
+              {data.alcoholServed && (
+                <p>• {bartenderLineLabel(data.bartenderStartTime, data.bartenderEndTime, p.bartender_rate)}</p>
               )}
+              {data.barSetup && <p>• {BAR_SETUP_LABEL}</p>}
             </div>
           </div>
           <Button variant="ghost" size="sm" onClick={() => goToStep(3)}>
@@ -342,15 +354,16 @@ const SummaryStep = ({ data, updateData, onNext, onBack, goToStep }: SummaryStep
                 <span>${data.pricing.optionalServices.toFixed(2)}</span>
               </div>
             )}
-            {data.barPackage && data.barPackage !== "none" && (data.barSubtotal || 0) > 0 && (
+            {Number(data.pricing.bartenderCost) > 0 && (
               <div className="flex justify-between">
-                <span>
-                  Bar Service: {getBarLabel(barPackages, data.barPackage) || ""}{" "}
-                  <span className="text-muted-foreground">
-                    ({data.barGuestCount} × ${(data.barRatePerGuest || 0).toFixed(2)}/guest)
-                  </span>
-                </span>
-                <span>${(data.barSubtotal || 0).toFixed(2)}</span>
+                <span>{bartenderLineLabel(data.bartenderStartTime, data.bartenderEndTime, p.bartender_rate)}</span>
+                <span>${Number(data.pricing.bartenderCost).toFixed(2)}</span>
+              </div>
+            )}
+            {Number(data.pricing.barSetupCost) > 0 && (
+              <div className="flex justify-between">
+                <span>{BAR_SETUP_LABEL}</span>
+                <span>${Number(data.pricing.barSetupCost).toFixed(2)}</span>
               </div>
             )}
             {Number(data.pricing.discount) > 0 && (

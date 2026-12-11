@@ -27,7 +27,7 @@ import {
 } from "@/lib/contactStepMissing";
 
 const venueRules = [
-  "Bar service available as a paid add-on. No outside alcohol or outside bartenders permitted: $250 fee",
+  "Alcohol: You're welcome to bring your own beer, wine or liquor. If alcohol is served at your event, an Orlando Event Venue bartender must serve it: $99/hour, 2-hour minimum, booked with your reservation. Guests must be 21 or older to drink. Serving alcohol without an OEV bartender carries a $500 fee.",
   "No Drugs: $300 fee",
   "No Smoking: $300 cleaning fee",
   "No Pets (service animals with certification only): $100 cleaning fee",
@@ -47,7 +47,6 @@ const formSchema = z.object({
   company: z.string().max(100).optional(),
   agreeToRules: z.boolean().refine((val) => val === true, { message: MSG.agreeToRules }),
   agreeToSms: z.boolean().refine((val) => val === true, { message: MSG.agreeToSms }),
-  beerWineService: z.boolean().default(false),
   initials: z.string().trim().min(2, MSG.initials).max(4, MSG.initials),
   signerName: z.string().trim().min(2, MSG.signerName),
   signature: z.string().min(2, MSG.signature),
@@ -84,7 +83,6 @@ const ContactPoliciesStep = ({ data, updateData, onNext, onBack }: ContactPolici
       company: data.company || "",
       agreeToRules: data.agreeToRules || false,
       agreeToSms: data.agreeToSms || false,
-      beerWineService: data.beerWineService || false,
       initials: data.initials || "",
       signerName: data.signerName || data.fullName || "",
       signature: data.signature || "",
@@ -513,38 +511,6 @@ const ContactPoliciesStep = ({ data, updateData, onNext, onBack }: ContactPolici
                     . *
                   </FormLabel>
                   <FormMessage className={messageClass} />
-                </div>
-              </FormItem>
-            )}
-          />
-
-          {/* Beer & Wine Service */}
-          <div className="pt-4">
-            <h3 className="text-lg font-semibold mb-2">Beer & Wine Service</h3>
-            <p className="text-sm text-muted-foreground mb-3">
-              Will your event include beer or wine?
-            </p>
-          </div>
-
-          <FormField
-            control={form.control}
-            name="beerWineService"
-            render={({ field }) => (
-              <FormItem className="flex flex-row items-start space-x-4 space-y-0 border rounded-lg p-4 bg-background">
-                <FormControl>
-                  <Checkbox
-                    checked={field.value}
-                    onCheckedChange={field.onChange}
-                    className={checkboxClass}
-                  />
-                </FormControl>
-                <div className="space-y-1 leading-snug">
-                  <FormLabel className="text-base md:text-sm font-medium cursor-pointer">
-                    Yes, we will be having beer and/or wine at our event.
-                  </FormLabel>
-                  <FormDescription className="text-xs text-muted-foreground">
-                    Beer and wine must be served by Orlando Event Venue staff. You can select one of our production packages above, or our bartenders can be hired directly through us. We'll coordinate the details after your booking is confirmed.
-                  </FormDescription>
                 </div>
               </FormItem>
             )}
