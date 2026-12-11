@@ -327,6 +327,22 @@ describe("Edit services: bartender hours and Bar Setup", () => {
     expect(d.bartender_cost).toBe(0);
   });
 
+  it("paid booking whose old window no longer fits the event: old price = what was sold (no inflated delta)", () => {
+    // Event moved to 2-6 PM; the stored 7-10 PM window is outside it, so the
+    // pricing lib prices the OLD window at 0. Moving it to 3-6 PM (same 3 h)
+    // must owe nothing, not another $297.
+    const b = booking({
+      start_time: "14:00:00", end_time: "18:00:00",
+      alcohol_served: true, bartender_start_time: "19:00:00", bartender_end_time: "22:00:00", bartender_cost: 297, total_amount: 1191,
+    });
+    const next = normalizeConfig({ ...storedConfig(b), alcohol_served: true, bartender_start_time: "15:00", bartender_end_time: "18:00" });
+    const d = computeServicesDelta(b, next, RATES, {}, null);
+    expect(d.delta_bartender_cost).toBe(0);
+    expect(d.bartender_cost).toBe(297);
+    const longer = normalizeConfig({ ...storedConfig(b), alcohol_served: true, bartender_start_time: "14:00", bartender_end_time: "18:00" });
+    expect(computeServicesDelta(b, longer, RATES, {}, null).delta_bartender_cost).toBe(99);
+  });
+
   it("unpaid booking: full re-price includes the bartender and matches checkout", () => {
     const b = booking();
     const next = normalizeConfig({ ...storedConfig(b), alcohol_served: true, bartender_start_time: "19:00", bartender_end_time: "21:00" });
@@ -384,6 +400,64 @@ describe("migrations (written, not applied)", () => {
   });
 });
 
+describe("reschedule and reports migrations (written, not applied)", () => {
+  const resched = read("supabase/migrations/20261211120300_bar_policy_reschedule.sql");
+  const reports = read("supabase/migrations/20261211120400_bar_policy_reports.sql");
+
+  it("reschedule_booking: anchors exist verbatim and exactly once in the last full definition", () => {
+    const src = read("supabase/migrations/20261113160000_phase1b_reschedule.sql");
+    const start = src.indexOf("CREATE OR REPLACE FUNCTION public.reschedule_booking");
+    const body = src.slice(start, src.indexOf("$function$;", start));
+    for (const a of [
+      "  v_staff_review_id uuid;\nBEGIN\n",
+      "  -- Capture old values for audit\n  v_old_values := jsonb_build_object(",
+      "    'package_end_time', v_booking.package_end_time::text\n  );",
+      "    package_end_time = v_new_pkg_end,\n",
+    ]) {
+      expect(body.split(a).length - 1).toBe(1);
+      expect(resched).toContain(a);
+    }
+    // The later in-place patch (20261119150000) does not touch these anchors.
+    const later = read("supabase/migrations/20261119150000_status_comms_second_pass.sql");
+    expect(later).not.toMatch(/Capture old values for audit|package_end_time = v_new_pkg_end/);
+  });
+
+  it("reschedule_booking: bartender window moves with the event, keeps its length, or the move is refused", () => {
+    expect(resched).toMatch(/pg_get_functiondef\('public\.reschedule_booking\(uuid,date,text,text,text,uuid\)'::regprocedure\)/);
+    expect(resched).toMatch(/IF position\('bartender_window_outside' IN v_def\) > 0 THEN\s+RETURN; -- already applied/);
+    expect(resched).toMatch(/'error', 'bartender_window_outside'/);
+    expect(resched).toMatch(/bartender_start_time = v_new_bt_start,\s+bartender_end_time = v_new_bt_end,/);
+    // Shift = event start shift, as intervals (no wrap past midnight).
+    expect(resched).toMatch(/\(v_booking\.bartender_start_time - time '00:00'\) \+ \(v_bt_rs - v_bt_old_rs\)/);
+    expect(resched).toMatch(/\(v_booking\.bartender_end_time - time '00:00'\) \+ \(v_bt_rs - v_bt_old_rs\)/);
+    // Daily bookings without times use the full-day window.
+    expect(resched).toContain("time '00:01'");
+    expect(resched).toContain("time '23:59'");
+  });
+
+  it("Generated revenue counts bartender hours and Bar Setup in the bar column", () => {
+    expect(reports).toContain(
+      "SUM(COALESCE(b.bar_subtotal, 0) + COALESCE(b.bartender_cost, 0) + COALESCE(b.bar_setup_cost, 0)) AS bar_generated",
+    );
+    // Same body otherwise as the latest definition.
+    const prev = read("supabase/migrations/20261119140000_reports_second_pass.sql");
+    const fn = (s: string) => {
+      const i = s.lastIndexOf("CREATE OR REPLACE FUNCTION public.get_daily_generated_revenue_unchecked");
+      return s.slice(i, s.indexOf("$function$;", i));
+    };
+    expect(fn(reports)).toBe(
+      fn(prev).replace(
+        "SUM(COALESCE(b.bar_subtotal, 0)) AS bar_generated",
+        "SUM(COALESCE(b.bar_subtotal, 0) + COALESCE(b.bartender_cost, 0) + COALESCE(b.bar_setup_cost, 0)) AS bar_generated",
+      ),
+    );
+    const hook = read("src/hooks/useRevenueData.ts");
+    expect(hook).toContain("bar_subtotal, bartender_cost, bar_setup_cost,");
+    const view = read("src/components/admin/revenue/DailyTotalsView.tsx");
+    expect(view).toContain("Number(b.bar_subtotal || 0) + Number(b.bartender_cost || 0) + Number(b.bar_setup_cost || 0)");
+  });
+});
+
 describe("add-on invoices and the webhook", () => {
   it("create-addon-invoice re-prices bartender hours and Bar Setup and checks the window", () => {
     const src = read("supabase/functions/create-addon-invoice/index.ts");
@@ -393,12 +467,38 @@ describe("add-on invoices and the webhook", () => {
     expect(src).toMatch(/"bartender_start_time",\s+"bartender_end_time",\s+"bar_setup",/);
   });
 
-  it("stripe-webhook copies only the flags and the window to the booking, and checks the error", () => {
+  it("stripe-webhook copies only the flags and the window, never over ones already on the booking", () => {
     const src = read("supabase/functions/stripe-webhook/index.ts");
     const block = src.slice(src.indexOf("const aiBartenderStart"), src.indexOf("// Insert revenue line items for the rest"));
-    expect(block).toMatch(/barFlags\.alcohol_served = true/);
     expect(block).not.toMatch(/bartender_cost/);
-    expect(block).toMatch(/if \(barFlagsError\)/);
-    expect(block).toMatch(/addon_bar_propagation_failed/);
+    // Conditional updates: a window / Bar Setup already sold is never overwritten.
+    expect(block).toMatch(/update\(\{ alcohol_served: true, bartender_start_time: aiBartenderStart, bartender_end_time: aiBartenderEnd \}\)[\s\S]*?\.eq\("alcohol_served", false\)\s*\.select\("id"\)/);
+    expect(block).toMatch(/update\(\{ bar_setup: true \}\)[\s\S]*?\.eq\("bar_setup", false\)\s*\.select\("id"\)/);
+    // Errors and "already there" both reach the office: booking_events + billing alert.
+    expect(block).toMatch(/if \(btError\)[\s\S]*?flagProblem\("addon_bar_propagation_failed"/);
+    expect(block).toMatch(/if \(bsError\)[\s\S]*?flagProblem\("addon_bar_propagation_failed"/);
+    expect(block.match(/flagProblem\("addon_bar_already_on_booking"/g)).toHaveLength(2);
+    expect(block).toMatch(/const flagProblem = async[\s\S]*?if \(evErr\)[\s\S]*?await sendBillingAlert\(subject/);
+  });
+
+  it("stripe-webhook passes the bar fields to both confirmation emails", () => {
+    const src = read("supabase/functions/stripe-webhook/index.ts");
+    for (const f of ["alcohol_served", "bartender_start_time", "bartender_end_time", "bartender_cost", "bar_setup", "bar_setup_cost"]) {
+      expect(src.match(new RegExp(`              ${f}: data\\.${f},`, "g"))).toHaveLength(2);
+    }
+  });
+
+  it("create-addon-invoice refuses (409) bartender hours or Bar Setup the booking already has", () => {
+    const src = read("supabase/functions/create-addon-invoice/index.ts");
+    expect(src).toMatch(/\.select\("email, full_name, event_date, reservation_number, start_time, end_time, alcohol_served, bar_setup"\)/);
+    const bt = src.indexOf("if (hasBartender && invoiceBooking.alcohol_served === true)");
+    const bs = src.indexOf("if (invBarSetup && invoiceBooking.bar_setup === true)");
+    expect(bt).toBeGreaterThan(0);
+    expect(bs).toBeGreaterThan(0);
+    // Before any pricing or Stripe call.
+    expect(bt).toBeLessThan(src.indexOf("stripe.checkout.sessions.create"));
+    expect(bs).toBeLessThan(src.indexOf("stripe.checkout.sessions.create"));
+    expect(src).toContain('"This booking already has bartender hours. Change them with Edit services. No link was sent." }),\n        { status: 409');
+    expect(src).toContain('"This booking already has Bar Setup. Change it with Edit services. No link was sent." }),\n        { status: 409');
   });
 });

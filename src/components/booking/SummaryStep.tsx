@@ -10,6 +10,7 @@ import { usePricing } from "@/hooks/usePricing";
 import { serviceLabel } from "@/lib/serviceCatalog";
 import {
   BAR_SETUP_LABEL,
+  bartenderHoursProblem,
   bartenderLineLabel,
   checkCouponForBooking,
   computeBookingPrice,
@@ -91,6 +92,17 @@ const SummaryStep = ({ data, updateData, onNext, onBack, goToStep }: SummaryStep
       setIsValidatingCode(false);
     }
   };
+
+  // Bartender hours can go stale after step 3 (e.g. the event time changed in
+  // step 2): the price would drop them to $0 and checkout would refuse the
+  // booking. Stop here and send the guest back to fix them.
+  const bartenderProblem = bartenderHoursProblem({
+    alcoholServed: data.alcoholServed,
+    bartenderStartTime: data.bartenderStartTime,
+    bartenderEndTime: data.bartenderEndTime,
+    startTime: data.bookingType === "daily" ? DAILY_START_TIME : data.startTime,
+    endTime: data.bookingType === "daily" ? DAILY_END_TIME : data.endTime,
+  });
 
   const removeDiscount = () => {
     setAppliedDiscount(null);
@@ -414,11 +426,20 @@ const SummaryStep = ({ data, updateData, onNext, onBack, goToStep }: SummaryStep
         </div>
       )}
 
+      {bartenderProblem && (
+        <div role="alert" className="mt-6 rounded-lg border border-destructive/50 bg-destructive/10 p-4 space-y-2">
+          <p className="text-sm text-destructive">{bartenderProblem.message}</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => goToStep(3)}>
+            Fix bartender hours
+          </Button>
+        </div>
+      )}
+
       <div className="flex justify-between pt-4">
         <Button type="button" variant="outline" onClick={onBack}>
           Back
         </Button>
-        <Button size="lg" onClick={onNext}>
+        <Button size="lg" onClick={onNext} disabled={!!bartenderProblem}>
           Continue to Contact & Policies
         </Button>
       </div>
