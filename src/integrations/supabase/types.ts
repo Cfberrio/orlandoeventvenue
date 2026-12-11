@@ -213,7 +213,12 @@ export type Database = {
           bar_package: string
           bar_package_label: string | null
           bar_rate_per_guest: number
+          bar_setup: boolean
+          bar_setup_cost: number
           bar_subtotal: number
+          bartender_cost: number
+          bartender_end_time: string | null
+          bartender_start_time: string | null
           booking_id: string
           created_at: string
           created_by: string | null
@@ -252,7 +257,12 @@ export type Database = {
           bar_package?: string
           bar_package_label?: string | null
           bar_rate_per_guest?: number
+          bar_setup?: boolean
+          bar_setup_cost?: number
           bar_subtotal?: number
+          bartender_cost?: number
+          bartender_end_time?: string | null
+          bartender_start_time?: string | null
           booking_id: string
           created_at?: string
           created_by?: string | null
@@ -290,7 +300,12 @@ export type Database = {
           bar_package?: string
           bar_package_label?: string | null
           bar_rate_per_guest?: number
+          bar_setup?: boolean
+          bar_setup_cost?: number
           bar_subtotal?: number
+          bartender_cost?: number
+          bartender_end_time?: string | null
+          bartender_start_time?: string | null
           booking_id?: string
           created_at?: string
           created_by?: string | null
