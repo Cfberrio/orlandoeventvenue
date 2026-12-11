@@ -28,7 +28,7 @@ import {
 
 const venueRules = [
   "Alcohol: You're welcome to bring your own beer, wine or liquor. If alcohol is served at your event, an Orlando Event Venue bartender must serve it: $99/hour, 2-hour minimum, booked with your reservation. Guests must be 21 or older to drink. Serving alcohol without an OEV bartender carries a $500 fee.",
-  "No Drugs: $300 fee",
+  "No Drugs: $500 fee",
   "No Smoking: $300 cleaning fee",
   "No Pets (service animals with certification only): $100 cleaning fee",
   "Food & Beverage Compliance: $300 fee",
