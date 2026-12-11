@@ -37,6 +37,9 @@ SET venue_rules = (
                      'fee', NULL)
                    WHEN r->>'rule' ILIKE 'Outside caterers are welcome but must be approved%'
                    THEN jsonb_set(r, '{rule}', to_jsonb('Outside caterers are welcome. Professional caterers show proof of insurance.'::text))
+                   -- Caterers no longer need approval, so the cooking fee stops mentioning "unapproved caterer".
+                   WHEN r->>'fee' ILIKE '%unapproved caterer%'
+                   THEN jsonb_set(r, '{fee}', to_jsonb('$500 for cooking on site'::text))
                    ELSE r
                  END ORDER BY ord), '[]'::jsonb)
                FROM jsonb_array_elements(section->'rules') WITH ORDINALITY AS x(r, ord)
@@ -49,7 +52,8 @@ WHERE jsonb_typeof(vc.venue_rules) = 'array'
   AND jsonb_array_length(vc.venue_rules) > 0
   AND (vc.venue_rules::text ILIKE '%All alcohol service must be arranged%'
     OR vc.venue_rules::text ILIKE '%bringing your own alcohol are not allowed%'
-    OR vc.venue_rules::text ILIKE '%Outside caterers are welcome but must be approved%');
+    OR vc.venue_rules::text ILIKE '%Outside caterers are welcome but must be approved%'
+    OR vc.venue_rules::text ILIKE '%unapproved caterer%');
 
 -- ---------------------------------------------------------------------------
 -- 2. OEV AI prompts: new version per channel
