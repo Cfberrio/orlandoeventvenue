@@ -313,7 +313,7 @@ serve(withBuild(async (req: Request) => {
     // Recipient and email details come from the booking, never the request.
     const { data: invoiceBooking, error: invoiceBookingError } = await supabase
       .from("bookings")
-      .select("email, full_name, event_date, reservation_number, start_time, end_time")
+      .select("email, full_name, event_date, reservation_number, start_time, end_time, alcohol_served, bar_setup")
       .eq("id", invoice.booking_id)
       .single();
 
@@ -449,6 +449,21 @@ serve(withBuild(async (req: Request) => {
     const hasBartender = !!(invBartenderStart || invBartenderEnd || invBartenderCost > 0);
     const BARTENDER_RATE = pricingMap["bartender"]?.price;
     const BAR_SETUP_PRICE = pricingMap["bar_setup"]?.price;
+    // A bartender or Bar Setup already on the booking is priced inside its
+    // total: selling it again on an add-on would charge the guest twice.
+    // Changing them goes through Edit services (update-booking-services).
+    if (hasBartender && invoiceBooking.alcohol_served === true) {
+      return new Response(
+        JSON.stringify({ error: "This booking already has bartender hours. Change them with Edit services. No link was sent." }),
+        { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+    if (invBarSetup && invoiceBooking.bar_setup === true) {
+      return new Response(
+        JSON.stringify({ error: "This booking already has Bar Setup. Change it with Edit services. No link was sent." }),
+        { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
     if (hasBartender) {
       const problem = bartenderHoursProblem({
         alcoholServed: true,

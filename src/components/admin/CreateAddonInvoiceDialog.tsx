@@ -40,8 +40,10 @@ interface CreateAddonInvoiceDialogProps {
   /** Reservation window: bartender hours must fall inside it. */
   bookingStartTime?: string | null;
   bookingEndTime?: string | null;
-  /** The booking already has OEV bartender hours. */
+  /** The booking already has OEV bartender hours (priced in its total). */
   alcoholAlreadyBooked?: boolean;
+  /** The booking already has Bar Setup (priced in its total). */
+  barSetupAlreadyBooked?: boolean;
   onInvoiceCreated: () => void;
 }
 
@@ -56,6 +58,7 @@ export default function CreateAddonInvoiceDialog({
   bookingStartTime = null,
   bookingEndTime = null,
   alcoholAlreadyBooked = false,
+  barSetupAlreadyBooked = false,
   onInvoiceCreated,
 }: CreateAddonInvoiceDialogProps) {
   const [selectedPackage, setSelectedPackage] = useState("none");
@@ -67,10 +70,10 @@ export default function CreateAddonInvoiceDialog({
   // Staff set out what the guest picked; OEV stocks black and white (1dfqjx6x0p9).
   const [tableclothColor, setTableclothColor] = useState<TableclothColor | "">("");
   // 2026-12 bar policy (1dfqjx6yzpd): OEV bartender by the hour + Bar Setup.
-  const [bartender, setBartender] = useState(false);
+  const [bartenderPicked, setBartender] = useState(false);
   const [bartenderStartTime, setBartenderStartTime] = useState("");
   const [bartenderEndTime, setBartenderEndTime] = useState("");
-  const [barSetup, setBarSetup] = useState(false);
+  const [barSetupPicked, setBarSetup] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const { toast } = useToast();
   const { pricing: p } = usePricing();
@@ -110,6 +113,9 @@ export default function CreateAddonInvoiceDialog({
 
   // The server re-prices bartender hours and Bar Setup from the same live
   // price list and refuses a mismatch.
+  // Never sell again what the booking total already includes.
+  const bartender = bartenderPicked && !alcoholAlreadyBooked;
+  const barSetup = barSetupPicked && !barSetupAlreadyBooked;
   const bartenderHours = bartender ? Math.max(0, hoursBetween(bartenderStartTime, bartenderEndTime)) : 0;
   const bartenderCost = Math.round(bartenderHours * p.bartender_rate * 100) / 100;
   const barSetupCost = barSetup ? p.bar_setup : 0;
@@ -388,21 +394,22 @@ export default function CreateAddonInvoiceDialog({
               OEV bartender ${p.bartender_rate}/hour, 2-hour minimum, inside the reservation. Bar Setup ${p.bar_setup} flat.
             </p>
 
-            {alcoholAlreadyBooked && bartender && (
-              <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
-                This booking already has OEV bartender hours. Paying this invoice replaces them with the hours below.
-              </div>
-            )}
-
+            {/* A bartender or Bar Setup already on the booking is inside its
+                total; selling it again here would charge it twice. */}
             <div className="flex items-start space-x-3 border rounded-lg p-3">
               <Checkbox
                 id="addon-bartender"
                 checked={bartender}
+                disabled={alcoholAlreadyBooked}
                 onCheckedChange={(checked) => setBartender(checked as boolean)}
               />
-              <label htmlFor="addon-bartender" className="flex-1 cursor-pointer">
+              <label htmlFor="addon-bartender" className={`flex-1 ${alcoholAlreadyBooked ? "opacity-60" : "cursor-pointer"}`}>
                 <div className="font-semibold text-sm">OEV Bartender: ${p.bartender_rate}/hour</div>
-                <div className="text-xs text-muted-foreground">Required when alcohol is served. 2-hour minimum.</div>
+                <div className="text-xs text-muted-foreground">
+                  {alcoholAlreadyBooked
+                    ? "This booking already has bartender hours. Change them with Edit services."
+                    : "Required when alcohol is served. 2-hour minimum."}
+                </div>
               </label>
             </div>
 
@@ -434,12 +441,15 @@ export default function CreateAddonInvoiceDialog({
               <Checkbox
                 id="addon-bar-setup"
                 checked={barSetup}
+                disabled={barSetupAlreadyBooked}
                 onCheckedChange={(checked) => setBarSetup(checked as boolean)}
               />
-              <label htmlFor="addon-bar-setup" className="flex-1 cursor-pointer">
+              <label htmlFor="addon-bar-setup" className={`flex-1 ${barSetupAlreadyBooked ? "opacity-60" : "cursor-pointer"}`}>
                 <div className="font-semibold text-sm">Bar Setup: ${p.bar_setup} flat</div>
                 <div className="text-xs text-muted-foreground">
-                  2 high-top cocktail tables, 1 tall serving table/bar, a cooler or drink tubs, and serving utensils. Drinks and ice are not included.
+                  {barSetupAlreadyBooked
+                    ? "This booking already has Bar Setup. Change it with Edit services."
+                    : "2 high-top cocktail tables, 1 tall serving table/bar, a cooler or drink tubs, and serving utensils. Drinks and ice are not included."}
                 </div>
               </label>
             </div>

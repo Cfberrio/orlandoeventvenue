@@ -2713,6 +2713,7 @@ export default function BookingDetail() {
         bookingStartTime={booking.start_time}
         bookingEndTime={booking.end_time}
         alcoholAlreadyBooked={!!booking.alcohol_served}
+        barSetupAlreadyBooked={!!booking.bar_setup}
         onInvoiceCreated={() => refetchAddonInvoices()}
       />
 

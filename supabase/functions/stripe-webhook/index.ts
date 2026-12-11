@@ -1341,24 +1341,59 @@ serve(withBuild(async (req) => {
         const aiBartenderStart = (paidInvoice as { bartender_start_time?: string | null } | null)?.bartender_start_time ?? null;
         const aiBartenderEnd = (paidInvoice as { bartender_end_time?: string | null } | null)?.bartender_end_time ?? null;
         const aiBarSetup = (paidInvoice as { bar_setup?: boolean } | null)?.bar_setup === true;
-        if (bookingId && ((aiBartenderStart && aiBartenderEnd) || aiBarSetup)) {
-          const barFlags: Record<string, unknown> = {};
-          if (aiBartenderStart && aiBartenderEnd) {
-            barFlags.alcohol_served = true;
-            barFlags.bartender_start_time = aiBartenderStart;
-            barFlags.bartender_end_time = aiBartenderEnd;
+        // Never overwrite a bartender window or Bar Setup the booking already
+        // has: those are priced in its total (create-addon-invoice refuses to
+        // sell them again; a link created before the booking got them is
+        // flagged for the office instead).
+        const flagProblem = async (eventType: string, subject: string, detail: string) => {
+          const { error: evErr } = await supabase.from("booking_events").insert({
+            booking_id: bookingId,
+            event_type: eventType,
+            channel: "stripe",
+            metadata: { invoice_id: invoiceId, session_id: sessionId, detail },
+          });
+          if (evErr) console.error(`Could not record ${eventType} event:`, evErr);
+          try {
+            await sendBillingAlert(subject, [
+              ["Booking", String(bookingId)],
+              ["Add-on invoice", String(invoiceId)],
+              ["Stripe session", String(sessionId)],
+              ["Detail", detail],
+            ]);
+          } catch (alertErr) {
+            console.error(`Could not send billing alert for ${eventType}:`, alertErr);
           }
-          if (aiBarSetup) barFlags.bar_setup = true;
-          const { error: barFlagsError } = await supabase.from("bookings").update(barFlags).eq("id", bookingId);
-          if (barFlagsError) {
-            console.error("Error propagating bartender / bar setup to booking:", barFlagsError);
-            const { error: flagEventError } = await supabase.from("booking_events").insert({
-              booking_id: bookingId,
-              event_type: "addon_bar_propagation_failed",
-              channel: "stripe",
-              metadata: { invoice_id: invoiceId, session_id: sessionId, error: barFlagsError.message ?? String(barFlagsError) },
-            });
-            if (flagEventError) console.error("Could not record addon_bar_propagation_failed event:", flagEventError);
+        };
+        if (bookingId && aiBartenderStart && aiBartenderEnd) {
+          const { data: btRows, error: btError } = await supabase
+            .from("bookings")
+            .update({ alcohol_served: true, bartender_start_time: aiBartenderStart, bartender_end_time: aiBartenderEnd })
+            .eq("id", bookingId)
+            .eq("alcohol_served", false)
+            .select("id");
+          if (btError) {
+            console.error("Error propagating bartender hours to booking:", btError);
+            await flagProblem("addon_bar_propagation_failed", `Add-on bartender hours not copied to booking ${bookingId}`,
+              `The guest paid for bartender hours (${aiBartenderStart}-${aiBartenderEnd}) but the booking was not updated: ${btError.message ?? String(btError)}. Set them with Edit services so staffing and payroll see them.`);
+          } else if (!btRows || btRows.length === 0) {
+            await flagProblem("addon_bar_already_on_booking", `Possible double charge: bartender hours on ${bookingId}`,
+              `The guest paid an add-on for bartender hours (${aiBartenderStart}-${aiBartenderEnd}) but the booking already had bartender hours in its total. The booking was not changed. Check whether to refund one of them.`);
+          }
+        }
+        if (bookingId && aiBarSetup) {
+          const { data: bsRows, error: bsError } = await supabase
+            .from("bookings")
+            .update({ bar_setup: true })
+            .eq("id", bookingId)
+            .eq("bar_setup", false)
+            .select("id");
+          if (bsError) {
+            console.error("Error propagating Bar Setup to booking:", bsError);
+            await flagProblem("addon_bar_propagation_failed", `Add-on Bar Setup not copied to booking ${bookingId}`,
+              `The guest paid for Bar Setup but the booking was not updated: ${bsError.message ?? String(bsError)}.`);
+          } else if (!bsRows || bsRows.length === 0) {
+            await flagProblem("addon_bar_already_on_booking", `Possible double charge: Bar Setup on ${bookingId}`,
+              "The guest paid an add-on for Bar Setup but the booking already had Bar Setup in its total. The booking was not changed. Check whether to refund one of them.");
           }
         }
 
@@ -1718,6 +1753,12 @@ serve(withBuild(async (req) => {
               bar_guest_count: data.bar_guest_count,
               bar_subtotal: data.bar_subtotal,
               bar_rate_per_guest: data.bar_rate_per_guest,
+              alcohol_served: data.alcohol_served,
+              bartender_start_time: data.bartender_start_time,
+              bartender_end_time: data.bartender_end_time,
+              bartender_cost: data.bartender_cost,
+              bar_setup: data.bar_setup,
+              bar_setup_cost: data.bar_setup_cost,
             }),
           });
 
@@ -1945,6 +1986,12 @@ serve(withBuild(async (req) => {
               bar_guest_count: data.bar_guest_count,
               bar_subtotal: data.bar_subtotal,
               bar_rate_per_guest: data.bar_rate_per_guest,
+              alcohol_served: data.alcohol_served,
+              bartender_start_time: data.bartender_start_time,
+              bartender_end_time: data.bartender_end_time,
+              bartender_cost: data.bartender_cost,
+              bar_setup: data.bar_setup,
+              bar_setup_cost: data.bar_setup_cost,
             }),
           });
 
