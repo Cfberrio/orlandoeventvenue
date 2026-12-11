@@ -10,6 +10,7 @@
 import { depositSplit } from "./deposit-split.ts";
 import {
   allocateCents,
+  barLineParts,
   describeDiscount,
   fromCents,
   invoiceLinesFromStored,
@@ -125,21 +126,49 @@ export function buildInvoiceModel(
 ): InvoiceModel {
   const lines = resolveLines(b, snap);
 
-  const rows: InvoiceRow[] = lines.map((l) => {
+  const legacyBarSub = b.bar_guest_count
+    ? `${b.bar_guest_count} guests${b.bar_rate_per_guest ? ` × ${money(Number(b.bar_rate_per_guest))}` : ""}`
+    : undefined;
+
+  const rows: InvoiceRow[] = lines.flatMap((l): InvoiceRow[] => {
+    const paid = kind === "deposit" ? l.deposit : l.balance;
+    if (l.key === "bar") {
+      // 2026-12 bar policy: one receipt row per item ("OEV Bartender (…)
+      // 3 h × $99", "Bar Setup"), splitting the line's columns exactly.
+      const parts = barLineParts({
+        legacyBarSubtotal: b.bar_subtotal,
+        legacyBarLabel: b.bar_package_label,
+        bartenderStartTime: b.bartender_start_time,
+        bartenderEndTime: b.bartender_end_time,
+        bartenderCost: b.bartender_cost,
+        barSetupCost: b.bar_setup_cost,
+      });
+      if (parts.length > 1 && sumCents(parts.map((x) => x.amount)) === toCents(l.gross)) {
+        const weights = parts.map((x) => toCents(x.amount));
+        const disc = allocateCents(toCents(l.discount), weights);
+        const paidParts = allocateCents(toCents(paid), weights);
+        return parts.map((x, i) => ({
+          label: x.label,
+          sub: x.key === "legacy_bar" ? legacyBarSub : undefined,
+          gross: x.amount,
+          discount: fromCents(disc[i]),
+          net: fromCents(weights[i] - disc[i]),
+          paid: fromCents(paidParts[i]),
+        }));
+      }
+    }
     let sub: string | undefined;
     // CM2-06: the daily window that is actually stored, not "24 hours".
     if (l.key === "base_rental") sub = bookingTypeLabel(b.booking_type, b.start_time, b.end_time) || "Hourly";
-    if (l.key === "bar" && b.bar_guest_count) {
-      sub = `${b.bar_guest_count} guests${b.bar_rate_per_guest ? ` × ${money(Number(b.bar_rate_per_guest))}` : ""}`;
-    }
-    return {
+    if (l.key === "bar" && toCents(b.bar_subtotal) > 0) sub = legacyBarSub;
+    return [{
       label: l.label,
       sub,
       gross: l.gross,
       discount: l.discount,
       net: l.net,
-      paid: kind === "deposit" ? l.deposit : l.balance,
-    };
+      paid,
+    }];
   });
 
   // Guarantee the paid column sums to the stored amount even if a legacy row

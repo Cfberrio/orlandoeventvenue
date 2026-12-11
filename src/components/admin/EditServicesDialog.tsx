@@ -319,7 +319,40 @@ function EditServicesDialog({
           </div>
 
           <div className="space-y-2">
-            <Label>Bar service</Label>
+            <label className="flex items-center gap-2">
+              <Checkbox
+                checked={form.alcohol_served}
+                onCheckedChange={(v) => update({
+                  alcohol_served: v === true,
+                  bartender_start_time: v === true ? form.bartender_start_time : "",
+                  bartender_end_time: v === true ? form.bartender_end_time : "",
+                })}
+              />
+              Alcohol served (OEV bartender required)
+            </label>
+            {form.alcohol_served && (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label htmlFor="es-bs">Bartender start</Label>
+                  <Input id="es-bs" type="time" value={form.bartender_start_time} onChange={(e) => update({ bartender_start_time: e.target.value })} />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="es-be">Bartender end</Label>
+                  <Input id="es-be" type="time" value={form.bartender_end_time} onChange={(e) => update({ bartender_end_time: e.target.value })} />
+                </div>
+              </div>
+            )}
+            <label className="flex items-center gap-2">
+              <Checkbox checked={form.bar_setup} onCheckedChange={(v) => update({ bar_setup: v === true })} />
+              Bar Setup
+            </label>
+          </div>
+
+          {/* Legacy per-guest bar packages (retired 2026-12): only for bookings
+              sold with one, so the office can still change or remove it. */}
+          {booking.bar_package && booking.bar_package !== "none" && (
+          <div className="space-y-2">
+            <Label>Bar service (old per-guest package)</Label>
             <Select
               value={form.bar_package}
               onValueChange={(v) => update({
@@ -352,6 +385,7 @@ function EditServicesDialog({
               </div>
             )}
           </div>
+          )}
 
           <div className="space-y-1">
             <Label htmlFor="es-reason">Reason (optional, saved in the history)</Label>

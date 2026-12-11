@@ -1333,6 +1333,35 @@ serve(withBuild(async (req) => {
           });
         }
 
+        // 2026-12 bar policy (1dfqjx6yzpd): bartender hours / Bar Setup bought
+        // with an add-on mark the booking so staffing requires a bartender and
+        // payroll uses these hours. Only the service flags and the window move
+        // to the booking; the money stays on the add-on invoice (its revenue
+        // lines come from line_items below), so the booking total is untouched.
+        const aiBartenderStart = (paidInvoice as { bartender_start_time?: string | null } | null)?.bartender_start_time ?? null;
+        const aiBartenderEnd = (paidInvoice as { bartender_end_time?: string | null } | null)?.bartender_end_time ?? null;
+        const aiBarSetup = (paidInvoice as { bar_setup?: boolean } | null)?.bar_setup === true;
+        if (bookingId && ((aiBartenderStart && aiBartenderEnd) || aiBarSetup)) {
+          const barFlags: Record<string, unknown> = {};
+          if (aiBartenderStart && aiBartenderEnd) {
+            barFlags.alcohol_served = true;
+            barFlags.bartender_start_time = aiBartenderStart;
+            barFlags.bartender_end_time = aiBartenderEnd;
+          }
+          if (aiBarSetup) barFlags.bar_setup = true;
+          const { error: barFlagsError } = await supabase.from("bookings").update(barFlags).eq("id", bookingId);
+          if (barFlagsError) {
+            console.error("Error propagating bartender / bar setup to booking:", barFlagsError);
+            const { error: flagEventError } = await supabase.from("booking_events").insert({
+              booking_id: bookingId,
+              event_type: "addon_bar_propagation_failed",
+              channel: "stripe",
+              metadata: { invoice_id: invoiceId, session_id: sessionId, error: barFlagsError.message ?? String(barFlagsError) },
+            });
+            if (flagEventError) console.error("Could not record addon_bar_propagation_failed event:", flagEventError);
+          }
+        }
+
         // Insert revenue line items for the rest of the add-on components
         // (production, setup_breakdown, tablecloths, misc/optional_services).
         // Each line is marked payment_split='addon' + metadata source='addon_invoice'

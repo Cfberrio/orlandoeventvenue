@@ -126,6 +126,13 @@ interface BookingEmailData {
   bar_guest_count?: number | null;
   bar_subtotal?: number | null;
   bar_rate_per_guest?: number | null;
+  // 2026-12 bar policy: the receipt (invoice-model) shows these as their own rows.
+  alcohol_served?: boolean | null;
+  bartender_start_time?: string | null;
+  bartender_end_time?: string | null;
+  bartender_cost?: number | null;
+  bar_setup?: boolean | null;
+  bar_setup_cost?: number | null;
 }
 
 function formatDate(dateString: string): string {

@@ -84,6 +84,13 @@ export interface Booking {
   bar_customer_contacted_by?: string | null;
   bar_client_phone_released?: boolean | null;
   bar_internal_notes?: string | null;
+  /** 2026-12 bar policy (1dfqjx6yzpd). */
+  alcohol_served?: boolean | null;
+  bartender_start_time?: string | null;
+  bartender_end_time?: string | null;
+  bartender_cost?: number | null;
+  bar_setup?: boolean | null;
+  bar_setup_cost?: number | null;
 }
 
 export interface StaffMember {

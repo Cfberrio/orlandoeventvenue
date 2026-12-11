@@ -85,7 +85,11 @@ describe("Codex review round (coupons, recurring, add-on bar, GHL)", () => {
     expect(RECURRING).toMatch(/paused or rescheduled; not sending/);
   });
   it("add-on dialog uses live bar rates", () => {
-    expect(DIALOG).toMatch(/liveBarRate\(barPackage\)/);
+    // 2026-12 bar policy: per-guest tiers retired; the bartender and Bar Setup
+    // are priced from the live list (create-addon-invoice re-prices them).
+    expect(DIALOG).toMatch(/p\.bartender_rate/);
+    expect(DIALOG).toMatch(/p\.bar_setup/);
+    expect(DIALOG).not.toMatch(/house_beer_wine|essential_bar|signature_bar|bespoke_bar/);
   });
   it("event-start job keeps a failed GHL sync retryable", () => {
     expect(JOBS).toMatch(/last_error: GHL_SYNC_PENDING/);

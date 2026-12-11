@@ -13,6 +13,10 @@ export interface AddonInvoiceLike {
   bar_package?: string | null;
   bar_package_label?: string | null;
   bar_guest_count?: number | null;
+  bartender_start_time?: string | null;
+  bartender_end_time?: string | null;
+  bartender_cost?: number | string | null;
+  bar_setup?: boolean | null;
   total_amount?: number | string | null;
   payment_status?: string | null;
 }
@@ -49,6 +53,13 @@ export function addonInvoiceItemLabels(invoice: AddonInvoiceLike): string[] {
       invoice.bar_guest_count ? `Bar: ${barLabel} (${invoice.bar_guest_count} guests)` : `Bar: ${barLabel}`
     );
   }
+  if (invoice.bartender_start_time && invoice.bartender_end_time && Number(invoice.bartender_cost ?? 0) > 0) {
+    const start = new Date(`2000-01-01T${invoice.bartender_start_time}`);
+    const end = new Date(`2000-01-01T${invoice.bartender_end_time}`);
+    const hours = (end.getTime() - start.getTime()) / (1000 * 60 * 60);
+    items.push(hours > 0 ? `OEV Bartender (${hours}h)` : "OEV Bartender");
+  }
+  if (invoice.bar_setup) items.push("Bar Setup");
   return items;
 }
 

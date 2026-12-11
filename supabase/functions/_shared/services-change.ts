@@ -14,6 +14,7 @@
 //     auto-refunded).
 
 import {
+  bartenderHoursProblem,
   computeBookingPrice,
   fromCents,
   toCents,
@@ -40,6 +41,11 @@ export interface ServicesConfig {
   tablecloth_quantity: number;
   bar_package: BarKey;
   bar_guest_count: number | null;
+  /** 2026-12 bar policy: alcohol served -> OEV bartender hours. */
+  alcohol_served: boolean;
+  bartender_start_time: string | null;
+  bartender_end_time: string | null;
+  bar_setup: boolean;
 }
 
 export interface StoredServicesBooking {
@@ -63,6 +69,12 @@ export interface StoredServicesBooking {
   discount_amount: number | string | null;
   total_amount: number | string | null;
   taxes_fees?: number | string | null;
+  alcohol_served?: boolean | null;
+  bartender_start_time?: string | null;
+  bartender_end_time?: string | null;
+  bartender_cost?: number | string | null;
+  bar_setup?: boolean | null;
+  bar_setup_cost?: number | string | null;
 }
 
 export interface BarRate {
@@ -90,6 +102,7 @@ export function normalizeConfig(raw: Partial<Record<keyof ServicesConfig, unknow
   const tablecloths = raw.tablecloths === true && qty > 0;
   const bar = (BAR_PACKAGES as readonly string[]).includes(String(raw.bar_package)) ? (raw.bar_package as BarKey) : "none";
   const guests = bar === "none" || raw.bar_guest_count == null || raw.bar_guest_count === "" ? null : Math.trunc(num(raw.bar_guest_count));
+  const alcohol = raw.alcohol_served === true;
   return {
     package: pkg,
     package_start_time: pkg === "none" ? null : hhmm(raw.package_start_time as string | null),
@@ -99,6 +112,10 @@ export function normalizeConfig(raw: Partial<Record<keyof ServicesConfig, unknow
     tablecloth_quantity: tablecloths ? qty : 0,
     bar_package: bar,
     bar_guest_count: guests,
+    alcohol_served: alcohol,
+    bartender_start_time: alcohol ? hhmm(raw.bartender_start_time as string | null) : null,
+    bartender_end_time: alcohol ? hhmm(raw.bartender_end_time as string | null) : null,
+    bar_setup: raw.bar_setup === true,
   };
 }
 
@@ -113,6 +130,10 @@ export function storedConfig(b: StoredServicesBooking): ServicesConfig {
     tablecloth_quantity: b.tablecloth_quantity ?? 0,
     bar_package: b.bar_package ?? "none",
     bar_guest_count: b.bar_guest_count,
+    alcohol_served: !!b.alcohol_served,
+    bartender_start_time: b.bartender_start_time ?? null,
+    bartender_end_time: b.bartender_end_time ?? null,
+    bar_setup: !!b.bar_setup,
   });
 }
 
@@ -120,6 +141,8 @@ export interface ServicesDiff {
   packageChanged: boolean;
   addOnsChanged: boolean;
   barChanged: boolean;
+  bartenderChanged: boolean;
+  barSetupChanged: boolean;
   any: boolean;
 }
 
@@ -135,7 +158,19 @@ export function diffServices(oldC: ServicesConfig, newC: ServicesConfig): Servic
   const barChanged =
     oldC.bar_package !== newC.bar_package ||
     (newC.bar_package !== "none" && oldC.bar_guest_count !== newC.bar_guest_count);
-  return { packageChanged, addOnsChanged, barChanged, any: packageChanged || addOnsChanged || barChanged };
+  const bartenderChanged =
+    oldC.alcohol_served !== newC.alcohol_served ||
+    (newC.alcohol_served &&
+      (oldC.bartender_start_time !== newC.bartender_start_time || oldC.bartender_end_time !== newC.bartender_end_time));
+  const barSetupChanged = oldC.bar_setup !== newC.bar_setup;
+  return {
+    packageChanged,
+    addOnsChanged,
+    barChanged,
+    bartenderChanged,
+    barSetupChanged,
+    any: packageChanged || addOnsChanged || barChanged || bartenderChanged || barSetupChanged,
+  };
 }
 
 /** Same rounding as trg_sync_booking_bar_service_fields: round(guests * rate, 2). */
@@ -152,6 +187,8 @@ export function serviceKeysNeeded(config: ServicesConfig): string[] {
   if (config.setup_breakdown) keys.push("setup_breakdown");
   if (config.tablecloths && config.tablecloth_quantity > 0) keys.push("tablecloth_rental");
   if (config.bar_package !== "none") keys.push(config.bar_package);
+  if (config.alcohol_served) keys.push("bartender");
+  if (config.bar_setup) keys.push("bar_setup");
   return keys;
 }
 
@@ -170,6 +207,14 @@ export function servicesConfigError(
   if (config.bar_package !== "none" && !(config.bar_guest_count && config.bar_guest_count >= 1 && config.bar_guest_count <= 1000)) {
     return "Bar service needs a guest count between 1 and 1000.";
   }
+  const bartender = bartenderHoursProblem({
+    alcoholServed: config.alcohol_served,
+    bartenderStartTime: config.bartender_start_time,
+    bartenderEndTime: config.bartender_end_time,
+    startTime: booking.start_time,
+    endTime: booking.end_time,
+  });
+  if (bartender) return bartender.message;
   if (config.tablecloth_quantity > 10) return "Tablecloths are limited to 10.";
   // Only what changes needs a live price; an unchanged service keeps its sold price.
   const needed: string[] = [];
@@ -179,6 +224,8 @@ export function servicesConfigError(
     if (config.tablecloths) needed.push("tablecloth_rental");
   }
   if (changed.barChanged && config.bar_package !== "none") needed.push(config.bar_package);
+  if (changed.bartenderChanged && config.alcohol_served) needed.push("bartender");
+  if (changed.barSetupChanged && config.bar_setup) needed.push("bar_setup");
   const missing = needed.filter((k) => !activeKeys.has(k));
   if (missing.length > 0) return `Turned off in Pricing (no live price): ${missing.join(", ")}.`;
   return null;
@@ -196,6 +243,10 @@ function priceInput(b: StoredServicesBooking, c: ServicesConfig, barSubtotal: nu
     tablecloths: c.tablecloths,
     tableclothQuantity: c.tablecloth_quantity,
     barSubtotal,
+    alcoholServed: c.alcohol_served,
+    bartenderStartTime: c.bartender_start_time,
+    bartenderEndTime: c.bartender_end_time,
+    barSetup: c.bar_setup,
   };
 }
 
@@ -218,15 +269,24 @@ export interface ServicesDelta {
   delta_package_cost: number;
   delta_optional_services: number;
   delta_bar_subtotal: number;
+  delta_bartender_cost: number;
+  delta_bar_setup_cost: number;
   delta_discount: number;
   /** New values of the money columns if the difference is applied. */
   package_cost: number;
   optional_services: number;
   bar_subtotal: number;
+  bartender_cost: number;
+  bar_setup_cost: number;
   bar_rate_per_guest: number;
   bar_package_label: string | null;
   discount_amount: number;
-  lines: Array<{ key: "package" | "add_ons" | "bar" | "discount"; label: string; old: number; new: number }>;
+  lines: Array<{
+    key: "package" | "add_ons" | "bar" | "bartender" | "bar_setup" | "discount";
+    label: string;
+    old: number;
+    new: number;
+  }>;
 }
 
 /**
@@ -252,6 +312,8 @@ export function computeServicesDelta(
   const storedAdd = toCents(num(booking.optional_services));
   const storedBar = toCents(num(booking.bar_subtotal));
   const storedDisc = toCents(num(booking.discount_amount));
+  const storedBartender = toCents(num(booking.bartender_cost));
+  const storedSetup = toCents(num(booking.bar_setup_cost));
 
   const newBar = diff.barChanged ? toCents(barSubtotalFor(next, barRates)) : storedBar;
 
@@ -277,6 +339,17 @@ export function computeServicesDelta(
     add = none ? 0 : Math.max(0, storedAdd + toCents(newP.optionalServices) - toCents(oldP.optionalServices));
   }
 
+  // Bartender hours: unchanged -> as sold; removed -> 0; added -> today's
+  // price; other hours -> sold + (new - old) at today's rate, never < 0.
+  let bartender = storedBartender;
+  if (diff.bartenderChanged) {
+    if (!next.alcohol_served) bartender = 0;
+    else if (!prev.alcohol_served) bartender = toCents(newP.bartenderCost);
+    else bartender = Math.max(0, storedBartender + toCents(newP.bartenderCost) - toCents(oldP.bartenderCost));
+  }
+  let setup = storedSetup;
+  if (diff.barSetupChanged) setup = next.bar_setup ? toCents(newP.barSetupCost) : 0;
+
   // A discount on the base rental does not move with services. A discount on
   // the whole booking follows the change (same terms as sold).
   let disc = storedDisc;
@@ -284,14 +357,17 @@ export function computeServicesDelta(
     disc = Math.max(0, storedDisc + toCents(newP.discount?.amount ?? 0) - toCents(oldP.discount?.amount ?? 0));
   }
   const grossNew =
-    toCents(num(booking.base_rental)) + toCents(num(booking.cleaning_fee)) + pkg + add + newBar + toCents(num(booking.taxes_fees));
+    toCents(num(booking.base_rental)) + toCents(num(booking.cleaning_fee)) + pkg + add + newBar + bartender + setup +
+    toCents(num(booking.taxes_fees));
   disc = Math.min(disc, Math.max(0, grossNew));
 
   const dPkg = pkg - storedPkg;
   const dAdd = add - storedAdd;
   const dBar = newBar - storedBar;
+  const dBartender = bartender - storedBartender;
+  const dSetup = setup - storedSetup;
   const dDisc = disc - storedDisc;
-  const delta = dPkg + dAdd + dBar - dDisc;
+  const delta = dPkg + dAdd + dBar + dBartender + dSetup - dDisc;
   const oldTotal = toCents(num(booking.total_amount));
 
   const barRate = next.bar_package === "none"
@@ -305,10 +381,14 @@ export function computeServicesDelta(
     delta_package_cost: fromCents(dPkg),
     delta_optional_services: fromCents(dAdd),
     delta_bar_subtotal: fromCents(dBar),
+    delta_bartender_cost: fromCents(dBartender),
+    delta_bar_setup_cost: fromCents(dSetup),
     delta_discount: fromCents(dDisc),
     package_cost: fromCents(pkg),
     optional_services: fromCents(add),
     bar_subtotal: fromCents(newBar),
+    bartender_cost: fromCents(bartender),
+    bar_setup_cost: fromCents(setup),
     bar_rate_per_guest: barRate,
     bar_package_label: next.bar_package === "none" ? null : barRates[next.bar_package]?.label ?? null,
     discount_amount: fromCents(disc),
@@ -316,6 +396,8 @@ export function computeServicesDelta(
       { key: "package", label: "Production package", old: fromCents(storedPkg), new: fromCents(pkg) },
       { key: "add_ons", label: "Setup & tablecloths", old: fromCents(storedAdd), new: fromCents(add) },
       { key: "bar", label: "Bar service", old: fromCents(storedBar), new: fromCents(newBar) },
+      { key: "bartender", label: "OEV Bartender", old: fromCents(storedBartender), new: fromCents(bartender) },
+      { key: "bar_setup", label: "Bar Setup", old: fromCents(storedSetup), new: fromCents(setup) },
       { key: "discount", label: "Discount", old: fromCents(storedDisc), new: fromCents(disc) },
     ],
   };
@@ -327,6 +409,8 @@ export interface UnpaidReprice {
   package_cost: number;
   optional_services: number;
   bar_subtotal: number;
+  bartender_cost: number;
+  bar_setup_cost: number;
   discount_amount: number;
   total_amount: number;
   deposit_amount: number;
@@ -360,6 +444,8 @@ export function computeUnpaidReprice(
     package_cost: price.packageCost,
     optional_services: price.optionalServices,
     bar_subtotal: price.barSubtotal,
+    bartender_cost: price.bartenderCost,
+    bar_setup_cost: price.barSetupCost,
     discount_amount: price.discount?.amount ?? 0,
     total_amount: price.total,
     deposit_amount: price.deposit,

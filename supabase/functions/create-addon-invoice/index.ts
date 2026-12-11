@@ -5,6 +5,7 @@ import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 import { getFrontendUrl } from "../_shared/config.ts";
 import { authorizeAdminOrService, supabaseAdminAuthDeps } from "../_shared/admin-auth.ts";
 import { withBuild } from "../_shared/build-info.ts";
+import { BAR_SETUP_LABEL, bartenderHoursProblem, bartenderLineLabel, hoursBetween } from "../_shared/booking-pricing.ts";
 import {
   BRAND,
   detailTable,
@@ -42,6 +43,9 @@ const TWIN_FIELDS = [
   "tablecloth_quantity",
   "bar_package",
   "bar_guest_count",
+  "bartender_start_time",
+  "bartender_end_time",
+  "bar_setup",
   // E-1: a services-change adjustment is only the twin of itself.
   "money_review_id",
   "adjustment_amount",
@@ -309,7 +313,7 @@ serve(withBuild(async (req: Request) => {
     // Recipient and email details come from the booking, never the request.
     const { data: invoiceBooking, error: invoiceBookingError } = await supabase
       .from("bookings")
-      .select("email, full_name, event_date, reservation_number")
+      .select("email, full_name, event_date, reservation_number, start_time, end_time")
       .eq("id", invoice.booking_id)
       .single();
 
@@ -362,7 +366,9 @@ serve(withBuild(async (req: Request) => {
         (invoice.package && invoice.package !== "none") ||
         invoice.setup_breakdown ||
         (invoice.tablecloths && Number(invoice.tablecloth_quantity) > 0) ||
-        ((invoice as { bar_package?: string }).bar_package ?? "none") !== "none";
+        ((invoice as { bar_package?: string }).bar_package ?? "none") !== "none" ||
+        !!(invoice as { bartender_start_time?: string | null }).bartender_start_time ||
+        (invoice as { bar_setup?: boolean }).bar_setup === true;
       if (hasOtherItems || !invoice.money_review_id || !(adjustmentAmount >= 0.5)) {
         return new Response(
           JSON.stringify({ error: "This adjustment invoice is malformed. Create it again from the booking." }),
@@ -432,6 +438,48 @@ serve(withBuild(async (req: Request) => {
           priceProblems.push(`bar should be $${expected.toFixed(2)} (${guests} x $${rate}), invoice says $${Number((invoice as { bar_subtotal?: number }).bar_subtotal ?? 0).toFixed(2)}`);
         }
       }
+    }
+    // 2026-12 bar policy (1dfqjx6yzpd): OEV bartender hours (2-hour minimum,
+    // inside the reservation) and Bar Setup, priced from the live list.
+    const invBartenderStart = (invoice as { bartender_start_time?: string | null }).bartender_start_time ?? null;
+    const invBartenderEnd = (invoice as { bartender_end_time?: string | null }).bartender_end_time ?? null;
+    const invBartenderCost = Number((invoice as { bartender_cost?: number }).bartender_cost ?? 0);
+    const invBarSetup = (invoice as { bar_setup?: boolean }).bar_setup === true;
+    const invBarSetupCost = Number((invoice as { bar_setup_cost?: number }).bar_setup_cost ?? 0);
+    const hasBartender = !!(invBartenderStart || invBartenderEnd || invBartenderCost > 0);
+    const BARTENDER_RATE = pricingMap["bartender"]?.price;
+    const BAR_SETUP_PRICE = pricingMap["bar_setup"]?.price;
+    if (hasBartender) {
+      const problem = bartenderHoursProblem({
+        alcoholServed: true,
+        bartenderStartTime: invBartenderStart,
+        bartenderEndTime: invBartenderEnd,
+        startTime: invoiceBooking.start_time,
+        endTime: invoiceBooking.end_time,
+      });
+      if (problem) {
+        return new Response(
+          JSON.stringify({ error: `${problem.message} Create the invoice again.` }),
+          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+      if (BARTENDER_RATE == null) {
+        priceProblems.push("OEV bartender has no active price");
+      } else {
+        const expected = Math.round(BARTENDER_RATE * hoursBetween(invBartenderStart, invBartenderEnd) * 100) / 100;
+        if (Math.abs(expected - invBartenderCost) > 0.01) {
+          priceProblems.push(`bartender should be $${expected.toFixed(2)}, invoice says $${invBartenderCost.toFixed(2)}`);
+        }
+      }
+    }
+    if (invBarSetup) {
+      if (BAR_SETUP_PRICE == null) {
+        priceProblems.push("Bar Setup has no active price");
+      } else if (Math.abs(BAR_SETUP_PRICE - invBarSetupCost) > 0.01) {
+        priceProblems.push(`Bar Setup should be $${BAR_SETUP_PRICE.toFixed(2)}, invoice says $${invBarSetupCost.toFixed(2)}`);
+      }
+    } else if (invBarSetupCost > 0) {
+      priceProblems.push("Bar Setup cost without Bar Setup");
     }
     if (priceProblems.length > 0) {
       return new Response(
@@ -536,6 +584,38 @@ serve(withBuild(async (req: Request) => {
         cat: "bar_service", type: barPackage, amount: barSubtotal, qty: barGuestCount, unit: barRate,
         label: `Bar Service: ${barLabel}`,
       });
+    }
+
+    if (hasBartender && BARTENDER_RATE != null && invBartenderCost > 0) {
+      const label = bartenderLineLabel(invBartenderStart, invBartenderEnd, BARTENDER_RATE);
+      const cents = Math.round(invBartenderCost * 100);
+      stripeLineItems.push({
+        price_data: {
+          currency: "usd",
+          product_data: { name: label, description: `OEV bartender for event on ${event_date}` },
+          unit_amount: cents,
+        },
+        quantity: 1,
+      });
+      emailLineItems.push({ label, amount: `$${(cents / 100).toFixed(2)}` });
+      pricedLines.push({
+        cat: "bar_service", type: "bartender", amount: cents / 100,
+        qty: hoursBetween(invBartenderStart, invBartenderEnd), unit: BARTENDER_RATE, label,
+      });
+    }
+
+    if (invBarSetup && BAR_SETUP_PRICE != null) {
+      const cents = Math.round(BAR_SETUP_PRICE * 100);
+      stripeLineItems.push({
+        price_data: {
+          currency: "usd",
+          product_data: { name: BAR_SETUP_LABEL },
+          unit_amount: cents,
+        },
+        quantity: 1,
+      });
+      emailLineItems.push({ label: BAR_SETUP_LABEL, amount: `$${(cents / 100).toFixed(2)}` });
+      pricedLines.push({ cat: "bar_service", type: "bar_setup", amount: cents / 100, label: BAR_SETUP_LABEL });
     }
 
     if (adjustmentAmount != null) {

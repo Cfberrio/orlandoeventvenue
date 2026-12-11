@@ -128,6 +128,8 @@ serve(withBuild(async (req: Request) => {
         cleaning_fee: r.cleaning_fee,
         package_cost: r.package_cost,
         optional_services: r.optional_services,
+        bartender_cost: r.bartender_cost,
+        bar_setup_cost: r.bar_setup_cost,
         discount_amount: r.discount_amount,
         discount_code: booking.discount_code,
         total_amount: r.total_amount,

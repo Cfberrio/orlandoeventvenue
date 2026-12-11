@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   describeAssignmentPay,
+  effectiveStaffing,
   evaluateStaffing,
   normalizeRoles,
   roleKeyOf,
@@ -139,5 +140,47 @@ describe("assignment pay", () => {
     expect(
       describeAssignmentPay({ ...base, assignment_role: "Assistant", staff_payroll_type: "per_assignment", staff_hourly_rate: 0 }),
     ).toBe("$80.00 per event");
+  });
+});
+
+describe("alcohol served requires an OEV bartender (1dfqjx6yzpd)", () => {
+  it("adds the bartender role to the picked roles", () => {
+    expect(effectiveStaffing({ noStaffNeeded: false, requiredRoles: ["production"], alcoholServed: true })).toEqual({
+      noStaffNeeded: false,
+      requiredRoles: ["production", "bartender"],
+    });
+  });
+
+  it("'no staff needed' does not exempt a bar: the bartender is still required", () => {
+    expect(effectiveStaffing({ noStaffNeeded: true, requiredRoles: [], alcoholServed: true })).toEqual({
+      noStaffNeeded: false,
+      requiredRoles: ["bartender"],
+    });
+  });
+
+  it("no alcohol: unchanged", () => {
+    expect(effectiveStaffing({ noStaffNeeded: true, requiredRoles: [], alcoholServed: false })).toEqual({
+      noStaffNeeded: true,
+      requiredRoles: [],
+    });
+  });
+
+  it("is not met until a bartender accepts", () => {
+    const missing = evaluateStaffing({
+      noStaffNeeded: false,
+      requiredRoles: ["production"],
+      alcoholServed: true,
+      assignments: [a("Production", "accepted")],
+    });
+    expect(missing.staffMet).toBe(false);
+    expect(missing.summary).toBe("Still needed: Bartender");
+
+    const met = evaluateStaffing({
+      noStaffNeeded: false,
+      requiredRoles: ["production"],
+      alcoholServed: true,
+      assignments: [a("Production", "accepted"), a("Bar Vendor", "accepted")],
+    });
+    expect(met.staffMet).toBe(true);
   });
 });

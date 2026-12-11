@@ -3,6 +3,7 @@
 // (admin_apply_booking_services) is the authority on what can be saved.
 
 import { packageWindowError } from "./packageWindow";
+import { bartenderHoursProblem } from "./bookingPricing";
 
 export type PackageKey = "none" | "basic" | "led" | "workshop";
 export type BarKey = "none" | "house_beer_wine" | "essential_bar" | "signature_bar" | "bespoke_bar";
@@ -16,6 +17,11 @@ export interface ServicesForm {
   tablecloth_quantity: number;
   bar_package: BarKey;
   bar_guest_count: number | null;
+  /** 2026-12 bar policy: alcohol served -> OEV bartender hours. */
+  alcohol_served: boolean;
+  bartender_start_time: string;
+  bartender_end_time: string;
+  bar_setup: boolean;
 }
 
 export interface BookingServicesRow {
@@ -36,6 +42,10 @@ export interface BookingServicesRow {
   bar_package?: string | null;
   bar_guest_count?: number | null;
   number_of_guests?: number | null;
+  alcohol_served?: boolean | null;
+  bartender_start_time?: string | null;
+  bartender_end_time?: string | null;
+  bar_setup?: boolean | null;
 }
 
 const hhmm = (t: string | null | undefined) => (t ? String(t).slice(0, 5) : "");
@@ -55,6 +65,10 @@ export function servicesFormFromBooking(b: BookingServicesRow): ServicesForm {
     tablecloth_quantity: !!b.tablecloths && qty > 0 ? qty : 0,
     bar_package: bar,
     bar_guest_count: bar === "none" ? null : b.bar_guest_count ?? b.number_of_guests ?? null,
+    alcohol_served: !!b.alcohol_served,
+    bartender_start_time: hhmm(b.bartender_start_time),
+    bartender_end_time: hhmm(b.bartender_end_time),
+    bar_setup: !!b.bar_setup,
   };
 }
 
@@ -84,6 +98,14 @@ export function servicesFormError(f: ServicesForm, b: BookingServicesRow): strin
   if (f.bar_package !== "none" && !(f.bar_guest_count != null && f.bar_guest_count >= 1 && f.bar_guest_count <= 1000)) {
     return "Bar service: enter the guest count (1 to 1000).";
   }
+  const bartender = bartenderHoursProblem({
+    alcoholServed: f.alcohol_served,
+    bartenderStartTime: f.bartender_start_time,
+    bartenderEndTime: f.bartender_end_time,
+    startTime: b.start_time,
+    endTime: b.end_time,
+  });
+  if (bartender) return bartender.message;
   return null;
 }
 
@@ -98,6 +120,10 @@ export function servicesPayload(f: ServicesForm) {
     tablecloth_quantity: f.tablecloths ? f.tablecloth_quantity : 0,
     bar_package: f.bar_package,
     bar_guest_count: f.bar_package === "none" ? null : f.bar_guest_count,
+    alcohol_served: f.alcohol_served,
+    bartender_start_time: f.alcohol_served ? f.bartender_start_time : null,
+    bartender_end_time: f.alcohol_served ? f.bartender_end_time : null,
+    bar_setup: f.bar_setup,
   };
 }
 

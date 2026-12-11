@@ -17,6 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { usePricing } from "@/hooks/usePricing";
 import { TABLECLOTH_COLORS, type TableclothColor } from "@/lib/tableclothPrep";
+import { BAR_SETUP_LABEL, bartenderHoursProblem, bartenderLineLabel, hoursBetween } from "@/lib/bookingPricing";
 
 const PACKAGE_LABELS: Record<string, string> = {
   none: "No Package",
@@ -24,13 +25,6 @@ const PACKAGE_LABELS: Record<string, string> = {
   led: "LED Package",
   workshop: "Workshop Package",
 };
-
-const BAR_PACKAGES: { value: string; label: string; rate: number; description: string }[] = [
-  { value: "house_beer_wine", label: "House Beer & Wine", rate: 18.0, description: "Beer & wine bar service" },
-  { value: "essential_bar", label: "Essential Bar", rate: 25.63, description: "Beer, wine, vodka, rum" },
-  { value: "signature_bar", label: "Signature Bar", rate: 32.13, description: "Essential + tequila, whiskey, gin" },
-  { value: "bespoke_bar", label: "Bespoke Bar", rate: 39.63, description: "Custom premium open bar" },
-];
 
 const MAX_TABLECLOTHS = 10;
 const MIN_PACKAGE_HOURS = 4;
@@ -43,8 +37,11 @@ interface CreateAddonInvoiceDialogProps {
   customerName: string;
   eventDate: string;
   reservationNumber: string;
-  defaultGuestCount?: number;
-  currentBarPackage?: string;
+  /** Reservation window: bartender hours must fall inside it. */
+  bookingStartTime?: string | null;
+  bookingEndTime?: string | null;
+  /** The booking already has OEV bartender hours. */
+  alcoholAlreadyBooked?: boolean;
   onInvoiceCreated: () => void;
 }
 
@@ -56,8 +53,9 @@ export default function CreateAddonInvoiceDialog({
   customerName,
   eventDate,
   reservationNumber,
-  defaultGuestCount = 0,
-  currentBarPackage = "none",
+  bookingStartTime = null,
+  bookingEndTime = null,
+  alcoholAlreadyBooked = false,
   onInvoiceCreated,
 }: CreateAddonInvoiceDialogProps) {
   const [selectedPackage, setSelectedPackage] = useState("none");
@@ -68,11 +66,14 @@ export default function CreateAddonInvoiceDialog({
   const [tableclothQuantity, setTableclothQuantity] = useState(1);
   // Staff set out what the guest picked; OEV stocks black and white (1dfqjx6x0p9).
   const [tableclothColor, setTableclothColor] = useState<TableclothColor | "">("");
-  const [barPackage, setBarPackage] = useState("none");
-  const [barGuestCount, setBarGuestCount] = useState<number>(defaultGuestCount || 0);
+  // 2026-12 bar policy (1dfqjx6yzpd): OEV bartender by the hour + Bar Setup.
+  const [bartender, setBartender] = useState(false);
+  const [bartenderStartTime, setBartenderStartTime] = useState("");
+  const [bartenderEndTime, setBartenderEndTime] = useState("");
+  const [barSetup, setBarSetup] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const { toast } = useToast();
-  const { pricing: p, items: pricingItems } = usePricing();
+  const { pricing: p } = usePricing();
 
   const PACKAGE_RATES: Record<string, number> = {
     none: 0,
@@ -107,34 +108,29 @@ export default function CreateAddonInvoiceDialog({
     return cost;
   }, [setupBreakdown, tablecloths, tableclothQuantity, SETUP_BREAKDOWN_COST, TABLECLOTH_UNIT_COST, TABLECLOTH_CLEANING_FEE]);
 
-  // M-18 (86e40ach2): live bar rates from Pricing (the server re-prices with
-  // the same list and refuses a mismatch); the constants are display defaults.
-  const liveBarRate = (key: string): number | undefined => {
-    const item = pricingItems.find((i) => i.item_key === key);
-    return item ? Number(item.price) : undefined;
-  };
-  const barRate = useMemo(
-    () => (barPackage === "none" ? 0 : liveBarRate(barPackage) ?? BAR_PACKAGES.find((b) => b.value === barPackage)?.rate ?? 0),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [barPackage, pricingItems]
-  );
-  const barSubtotal = useMemo(
-    () => (barPackage !== "none" ? Math.round(barRate * (barGuestCount || 0) * 100) / 100 : 0),
-    [barPackage, barRate, barGuestCount]
-  );
-  const barLabel = useMemo(
-    () => BAR_PACKAGES.find((b) => b.value === barPackage)?.label ?? "",
-    [barPackage]
-  );
+  // The server re-prices bartender hours and Bar Setup from the same live
+  // price list and refuses a mismatch.
+  const bartenderHours = bartender ? Math.max(0, hoursBetween(bartenderStartTime, bartenderEndTime)) : 0;
+  const bartenderCost = Math.round(bartenderHours * p.bartender_rate * 100) / 100;
+  const barSetupCost = barSetup ? p.bar_setup : 0;
+  const barSubtotal = bartenderCost + barSetupCost;
+  const bartenderProblem = bartender
+    ? bartenderHoursProblem({
+        alcoholServed: true,
+        bartenderStartTime,
+        bartenderEndTime,
+        startTime: bookingStartTime,
+        endTime: bookingEndTime,
+      })
+    : null;
 
   const totalAmount = packageCost + optionalServicesCost + barSubtotal;
   const processingFee = Math.round(totalAmount * PROCESSING_FEE_RATE * 100) / 100;
   const totalWithFee = totalAmount + processingFee;
 
-  const barAlreadyExists = currentBarPackage && currentBarPackage !== "none";
 
   const validationError = useMemo(() => {
-    if (selectedPackage === "none" && !setupBreakdown && !tablecloths && barPackage === "none") {
+    if (selectedPackage === "none" && !setupBreakdown && !tablecloths && !bartender && !barSetup) {
       return "Select at least one package or service";
     }
     if (selectedPackage !== "none" && packageHours < MIN_PACKAGE_HOURS) {
@@ -143,14 +139,14 @@ export default function CreateAddonInvoiceDialog({
     if (tablecloths && !tableclothColor) {
       return "Pick the tablecloth color (black or white)";
     }
-    if (barPackage !== "none" && (!barGuestCount || barGuestCount < 1)) {
-      return "Bar guest count must be at least 1";
+    if (bartenderProblem) {
+      return bartenderProblem.message;
     }
     if (totalAmount <= 0) {
       return "Total amount must be greater than $0";
     }
     return null;
-  }, [selectedPackage, setupBreakdown, tablecloths, tableclothColor, barPackage, barGuestCount, packageHours, totalAmount]);
+  }, [selectedPackage, setupBreakdown, tablecloths, tableclothColor, bartender, barSetup, bartenderProblem, packageHours, totalAmount]);
 
   const resetForm = () => {
     setSelectedPackage("none");
@@ -160,8 +156,10 @@ export default function CreateAddonInvoiceDialog({
     setTablecloths(false);
     setTableclothQuantity(1);
     setTableclothColor("");
-    setBarPackage("none");
-    setBarGuestCount(defaultGuestCount || 0);
+    setBartender(false);
+    setBartenderStartTime("");
+    setBartenderEndTime("");
+    setBarSetup(false);
   };
 
   const handleSubmit = async () => {
@@ -184,11 +182,17 @@ export default function CreateAddonInvoiceDialog({
         tablecloth_quantity: tablecloths ? tableclothQuantity : 0,
         tablecloth_color: tablecloths && tableclothColor ? tableclothColor : null,
         optional_services_cost: optionalServicesCost,
-        bar_package: barPackage,
-        bar_package_label: barPackage !== "none" ? barLabel : null,
-        bar_guest_count: barPackage !== "none" ? barGuestCount : null,
-        bar_rate_per_guest: barRate,
-        bar_subtotal: barSubtotal,
+        // Per-guest bar packages are retired; the legacy columns stay empty.
+        bar_package: "none",
+        bar_package_label: null,
+        bar_guest_count: null,
+        bar_rate_per_guest: 0,
+        bar_subtotal: 0,
+        bartender_start_time: bartender ? bartenderStartTime : null,
+        bartender_end_time: bartender ? bartenderEndTime : null,
+        bartender_cost: bartender ? bartenderCost : 0,
+        bar_setup: barSetup,
+        bar_setup_cost: barSetupCost,
         total_amount: totalAmount,
         payment_status: "pending",
       };
@@ -377,52 +381,68 @@ export default function CreateAddonInvoiceDialog({
             )}
           </div>
 
-          {/* Bar Service */}
+          {/* Bar: OEV bartender by the hour + Bar Setup (2026-12 policy) */}
           <div className="space-y-3">
-            <Label className="text-base font-semibold">Bar Service</Label>
-            <p className="text-sm text-muted-foreground">Charged per guest. Add bar service to this booking.</p>
+            <Label className="text-base font-semibold">Bar</Label>
+            <p className="text-sm text-muted-foreground">
+              OEV bartender ${p.bartender_rate}/hour, 2-hour minimum, inside the reservation. Bar Setup ${p.bar_setup} flat.
+            </p>
 
-            {barAlreadyExists && barPackage !== "none" && (
+            {alcoholAlreadyBooked && bartender && (
               <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
-                ⚠️ This booking already has bar service ({currentBarPackage}). Adding bar via add-on will replace it on payment.
+                This booking already has OEV bartender hours. Paying this invoice replaces them with the hours below.
               </div>
             )}
 
-            <RadioGroup value={barPackage} onValueChange={setBarPackage} className="space-y-2">
-              <div className="flex items-start space-x-3 border rounded-lg p-3 hover:bg-accent/50 transition-colors">
-                <RadioGroupItem value="none" id="bar-none" className="mt-1" />
-                <label htmlFor="bar-none" className="flex-1 cursor-pointer">
-                  <div className="font-semibold text-sm">No Bar Service</div>
-                </label>
-              </div>
-              {BAR_PACKAGES.map((bp) => (
-                <div key={bp.value} className="flex items-start space-x-3 border rounded-lg p-3 hover:bg-accent/50 transition-colors">
-                  <RadioGroupItem value={bp.value} id={`bar-${bp.value}`} className="mt-1" />
-                  <label htmlFor={`bar-${bp.value}`} className="flex-1 cursor-pointer">
-                    <div className="font-semibold text-sm">{bp.label}: ${(liveBarRate(bp.value) ?? bp.rate).toFixed(2)}/guest</div>
-                    <div className="text-xs text-muted-foreground">{bp.description}</div>
-                  </label>
-                </div>
-              ))}
-            </RadioGroup>
+            <div className="flex items-start space-x-3 border rounded-lg p-3">
+              <Checkbox
+                id="addon-bartender"
+                checked={bartender}
+                onCheckedChange={(checked) => setBartender(checked as boolean)}
+              />
+              <label htmlFor="addon-bartender" className="flex-1 cursor-pointer">
+                <div className="font-semibold text-sm">OEV Bartender: ${p.bartender_rate}/hour</div>
+                <div className="text-xs text-muted-foreground">Required when alcohol is served. 2-hour minimum.</div>
+              </label>
+            </div>
 
-            {barPackage !== "none" && (
+            {bartender && (
               <div className="border rounded-lg p-4 bg-accent/20 space-y-3">
-                <Label className="text-xs">Number of Guests</Label>
-                <Input
-                  type="number"
-                  min={1}
-                  value={barGuestCount || ""}
-                  onChange={(e) => setBarGuestCount(Math.max(0, Number(e.target.value)))}
-                  className="max-w-[160px]"
-                />
-                {barSubtotal > 0 && (
-                  <p className="text-sm text-muted-foreground">
-                    {barGuestCount} guests × ${barRate.toFixed(2)} = <strong>${barSubtotal.toFixed(2)}</strong>
-                  </p>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Start Time</Label>
+                    <Input type="time" value={bartenderStartTime} onChange={(e) => setBartenderStartTime(e.target.value)} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">End Time</Label>
+                    <Input type="time" value={bartenderEndTime} onChange={(e) => setBartenderEndTime(e.target.value)} />
+                  </div>
+                </div>
+                {bartenderProblem ? (
+                  <p className="text-xs text-destructive">{bartenderProblem.message}</p>
+                ) : (
+                  bartenderCost > 0 && (
+                    <p className="text-sm text-muted-foreground">
+                      {bartenderHours} hours x ${p.bartender_rate}/hr = <strong>${bartenderCost.toFixed(2)}</strong>
+                    </p>
+                  )
                 )}
               </div>
             )}
+
+            <div className="flex items-start space-x-3 border rounded-lg p-3">
+              <Checkbox
+                id="addon-bar-setup"
+                checked={barSetup}
+                onCheckedChange={(checked) => setBarSetup(checked as boolean)}
+              />
+              <label htmlFor="addon-bar-setup" className="flex-1 cursor-pointer">
+                <div className="font-semibold text-sm">Bar Setup: ${p.bar_setup} flat</div>
+                <div className="text-xs text-muted-foreground">
+                  2 high-top cocktail tables, 1 tall serving table/bar, a cooler or drink tubs, and serving utensils. Drinks and ice are not included.
+                </div>
+              </label>
+            </div>
           </div>
 
           <Separator />
@@ -449,10 +469,16 @@ export default function CreateAddonInvoiceDialog({
                   <span>${(tableclothQuantity * TABLECLOTH_UNIT_COST + TABLECLOTH_CLEANING_FEE).toFixed(2)}</span>
                 </div>
               )}
-              {barSubtotal > 0 && (
+              {bartenderCost > 0 && !bartenderProblem && (
                 <div className="flex justify-between">
-                  <span>Bar Service: {barLabel} ({barGuestCount} × ${barRate.toFixed(2)})</span>
-                  <span>${barSubtotal.toFixed(2)}</span>
+                  <span>{bartenderLineLabel(bartenderStartTime, bartenderEndTime, p.bartender_rate)}</span>
+                  <span>${bartenderCost.toFixed(2)}</span>
+                </div>
+              )}
+              {barSetupCost > 0 && (
+                <div className="flex justify-between">
+                  <span>{BAR_SETUP_LABEL}</span>
+                  <span>${barSetupCost.toFixed(2)}</span>
                 </div>
               )}
               <Separator className="my-2" />

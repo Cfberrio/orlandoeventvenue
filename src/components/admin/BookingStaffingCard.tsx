@@ -22,6 +22,7 @@ import {
   STAFF_ROLE_OPTIONS,
   assignmentRoleLabel,
   describeAssignmentPay,
+  effectiveStaffing,
   evaluateStaffing,
   normalizeRoles,
   validateHourlyRate,
@@ -33,6 +34,7 @@ interface StaffingRow {
   required_staff_roles: string[] | null;
   no_staff_needed: boolean | null;
   booking_origin: string | null;
+  alcohol_served?: boolean | null;
 }
 
 const STATE_CLASS: Record<string, string> = {
@@ -67,8 +69,19 @@ export default function BookingStaffingCard({ bookingId }: { bookingId: string }
     enabled: !!bookingId,
   });
 
-  const savedRoles = useMemo(() => normalizeRoles(staffing.data?.required_staff_roles ?? []), [staffing.data]);
-  const savedNoStaff = staffing.data?.no_staff_needed === true;
+  // Alcohol served (2026-12 bar policy): Bartender is required and locked on;
+  // the database enforces the same rule (trg_bookings_alcohol_requires_bartender).
+  const alcoholServed = staffing.data?.alcohol_served === true;
+  const savedEff = useMemo(
+    () => effectiveStaffing({
+      noStaffNeeded: staffing.data?.no_staff_needed === true,
+      requiredRoles: staffing.data?.required_staff_roles ?? [],
+      alcoholServed: staffing.data?.alcohol_served === true,
+    }),
+    [staffing.data],
+  );
+  const savedRoles = savedEff.requiredRoles;
+  const savedNoStaff = savedEff.noStaffNeeded;
   const [roles, setRoles] = useState<StaffRoleKey[]>([]);
   const [noStaff, setNoStaff] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -83,6 +96,7 @@ export default function BookingStaffingCard({ bookingId }: { bookingId: string }
   const view = evaluateStaffing({
     noStaffNeeded: savedNoStaff,
     requiredRoles: savedRoles,
+    alcoholServed,
     assignments: active.map((a) => ({
       assignment_role: a.assignment_role,
       assignment_type: a.assignment_type ?? null,
@@ -174,7 +188,12 @@ export default function BookingStaffingCard({ bookingId }: { bookingId: string }
         ) : (
           <>
             <div className="flex items-center gap-2">
-              <Checkbox id="no-staff-needed" checked={noStaff} onCheckedChange={(c) => setNoStaff(c === true)} />
+              <Checkbox
+                id="no-staff-needed"
+                checked={noStaff}
+                disabled={alcoholServed}
+                onCheckedChange={(c) => setNoStaff(c === true)}
+              />
               <Label htmlFor="no-staff-needed" className="cursor-pointer">
                 No staff needed for this event
               </Label>
@@ -185,7 +204,7 @@ export default function BookingStaffingCard({ bookingId }: { bookingId: string }
                   <Checkbox
                     id={`role-${o.key}`}
                     checked={!noStaff && roles.includes(o.key)}
-                    disabled={noStaff}
+                    disabled={noStaff || (alcoholServed && o.key === "bartender")}
                     onCheckedChange={(c) => toggleRole(o.key, c === true)}
                   />
                   <Label htmlFor={`role-${o.key}`} className={`cursor-pointer ${noStaff ? "opacity-50" : ""}`}>
@@ -195,6 +214,11 @@ export default function BookingStaffingCard({ bookingId }: { bookingId: string }
                 </div>
               ))}
             </div>
+            {alcoholServed && (
+              <p className="text-xs text-muted-foreground" data-testid="alcohol-bartender-note">
+                Alcohol is served at this event, so an OEV bartender is required.
+              </p>
+            )}
             <div className="flex flex-wrap items-center gap-3">
               <Button size="sm" onClick={save} disabled={!dirty || saving}>
                 {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

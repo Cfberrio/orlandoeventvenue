@@ -9,6 +9,7 @@ import { EditServicesCard } from "@/components/admin/EditServicesDialog";
 import AdminPrepCard from "@/components/admin/AdminPrepCard";
 import AdminProductionSurveyCard from "@/components/admin/AdminProductionSurveyCard";
 import { tableclothColorLabel } from "@/lib/tableclothPrep";
+import { BAR_SETUP_LABEL, bartenderLineLabel, formatClock, hoursBetween } from "@/lib/bookingPricing";
 import { amountDue, type ChargeableBooking, type ChargedAddon, formatMoney, paymentRows, totalCharged } from "@/lib/paymentSummary";
 import { supabase } from "@/integrations/supabase/client";
 import { validateProductionTimes, type ProductionPackage } from "./productionValidation";
@@ -1149,12 +1150,29 @@ export default function BookingDetail() {
                   </Badge>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">Beer & Wine Service</span>
-                  <Badge variant={booking.beer_wine_service ? "default" : "secondary"}>
-                    {booking.beer_wine_service ? "🍷 Yes, Prep Required" : "No"}
+                  <span className="text-muted-foreground">Alcohol served</span>
+                  <Badge variant={booking.alcohol_served ? "default" : "secondary"}>
+                    {booking.alcohol_served ? "Yes, OEV bartender" : "No"}
                   </Badge>
                 </div>
-                {booking.beer_wine_service && (
+                {booking.alcohol_served && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Bartender hours</span>
+                    <Badge variant="default">
+                      {booking.bartender_start_time && booking.bartender_end_time
+                        ? `${formatClock(booking.bartender_start_time)} – ${formatClock(booking.bartender_end_time)}`
+                        : "Not set"}
+                    </Badge>
+                  </div>
+                )}
+                <div className="flex items-center justify-between">
+                  <span className="text-muted-foreground">Bar Setup</span>
+                  <Badge variant={booking.bar_setup ? "default" : "secondary"}>
+                    {booking.bar_setup ? "✓ Included" : "Not included"}
+                  </Badge>
+                </div>
+                {/* Legacy flag (before 2026-12): "beer and/or wine at our event". */}
+                {booking.beer_wine_service && !booking.alcohol_served && (
                   <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-md p-3">
                     <p className="text-sm text-amber-800 dark:text-amber-300 font-medium">⚠️ Beer & Wine Preparation Required</p>
                     <p className="text-xs text-amber-700 dark:text-amber-400 mt-1">
@@ -1286,6 +1304,26 @@ export default function BookingDetail() {
                       <span>{formatMoney(Number(booking.bar_subtotal) || 0)}</span>
                     </div>
                   )}
+                  {Number(booking.bartender_cost) > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">
+                        {bartenderLineLabel(
+                          booking.bartender_start_time,
+                          booking.bartender_end_time,
+                          hoursBetween(booking.bartender_start_time, booking.bartender_end_time) > 0
+                            ? Number(booking.bartender_cost) / hoursBetween(booking.bartender_start_time, booking.bartender_end_time)
+                            : Number(booking.bartender_cost),
+                        )}
+                      </span>
+                      <span>{formatMoney(Number(booking.bartender_cost) || 0)}</span>
+                    </div>
+                  )}
+                  {Number(booking.bar_setup_cost) > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">{BAR_SETUP_LABEL}</span>
+                      <span>{formatMoney(Number(booking.bar_setup_cost) || 0)}</span>
+                    </div>
+                  )}
                   {Number(booking.discount_amount) > 0 && (
                     <div className="flex justify-between text-green-600 dark:text-green-400">
                       <span className="text-muted-foreground">
@@ -1400,8 +1438,8 @@ export default function BookingDetail() {
               </CardContent>
             </Card>
 
-            {/* Bar Service */}
-            <BarServiceCard booking={booking} />
+            {/* Bar Service: legacy per-guest packages only (retired 2026-12). */}
+            {hasBarPackage && <BarServiceCard booking={booking} />}
 
             {/* Add-On Invoices */}
             <Card className="border-l-4 border-l-purple-500">
@@ -2672,8 +2710,9 @@ export default function BookingDetail() {
         customerName={booking.full_name}
         eventDate={booking.event_date}
         reservationNumber={booking.reservation_number || ""}
-        defaultGuestCount={booking.number_of_guests || 0}
-        currentBarPackage={booking.bar_package || "none"}
+        bookingStartTime={booking.start_time}
+        bookingEndTime={booking.end_time}
+        alcoholAlreadyBooked={!!booking.alcohol_served}
         onInvoiceCreated={() => refetchAddonInvoices()}
       />
 

@@ -107,15 +107,33 @@ export interface StaffingView {
   summary: string;
 }
 
+/**
+ * 2026-12 bar policy (1dfqjx6yzpd): when alcohol is served an OEV bartender
+ * is required. Mirrors trg_bookings_alcohol_requires_bartender, which stores
+ * the same thing on the booking (no_staff_needed off, "bartender" added).
+ */
+export function effectiveStaffing(input: {
+  noStaffNeeded: boolean;
+  requiredRoles: readonly string[];
+  alcoholServed?: boolean | null;
+}): { noStaffNeeded: boolean; requiredRoles: StaffRoleKey[] } {
+  const roles = normalizeRoles(input.requiredRoles);
+  if (!input.alcoholServed) return { noStaffNeeded: input.noStaffNeeded, requiredRoles: input.noStaffNeeded ? [] : roles };
+  const base = input.noStaffNeeded ? [] : roles;
+  return { noStaffNeeded: false, requiredRoles: normalizeRoles([...base, "bartender"]) };
+}
+
 export function evaluateStaffing(input: {
   noStaffNeeded: boolean;
   requiredRoles: readonly string[];
   assignments: readonly StaffingAssignment[];
+  alcoholServed?: boolean | null;
 }): StaffingView {
   const active = input.assignments.filter((a) => a.status !== "cancelled");
-  const roles = normalizeRoles(input.requiredRoles);
+  const eff = effectiveStaffing(input);
+  const roles = eff.requiredRoles;
 
-  if (input.noStaffNeeded) {
+  if (eff.noStaffNeeded) {
     return { mode: "none", staffMet: true, roles: [], summary: "No staff needed for this event" };
   }
 
