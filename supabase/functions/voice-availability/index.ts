@@ -2,6 +2,7 @@ import "https://deno.land/x/xhr@0.1.0/mod.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { safeEqual } from "../_shared/internal-auth.ts";
+import { isWindowAvailable, type VoiceBlock } from "../_shared/voice-window.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -104,11 +105,11 @@ async function getBlocksForDateRange(
   supabase: any,
   startDate: string,
   endDate: string
-): Promise<{ start_date: string; end_date: string; block_type: string }[]> {
+): Promise<VoiceBlock[]> {
   const [blocksRes, blackoutsRes] = await Promise.all([
     supabase
       .from('availability_blocks')
-      .select('start_date, end_date, block_type')
+      .select('start_date, end_date, block_type, start_time, end_time')
       .lte('start_date', endDate)
       .gte('end_date', startDate),
     // Blackout dates close the whole day (X2-44: they were ignored here).
@@ -134,56 +135,12 @@ async function getBlocksForDateRange(
 }
 
 /**
- * Check if a specific time window is available
- */
-function isWindowAvailable(
-  requestedDate: string,
-  requestedStart: string,
-  requestedEnd: string,
-  bookings: BookingConflict[],
-  blocks: { start_date: string; end_date: string; block_type: string }[]
-): boolean {
-  // Check availability blocks first
-  for (const block of blocks) {
-    if (requestedDate >= block.start_date && requestedDate <= block.end_date) {
-      console.log(`[Check] Date ${requestedDate} blocked by availability block`);
-      return false;
-    }
-  }
-
-  // Check bookings
-  for (const booking of bookings) {
-    if (booking.event_date === requestedDate) {
-      // Daily booking blocks the entire day
-      if (booking.booking_type === 'daily') {
-        console.log(`[Check] Date ${requestedDate} has daily booking`);
-        return false;
-      }
-
-      // Hourly booking - check time overlap
-      if (booking.start_time && booking.end_time) {
-        const bookingStart = booking.start_time.substring(0, 5);
-        const bookingEnd = booking.end_time.substring(0, 5);
-        
-        // Check if times overlap
-        if (requestedStart < bookingEnd && requestedEnd > bookingStart) {
-          console.log(`[Check] Time overlap: requested ${requestedStart}-${requestedEnd} conflicts with ${bookingStart}-${bookingEnd}`);
-          return false;
-        }
-      }
-    }
-  }
-
-  return true;
-}
-
-/**
  * Find next available slots
  */
 function findNextAvailableSlots(
   startDate: string,
   bookings: BookingConflict[],
-  blocks: { start_date: string; end_date: string; block_type: string }[],
+  blocks: VoiceBlock[],
   durationHours: number,
   maxSlots: number = 5
 ): FreeSlot[] {
