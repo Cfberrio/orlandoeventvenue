@@ -345,7 +345,15 @@ export function computeServicesDelta(
   if (diff.bartenderChanged) {
     if (!next.alcohol_served) bartender = 0;
     else if (!prev.alcohol_served) bartender = toCents(newP.bartenderCost);
-    else bartender = Math.max(0, storedBartender + toCents(newP.bartenderCost) - toCents(oldP.bartenderCost));
+    else {
+      // The stored window can be invalid now (e.g. the event hours moved and
+      // it no longer sits inside them): the pricing lib then prices it at 0,
+      // which would charge the new hours in full on top of what was sold.
+      // Use what was sold as the old price instead.
+      const oldInvalid = bartenderHoursProblem(priceInput(booking, prev, fromCents(storedBar))) !== null;
+      const oldBartender = oldInvalid ? storedBartender : toCents(oldP.bartenderCost);
+      bartender = Math.max(0, storedBartender + toCents(newP.bartenderCost) - oldBartender);
+    }
   }
   let setup = storedSetup;
   if (diff.barSetupChanged) setup = next.bar_setup ? toCents(newP.barSetupCost) : 0;
