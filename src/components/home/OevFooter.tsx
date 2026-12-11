@@ -28,9 +28,7 @@ const OevFooter = () => (
             <span>407-974-5979</span>
           </p>
           <p className="f-note">
-            <strong>Bar Service</strong>
-            <br />
-            Available as a paid add-on. No outside alcohol or outside bartenders permitted.
+            <strong>Alcohol:</strong> bring your own, served by an OEV bartender ($99/hr, 2-hr min).
           </p>
         </div>
       </div>

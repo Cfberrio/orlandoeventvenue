@@ -30,8 +30,9 @@ const Footer = () => {
               </span>
               </div>
               <div className="text-sm opacity-90">
-                <p className="font-semibold mb-2">Bar Service</p>
-                <p>Available as a paid add-on. No outside alcohol or outside bartenders permitted.</p>
+                <p>
+                  <span className="font-semibold">Alcohol:</span> bring your own, served by an OEV bartender ($99/hr, 2-hr min).
+                </p>
               </div>
             </div>
           </div>

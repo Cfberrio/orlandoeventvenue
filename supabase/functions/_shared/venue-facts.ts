@@ -29,7 +29,7 @@ export const VENUE_FACTS = {
     "Free plaza parking",
     "Wi-Fi",
     "Standard venue cleaning",
-    "Bar service options through OEV",
+    "OEV bartender and Bar Setup (paid add-ons)",
     "Available LED wall and audiovisual packages",
   ],
 
@@ -53,11 +53,18 @@ export const VENUE_FACTS = {
     "Food should arrive ready to serve or only need warming.",
   ],
 
+  // Bar policy (ClickUp 1dfqjx6yzpd, Luis 2026-12-11). Copy is fixed; do not reword.
   alcohol_rule:
-    "The venue is owned by a non-profit, so alcohol and bartending must be arranged through " +
-    "Orlando Event Venue's licensed vendor (Chara Mobile Bar). A different bartender carries a " +
-    "$250 admin vetting fee. Outside FOOD and catering are welcome — alcohol is the only " +
-    "restriction. Never answer that alcohol is not allowed.",
+    "Alcohol: You're welcome to bring your own beer, wine or liquor. If alcohol is served at " +
+    "your event, an Orlando Event Venue bartender must serve it: $99/hour, 2-hour minimum, " +
+    "booked with your reservation. Guests must be 21 or older to drink. Serving alcohol " +
+    "without an OEV bartender carries a $500 fee. " +
+    "Bar Setup ($99 flat): 2 high-top cocktail tables, 1 tall serving table/bar, a cooler or " +
+    "drink tubs, and serving utensils. Drinks and ice are not included. " +
+    "Outside food, catering, vendors and decor are welcome and free to bring. " +
+    "Never answer that alcohol is not allowed. Suggested reply: \"Yes, bring your own drinks. " +
+    "If alcohol is served we just need an OEV bartender, $99/hr with a 2-hour minimum. Want me " +
+    "to add it to your quote?\"",
 
   streaming: "Streaming supported; a Zoom link holds up to 100 online guests.",
 

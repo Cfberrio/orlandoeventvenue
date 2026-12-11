@@ -13,7 +13,7 @@ const FaqSection = () => {
     {
       question: "Can we have alcohol at our event?",
       answer:
-        "Yes, bar service is available as a paid add-on for all private events. We coordinate the vendor; you select your package and pay online when you book. Packages start at $18/guest. No outside alcohol or outside bartenders are permitted.",
+        "Yes. You can bring your own beer, wine or liquor. If alcohol is served, an OEV bartender serves it: $99/hour, 2-hour minimum, booked with your reservation. Optional Bar Setup is $99 flat. Food, vendors and decor are free to bring.",
     },
     {
       question: "Can I bring my own caterer?",

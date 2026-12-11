@@ -104,7 +104,7 @@ export const TOUR_SCENES: TourScene[] = [
   {
     id: "kitchen",
     room: "Prep Kitchen",
-    desc: "Full prep kitchen for catering and bar service.",
+    desc: "Full prep kitchen for catering and drinks.",
     src: kitchen,
     full: kitchen,
   },

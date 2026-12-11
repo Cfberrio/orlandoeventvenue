@@ -84,7 +84,7 @@ function generateE01HTML(booking: ExternalBookingRow): string {
     textModule(
       `<p style="margin:0;font-size:16px;font-family:Arial,Helvetica,sans-serif;color:${BRAND.text};">Hi <strong>${firstName}</strong>,</p>` +
       para(`Your booking is confirmed. Payment goes through the platform you booked with, so you don't owe us anything.`) +
-      para(`About a month before, we'll check in about bar service, A/V, and add-ons. On event day, your door code appears on your Event Page 1 hour before you start.`) +
+      para(`About a month before, we'll check in about bartender hours, A/V and add-ons. On event day, your door code appears on your Event Page 1 hour before you start.`) +
       linkButton(accessCodeUrl, "Open Your Event Page") +
       para(`Your reservation number: <strong>${reservationNumber}</strong>`) +
       para(`Questions? Reply here or call 407 974 5979.`) +

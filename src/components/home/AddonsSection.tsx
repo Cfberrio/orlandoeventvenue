@@ -1,9 +1,6 @@
 import { Loader2 } from "lucide-react";
 import { usePricing } from "@/hooks/usePricing";
-import { useBarPackages, type BarPackage } from "@/hooks/useBarPackages";
 import { PRODUCTION_PACKAGES, type PackageKey } from "@/lib/packageCatalog";
-
-const formatGuestPrice = (n: number) => (n % 1 === 0 ? `$${n.toFixed(0)}` : `$${n.toFixed(2)}`);
 
 /* Line icons, 24px grid, stroke 1.7 — same family as the hero glyphs. */
 const ICONS: Record<string, JSX.Element> = {
@@ -33,16 +30,31 @@ const ICONS: Record<string, JSX.Element> = {
   ),
 };
 
-const BAR_ICON: Record<string, keyof typeof ICONS> = {
-  house_beer_wine: "wine",
-  essential_bar: "wine",
-  signature_bar: "wine",
-  bespoke_bar: "wine",
-};
+/* Bar policy (ClickUp 1dfqjx6yzpd): guests bring their own drinks; an OEV
+   bartender serves them by the hour. Copy is fixed by Luis's before/after. */
+const BAR_TILES = [
+  {
+    key: "bartender",
+    name: "OEV Bartender",
+    price: "$99/hour, 2-hour minimum",
+    features: ["Required when alcohol is served.", "Bring your own drinks."],
+  },
+  {
+    key: "bar_setup",
+    name: "Bar Setup",
+    price: "$99 flat",
+    features: [
+      "2 high-top cocktail tables",
+      "1 tall serving table/bar",
+      "A cooler or drink tubs",
+      "Serving utensils",
+      "Drinks and ice are not included.",
+    ],
+  },
+];
 
 const AddonsSection = () => {
   const { pricing: p, items, isLoading } = usePricing();
-  const { packages: barPackages } = useBarPackages();
 
   const labelFor = (key: string, fallback: string) =>
     items.find((i) => i.item_key === key)?.label ?? fallback;
@@ -62,7 +74,7 @@ const AddonsSection = () => {
         <div className="shead">
           <h2 data-rv>Optional add-ons.</h2>
           <p className="lead" data-rv>
-            Production support, bar service, and extras. Mix and match to fit your event.
+            Production support, an OEV bartender, and extras. Mix and match to fit your event.
           </p>
         </div>
 
@@ -87,20 +99,24 @@ const AddonsSection = () => {
         </div>
 
         <h3 className="addon-h" data-rv>
-          Bar service, handled <em>pay online, we coordinate the vendor</em>
+          Bar <em>bring your own drinks</em>
         </h3>
         <div className="atile-grid bar snap-row" data-rv-group>
-          {barPackages.map((pkg: BarPackage) => (
-            <article className="atile" data-draw data-wiggle key={pkg.key}>
-              {pkg.badge === "Most Popular" && <span className="pop-badge">Most Popular</span>}
-              {ICONS[BAR_ICON[pkg.key] ?? "wine"]}
-              <p className="lbl">{pkg.label}</p>
-              <p className="aprice">{formatGuestPrice(pkg.ratePerGuest)}/guest</p>
+          {BAR_TILES.map((tile) => (
+            <article className="atile" data-draw data-wiggle key={tile.key}>
+              {ICONS.wine}
+              <p className="lbl">{tile.name}</p>
+              <p className="aprice">{tile.price}</p>
+              <ul>
+                {tile.features.map((f) => (
+                  <li key={f}>{f}</li>
+                ))}
+              </ul>
             </article>
           ))}
         </div>
         <p className="addon-note" data-rv>
-          No outside alcohol or outside bartenders permitted. Available for all private events.
+          Food, vendors and decor are free to bring.
         </p>
 
         <h3 className="addon-h" data-rv>

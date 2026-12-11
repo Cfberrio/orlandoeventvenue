@@ -30,8 +30,10 @@ const ROWS: VenuePricingRow[] = [
   { category: "package", item_key: "package_workshop", label: "Workshop/Streaming Package", description: "LED + Streaming Equipment + Streaming Tech for streaming, recording, and VC", price: "149.00", price_unit: "per_hour", extra_fee: "0.00", sort_order: 12 },
   { category: "service", item_key: "setup_breakdown", label: "Setup & Breakdown of Chairs/Tables", description: "Full furniture setup and breakdown for your event", price: "199.00", price_unit: "flat", extra_fee: "0.00", sort_order: 20 },
   { category: "service", item_key: "tablecloth_rental", label: "Tablecloth Rental", description: "Professional tablecloths for your event (max 10)", price: "5.00", price_unit: "per_unit", extra_fee: "25.00", sort_order: 21 },
-  { category: "bar_service", item_key: "house_beer_wine", label: "House Beer & Wine", description: "House beer and wine bar package.", price: "18.00", price_unit: "per_guest", extra_fee: "0.00", sort_order: 10 },
-  { category: "bar_service", item_key: "signature_bar", label: "Signature Bar", description: "Signature bar service package. Most Popular.", price: "32.13", price_unit: "per_guest", extra_fee: "0.00", sort_order: 30 },
+  // Bar policy 2026-12: per-guest bar_service rows are inactive (not loaded);
+  // the bartender is hourly and Bar Setup is flat, both category "service".
+  { category: "service", item_key: "bartender", label: "OEV Bartender", description: null, price: "99.00", price_unit: "per_hour", extra_fee: "0.00", sort_order: 22 },
+  { category: "service", item_key: "bar_setup", label: "Bar Setup", description: null, price: "99.00", price_unit: "flat", extra_fee: "0.00", sort_order: 23 },
   { category: "fee", item_key: "deposit_percentage", label: "Deposit Percentage", description: "Percentage of subtotal required as deposit", price: "50.00", price_unit: "percentage", extra_fee: "0.00", sort_order: 30 },
   { category: "fee", item_key: "processing_fee", label: "Processing Fee", description: "Applied per transaction at checkout", price: "3.75", price_unit: "percentage", extra_fee: "0.00", sort_order: 31 },
 ];
@@ -61,16 +63,26 @@ Deno.test("tablecloths are a priced add-on, never an inclusion", () => {
   assert(s.guest_brings_or_arranges.some((i) => /Tablecloths/i.test(i)));
 });
 
-Deno.test("A/V packages and bar service are add-ons with their billing unit", () => {
+Deno.test("A/V packages, bartender hours and bar setup are add-ons with their billing unit", () => {
   const s = buildVenueServices(ROWS);
 
   assertEquals(keys(s.add_ons.av_packages), ["package_basic", "package_led", "package_workshop"]);
   assert(s.add_ons.av_packages.every((i) => i.billed === "per hour"));
 
-  assertEquals(keys(s.add_ons.bar_service), ["house_beer_wine", "signature_bar"]);
-  assert(s.add_ons.bar_service.every((i) => i.billed === "per guest"));
+  // No per-guest bar packages are sold any more.
+  assertEquals(keys(s.add_ons.bar_service), []);
 
-  assertEquals(keys(s.add_ons.services), ["setup_breakdown", "tablecloth_rental"]);
+  assertEquals(keys(s.add_ons.services), ["setup_breakdown", "tablecloth_rental", "bartender", "bar_setup"]);
+  assertEquals(s.add_ons.services.find((i) => i.key === "bartender")?.billed, "per hour");
+  assertEquals(s.add_ons.services.find((i) => i.key === "bar_setup")?.billed, "flat, once per event");
+});
+
+Deno.test("alcohol rule is bring-your-own with a required OEV bartender", () => {
+  const rule = buildVenueServices(ROWS).alcohol_rule;
+  assert(rule.includes("You're welcome to bring your own beer, wine or liquor."));
+  assert(rule.includes("$99/hour, 2-hour minimum"));
+  assert(rule.includes("Bar Setup ($99 flat)"));
+  assert(!/Chara|vetting|per guest|\/guest|\$250/i.test(rule), "old bar vendor / per-guest copy is gone");
 });
 
 Deno.test("prices come through as numbers the model can do math with", () => {
