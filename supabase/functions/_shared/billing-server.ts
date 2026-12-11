@@ -83,6 +83,8 @@ export function requiredPriceKeys(b: {
   tablecloths?: boolean | null;
   tablecloth_quantity?: number | null;
   bar_package?: string | null;
+  alcohol_served?: boolean | null;
+  bar_setup?: boolean | null;
 }): string[] {
   const keys = ["cleaning_fee", "deposit_percentage", "processing_fee"];
   keys.push(b.booking_type === "daily" ? "daily_rate" : "hourly_rate");
@@ -92,6 +94,9 @@ export function requiredPriceKeys(b: {
   // E-2: a bar package turned off in Pricing must not be charged at the old
   // hardcoded rate get_bar_package_rate falls back to.
   if (b.bar_package && b.bar_package !== "none") keys.push(b.bar_package);
+  // 2026-12 bar policy: bartender hours and Bar Setup are catalog items too.
+  if (b.alcohol_served) keys.push("bartender");
+  if (b.bar_setup) keys.push("bar_setup");
   return keys;
 }
 

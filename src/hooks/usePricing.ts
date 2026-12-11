@@ -27,6 +27,8 @@ export interface PricingMap {
   setup_breakdown: number;
   tablecloth_rental: number;
   tablecloth_cleaning_fee: number;
+  bartender_rate: number;
+  bar_setup: number;
   deposit_percentage: number;
   processing_fee: number;
 }

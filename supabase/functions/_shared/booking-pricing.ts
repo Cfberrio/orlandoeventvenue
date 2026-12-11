@@ -23,6 +23,10 @@ export interface PricingRates {
   setup_breakdown: number;
   tablecloth_rental: number;
   tablecloth_cleaning_fee: number;
+  /** OEV bartender, per hour (venue_pricing item_key "bartender"). */
+  bartender_rate: number;
+  /** Bar Setup, flat (venue_pricing item_key "bar_setup"). */
+  bar_setup: number;
   deposit_percentage: number;
   processing_fee: number;
   /**
@@ -52,8 +56,15 @@ export interface BookingPriceInput {
   setupBreakdown?: boolean | null;
   tablecloths?: boolean | null;
   tableclothQuantity?: number | null;
+  /** Legacy per-guest bar package subtotal (bookings sold before 2026-12). */
   barSubtotal?: number | null;
   barLabel?: string | null;
+  /** Alcohol served at the event: an OEV bartender must be booked by the hour. */
+  alcoholServed?: boolean | null;
+  bartenderStartTime?: string | null;
+  bartenderEndTime?: string | null;
+  /** Optional Bar Setup, flat price. */
+  barSetup?: boolean | null;
 }
 
 export type LineKey = "base_rental" | "cleaning_fee" | "package" | "bar" | "add_ons";
@@ -92,7 +103,12 @@ export interface BookingPrice {
   cleaningFee: number;
   packageCost: number;
   optionalServices: number;
+  /** Legacy per-guest bar package part of the bar line. */
   barSubtotal: number;
+  /** Hours of OEV bartender charged (0 when no alcohol is served). */
+  bartenderHours: number;
+  bartenderCost: number;
+  barSetupCost: number;
   grossSubtotal: number;
   discount: AppliedDiscount | null;
   /** Contract total after discount, before processing fees. */
@@ -126,6 +142,8 @@ export const FALLBACK_RATES: PricingRates = {
   setup_breakdown: 100,
   tablecloth_rental: 5,
   tablecloth_cleaning_fee: 25,
+  bartender_rate: 99,
+  bar_setup: 99,
   deposit_percentage: 50,
   processing_fee: 3.5,
 };
@@ -157,6 +175,8 @@ export function buildPricingRates(rows: VenuePricingRow[]): PricingRates {
         map.tablecloth_rental = price;
         map.tablecloth_cleaning_fee = Number(row.extra_fee) || 0;
         break;
+      case "bartender": map.bartender_rate = price; break;
+      case "bar_setup": map.bar_setup = price; break;
       case "deposit_percentage": map.deposit_percentage = price; break;
       case "processing_fee": map.processing_fee = price; break;
     }
@@ -224,6 +244,123 @@ export function hoursBetween(start: string | null | undefined, end: string | nul
   const b = minutesOf(end);
   if (a == null || b == null) return 0;
   return (b - a) / 60;
+}
+
+// ---------------------------------------------------------------------------
+// OEV bartender (Luis 2026-12-11, ClickUp 1dfqjx6yzpd): guests may bring their
+// own alcohol, but if it is served an OEV bartender must serve it, booked by
+// the hour with a 2-hour minimum, inside the reservation window (the same
+// window rule the production-package hours follow on the server).
+// ---------------------------------------------------------------------------
+
+export const BARTENDER_MIN_HOURS = 2;
+
+export const BARTENDER_ERRORS = {
+  missing: "Choose bartender hours: alcohol can only be served by an OEV bartender.",
+  too_short: "Bartender hours must be at least 2 hours.",
+  outside_window: "Bartender hours must fall inside your reservation.",
+} as const;
+
+export type BartenderProblemCode = keyof typeof BARTENDER_ERRORS;
+
+export interface BartenderProblem {
+  code: BartenderProblemCode;
+  message: string;
+}
+
+/**
+ * Why the bartender hours of a booking are not acceptable, or null when they
+ * are (or when no alcohol is served). `startTime`/`endTime` are the
+ * reservation window as stored (daily bookings store the full-day window).
+ */
+export function bartenderHoursProblem(input: {
+  alcoholServed?: boolean | null;
+  bartenderStartTime?: string | null;
+  bartenderEndTime?: string | null;
+  startTime?: string | null;
+  endTime?: string | null;
+}): BartenderProblem | null {
+  if (!input.alcoholServed) return null;
+  const bs = minutesOf(input.bartenderStartTime);
+  const be = minutesOf(input.bartenderEndTime);
+  if (bs == null || be == null) return { code: "missing", message: BARTENDER_ERRORS.missing };
+  if (be - bs < BARTENDER_MIN_HOURS * 60) return { code: "too_short", message: BARTENDER_ERRORS.too_short };
+  const rs = minutesOf(input.startTime);
+  const re = minutesOf(input.endTime);
+  if (rs == null || re == null || re <= rs || bs < rs || be > re) {
+    return { code: "outside_window", message: BARTENDER_ERRORS.outside_window };
+  }
+  return null;
+}
+
+/** "19:00" -> "7:00 PM". */
+export function formatClock(time: string | null | undefined): string {
+  const m = minutesOf(time);
+  if (m == null) return "";
+  const h24 = Math.floor(m / 60) % 24;
+  const min = m % 60;
+  const suffix = h24 >= 12 ? "PM" : "AM";
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${String(min).padStart(2, "0")} ${suffix}`;
+}
+
+/** e.g. "OEV Bartender (7:00 PM – 10:00 PM) 3 h × $99". */
+export function bartenderLineLabel(
+  start: string | null | undefined,
+  end: string | null | undefined,
+  rate: number,
+): string {
+  const hours = Math.max(0, hoursBetween(start, end));
+  const window = start && end ? ` (${formatClock(start)} – ${formatClock(end)})` : "";
+  return `OEV Bartender${window} ${formatNumber(hours)} h × $${formatMoney(Number(rate))}`;
+}
+
+export const BAR_SETUP_LABEL = "Bar Setup";
+
+export interface BarLinePart {
+  key: "legacy_bar" | "bartender" | "bar_setup";
+  label: string;
+  amount: number;
+}
+
+/**
+ * The parts that make up the "bar" line, for receipts and summaries that show
+ * one row per item. Legacy per-guest packages keep their old label.
+ */
+export function barLineParts(b: {
+  legacyBarSubtotal?: number | null;
+  legacyBarLabel?: string | null;
+  bartenderStartTime?: string | null;
+  bartenderEndTime?: string | null;
+  bartenderCost?: number | null;
+  barSetupCost?: number | null;
+}): BarLinePart[] {
+  const out: BarLinePart[] = [];
+  const legacy = toCents(b.legacyBarSubtotal);
+  if (legacy > 0) {
+    out.push({
+      key: "legacy_bar",
+      label: b.legacyBarLabel ? `Bar Service: ${b.legacyBarLabel}` : "Bar Service",
+      amount: fromCents(legacy),
+    });
+  }
+  const bartender = toCents(b.bartenderCost);
+  if (bartender > 0) {
+    const hours = hoursBetween(b.bartenderStartTime, b.bartenderEndTime);
+    const rate = hours > 0 ? fromCents(Math.round(bartender / hours)) : fromCents(bartender);
+    out.push({
+      key: "bartender",
+      label: bartenderLineLabel(b.bartenderStartTime, b.bartenderEndTime, rate),
+      amount: fromCents(bartender),
+    });
+  }
+  const setup = toCents(b.barSetupCost);
+  if (setup > 0) out.push({ key: "bar_setup", label: BAR_SETUP_LABEL, amount: fromCents(setup) });
+  return out;
+}
+
+function barLineLabel(parts: BarLinePart[]): string {
+  return parts.length > 0 ? parts.map((p) => p.label).join(" + ") : "Bar Service";
 }
 
 // ---------------------------------------------------------------------------
@@ -305,13 +442,30 @@ export function computeBookingPrice(
     addOnCents += toCents(qty * rates.tablecloth_rental) + toCents(rates.tablecloth_cleaning_fee);
   }
 
-  const barCents = Math.max(0, toCents(input.barSubtotal));
+  const legacyBarCents = Math.max(0, toCents(input.barSubtotal));
+  // Bartender hours are only charged when they are valid; callers reject an
+  // invalid window with bartenderHoursProblem before charging anything.
+  const bartenderHours =
+    input.alcoholServed && !bartenderHoursProblem(input)
+      ? hoursBetween(input.bartenderStartTime, input.bartenderEndTime)
+      : 0;
+  const bartenderCents = bartenderHours > 0 ? toCents(rates.bartender_rate * bartenderHours) : 0;
+  const barSetupCents = input.barSetup ? toCents(rates.bar_setup) : 0;
+  const barCents = legacyBarCents + bartenderCents + barSetupCents;
+  const barParts = barLineParts({
+    legacyBarSubtotal: fromCents(legacyBarCents),
+    legacyBarLabel: input.barLabel,
+    bartenderStartTime: input.bartenderStartTime,
+    bartenderEndTime: input.bartenderEndTime,
+    bartenderCost: fromCents(bartenderCents),
+    barSetupCost: fromCents(barSetupCents),
+  });
 
   const lineDefs: Array<{ key: LineKey; label: string; gross: number }> = [
     { key: "base_rental", label: "Base Rental", gross: baseCents },
     { key: "cleaning_fee", label: "Cleaning Fee", gross: cleaningCents },
     { key: "package", label: packageLabel(pkg, rates), gross: packageCents },
-    { key: "bar", label: input.barLabel ? `Bar Service: ${input.barLabel}` : "Bar Service", gross: barCents },
+    { key: "bar", label: barLineLabel(barParts), gross: barCents },
     { key: "add_ons", label: "Add-ons & Optional Services", gross: addOnCents },
   ];
   const grossCents = lineDefs.reduce((s, l) => s + l.gross, 0);
@@ -383,7 +537,10 @@ export function computeBookingPrice(
     cleaningFee: fromCents(cleaningCents),
     packageCost: fromCents(packageCents),
     optionalServices: fromCents(addOnCents),
-    barSubtotal: fromCents(barCents),
+    barSubtotal: fromCents(legacyBarCents),
+    bartenderHours,
+    bartenderCost: fromCents(bartenderCents),
+    barSetupCost: fromCents(barSetupCents),
     grossSubtotal: fromCents(grossCents),
     discount: applied,
     total: fromCents(totalCents),
@@ -411,6 +568,9 @@ export interface StoredBookingAmounts {
   total_amount: number | null;
   deposit_amount: number | null;
   balance_amount: number | null;
+  /** Absent on rows read before the 2026-12 bartender columns existed. */
+  bartender_cost?: number | null;
+  bar_setup_cost?: number | null;
 }
 
 /** Field names whose stored value differs from the calculation by more than one cent. */
@@ -420,6 +580,8 @@ export function priceMismatches(stored: StoredBookingAmounts, price: BookingPric
     ["cleaning_fee", stored.cleaning_fee, price.cleaningFee],
     ["package_cost", stored.package_cost, price.packageCost],
     ["optional_services", stored.optional_services, price.optionalServices],
+    ["bartender_cost", stored.bartender_cost ?? 0, price.bartenderCost],
+    ["bar_setup_cost", stored.bar_setup_cost ?? 0, price.barSetupCost],
     ["discount_amount", stored.discount_amount, price.discount?.amount ?? 0],
     ["total_amount", stored.total_amount, price.total],
     ["deposit_amount", stored.deposit_amount, price.deposit],
@@ -443,6 +605,10 @@ export interface StoredBookingForInvoice extends StoredBookingAmounts {
   bar_subtotal: number | null;
   bar_package_label: string | null;
   taxes_fees?: number | null;
+  bartender_start_time?: string | null;
+  bartender_end_time?: string | null;
+  bartender_cost?: number | null;
+  bar_setup_cost?: number | null;
 }
 
 /**
@@ -461,7 +627,18 @@ export function invoiceLinesFromStored(
     { key: "base_rental", label: "Base Rental", gross: toCents(b.base_rental) },
     { key: "cleaning_fee", label: "Cleaning Fee", gross: toCents(b.cleaning_fee) },
     { key: "package", label: pkg === "none" ? "Package" : PACKAGE_LABELS[pkg] ?? "Package", gross: toCents(b.package_cost) },
-    { key: "bar", label: b.bar_package_label ? `Bar Service: ${b.bar_package_label}` : "Bar Service", gross: toCents(b.bar_subtotal) },
+    {
+      key: "bar",
+      label: barLineLabel(barLineParts({
+        legacyBarSubtotal: b.bar_subtotal,
+        legacyBarLabel: b.bar_package_label,
+        bartenderStartTime: b.bartender_start_time,
+        bartenderEndTime: b.bartender_end_time,
+        bartenderCost: b.bartender_cost,
+        barSetupCost: b.bar_setup_cost,
+      })),
+      gross: toCents(b.bar_subtotal) + toCents(b.bartender_cost) + toCents(b.bar_setup_cost),
+    },
     { key: "add_ons", label: "Add-ons & Optional Services", gross: toCents(b.optional_services) + toCents(b.taxes_fees) },
   ];
   const discountCents = Math.max(0, toCents(b.discount_amount));

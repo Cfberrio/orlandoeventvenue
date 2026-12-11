@@ -4,6 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 import { sendCheckoutStarted } from "../_shared/meta-capi.ts";
 import { getFrontendUrl } from "../_shared/config.ts";
 import {
+  bartenderHoursProblem,
   checkCouponForBooking,
   computeBookingPrice,
   feeCentsFor,
@@ -112,6 +113,26 @@ serve(async (req: Request) => {
       return json({ error: "ALREADY_PAID", message: "The deposit for this booking was already received." }, 409);
     }
 
+    // 2026-12 bar policy (1dfqjx6yzpd): alcohol is served only by an OEV
+    // bartender, booked by the hour (2-hour minimum, inside the reservation).
+    // A booking that says alcohol is served without valid hours is refused
+    // before anything is priced or charged.
+    const bartenderProblem = bartenderHoursProblem({
+      alcoholServed: booking.alcohol_served,
+      bartenderStartTime: booking.bartender_start_time,
+      bartenderEndTime: booking.bartender_end_time,
+      startTime: booking.start_time,
+      endTime: booking.end_time,
+    });
+    if (bartenderProblem) {
+      await logBookingEvent(supabase, bookingId, "checkout_bartender_invalid", {
+        problem: bartenderProblem.code,
+        bartender_start_time: booking.bartender_start_time ?? null,
+        bartender_end_time: booking.bartender_end_time ?? null,
+      });
+      return json({ error: "BARTENDER_HOURS_INVALID", message: bartenderProblem.message }, 409);
+    }
+
     // ------------------------------------------------------------------
     // 2. Re-price it on the server and compare to what was stored.
     // ------------------------------------------------------------------
@@ -167,6 +188,10 @@ serve(async (req: Request) => {
       tableclothQuantity: booking.tablecloth_quantity,
       barSubtotal: Number(booking.bar_subtotal ?? 0),
       barLabel: booking.bar_package_label,
+      alcoholServed: !!booking.alcohol_served,
+      bartenderStartTime: booking.bartender_start_time,
+      bartenderEndTime: booking.bartender_end_time,
+      barSetup: !!booking.bar_setup,
     };
 
     let price: BookingPrice = computeBookingPrice(priceInput, rates, couponProblem ? null : coupon);
