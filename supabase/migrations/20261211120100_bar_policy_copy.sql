@@ -70,10 +70,11 @@ DECLARE
     || E'- Bar Setup ($99 flat): 2 high-top cocktail tables, 1 tall serving table/bar, a cooler or drink tubs, and serving utensils. Drinks and ice are not included.\n'
     || E'- Food, catering, vendors and decor are free to bring. Never say alcohol is not allowed, and never quote per-guest bar packages (they are retired).\n'
     || E'- Suggested reply when a lead asks about alcohol or bar service: "Yes, bring your own drinks. If alcohol is served we just need an OEV bartender, $99/hr with a 2-hour minimum. Want me to add it to your quote?"';
-  -- Lines carrying the retired bar model. 'n' = newline-sensitive (^ and $
-  -- match at line breaks), 'i' = case-insensitive, 'g' = every match.
+  -- The bar lines of the live v3 prompts, by their opening words (dry run
+  -- 12/11 against prod: a broad keyword match also removed the escalation
+  -- list and the SMS length rule). 'n' = newline-sensitive, 'g' = every match.
   v_old_lines constant text :=
-    '^[^\n]*(Chara|vetting fee|/guest|House Beer|Essential Bar|Signature Bar|Bespoke|2,129|per-guest package|bar[^\n]*per guest|per guest[^\n]*bar)[^\n]*(\n|$)';
+    '^[^\n]*(Bar service \(paid add-on|Alcohol rule \(|Alcohol \(non-profit|\) ALCOHOL/BAR)[^\n]*(\n|$)';
 BEGIN
   SELECT id INTO v_brand FROM public.brand WHERE code = 'OEV';
   IF v_brand IS NULL THEN
@@ -89,7 +90,9 @@ BEGIN
     -- Already migrated (second run): leave it alone.
     CONTINUE WHEN v_row.prompt_text LIKE '%BAR & ALCOHOL POLICY (December 2026%';
 
-    v_text := regexp_replace(v_row.prompt_text, v_old_lines, '', 'gin');
+    v_text := regexp_replace(v_row.prompt_text, v_old_lines, '', 'gn');
+    -- Escalation lists keep their other items; only the Chara item goes.
+    v_text := replace(v_text, 'non-Chara vendor decisions, ', '');
     v_text := rtrim(v_text) || v_policy;
     v_version := v_row.version || '-bar2026-12';
 
@@ -112,7 +115,8 @@ BEGIN
   FROM public.brand_prompts bp
   JOIN public.brand b ON b.id = bp.brand_id
   WHERE b.code = 'OEV' AND bp.active
-    AND (bp.prompt_text ~* '(Chara|vetting fee|/guest|House Beer|2,129)');
+    -- \mChara\M: whole word, so the SMS rule "160 characters" does not trip it.
+    AND (bp.prompt_text ~* '(\mChara\M|vetting fee|/guest|House Beer|2,129)');
   IF v_bad IS NOT NULL THEN
     RAISE EXCEPTION 'old bar policy still in active OEV prompts: %', v_bad;
   END IF;

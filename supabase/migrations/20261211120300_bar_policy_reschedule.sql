@@ -37,8 +37,8 @@ $o$;
 BEGIN
 $n$;
 
-  v_logic_anchor text := $o$  -- Capture old values for audit
-  v_old_values := jsonb_build_object($o$;
+  -- Live body has no "Capture old values" comment: anchor on the statement.
+  v_logic_anchor text := $o$  v_old_values := jsonb_build_object($o$;
   v_logic text := $n$  -- Bar policy (1dfqjx6yzpd): the bartender window moves with the event and
   -- keeps its length (its price is already in the total). Kept if it still
   -- fits, else shifted like the event start; refused if neither fits.
