@@ -1522,6 +1522,7 @@ export type Database = {
         Row: {
           ad_consent: boolean | null
           agree_to_rules: boolean
+          alcohol_served: boolean
           balance_amount: number
           balance_fee: number | null
           balance_link_expires_at: string | null
@@ -1539,10 +1540,15 @@ export type Database = {
           bar_package: string
           bar_package_label: string | null
           bar_rate_per_guest: number
+          bar_setup: boolean
+          bar_setup_cost: number
           bar_subtotal: number
           bar_vendor_assigned_at: string | null
           bar_vendor_assignment_id: string | null
           bar_vendor_id: string | null
+          bartender_cost: number
+          bartender_end_time: string | null
+          bartender_start_time: string | null
           base_rental: number
           beer_wine_service: boolean
           booking_origin: Database["public"]["Enums"]["booking_origin"]
@@ -1621,6 +1627,7 @@ export type Database = {
         Insert: {
           ad_consent?: boolean | null
           agree_to_rules?: boolean
+          alcohol_served?: boolean
           balance_amount: number
           balance_fee?: number | null
           balance_link_expires_at?: string | null
@@ -1638,10 +1645,15 @@ export type Database = {
           bar_package?: string
           bar_package_label?: string | null
           bar_rate_per_guest?: number
+          bar_setup?: boolean
+          bar_setup_cost?: number
           bar_subtotal?: number
           bar_vendor_assigned_at?: string | null
           bar_vendor_assignment_id?: string | null
           bar_vendor_id?: string | null
+          bartender_cost?: number
+          bartender_end_time?: string | null
+          bartender_start_time?: string | null
           base_rental: number
           beer_wine_service?: boolean
           booking_origin?: Database["public"]["Enums"]["booking_origin"]
@@ -1719,6 +1731,7 @@ export type Database = {
         Update: {
           ad_consent?: boolean | null
           agree_to_rules?: boolean
+          alcohol_served?: boolean
           balance_amount?: number
           balance_fee?: number | null
           balance_link_expires_at?: string | null
@@ -1736,10 +1749,15 @@ export type Database = {
           bar_package?: string
           bar_package_label?: string | null
           bar_rate_per_guest?: number
+          bar_setup?: boolean
+          bar_setup_cost?: number
           bar_subtotal?: number
           bar_vendor_assigned_at?: string | null
           bar_vendor_assignment_id?: string | null
           bar_vendor_id?: string | null
+          bartender_cost?: number
+          bartender_end_time?: string | null
+          bartender_start_time?: string | null
           base_rental?: number
           beer_wine_service?: boolean
           booking_origin?: Database["public"]["Enums"]["booking_origin"]
