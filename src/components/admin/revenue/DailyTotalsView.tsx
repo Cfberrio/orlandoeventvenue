@@ -35,6 +35,8 @@ interface BookingDetail {
   package_cost: number;
   optional_services: number;
   bar_subtotal: number | null;
+  bartender_cost?: number | null;
+  bar_setup_cost?: number | null;
   taxes_fees: number;
   discount_amount: number | null;
   payment_status: string;
@@ -353,7 +355,7 @@ export default function DailyTotalsView({ startDate, endDate }: DailyTotalsViewP
                           <TableCell className="text-right">{fmtMoney(b.cleaning_fee)}</TableCell>
                           <TableCell className="text-right">{fmtMoney(b.package_cost)}</TableCell>
                           <TableCell className="text-right">{fmtMoney(b.optional_services)}</TableCell>
-                          <TableCell className="text-right">{fmtMoney(Number(b.bar_subtotal || 0))}</TableCell>
+                          <TableCell className="text-right">{fmtMoney(Number(b.bar_subtotal || 0) + Number(b.bartender_cost || 0) + Number(b.bar_setup_cost || 0))}</TableCell>
                           <TableCell className="text-right">{fmtMoney(b.taxes_fees)}</TableCell>
                           <TableCell className="text-right text-destructive">
                             {Number(b.discount_amount || 0) !== 0

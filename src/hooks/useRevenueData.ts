@@ -315,7 +315,7 @@ export function useRevenueData() {
     const { data, error } = await supabase
       .from("bookings")
       .select(
-        "id, reservation_number, full_name, email, event_date, event_type, booking_type, total_amount, base_rental, cleaning_fee, package_cost, optional_services, bar_subtotal, taxes_fees, discount_amount, payment_status, status, lifecycle_status, deposit_paid_at, created_at",
+        "id, reservation_number, full_name, email, event_date, event_type, booking_type, total_amount, base_rental, cleaning_fee, package_cost, optional_services, bar_subtotal, bartender_cost, bar_setup_cost, taxes_fees, discount_amount, payment_status, status, lifecycle_status, deposit_paid_at, created_at",
       )
       .eq("booking_origin", "website")
       .not("status", "in", '("cancelled","declined")')
