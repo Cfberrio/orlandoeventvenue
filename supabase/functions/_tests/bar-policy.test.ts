@@ -410,7 +410,8 @@ describe("reschedule and reports migrations (written, not applied)", () => {
     const body = src.slice(start, src.indexOf("$function$;", start));
     for (const a of [
       "  v_staff_review_id uuid;\nBEGIN\n",
-      "  -- Capture old values for audit\n  v_old_values := jsonb_build_object(",
+      // The live body has no "Capture old values" comment (applied 12/11).
+      "  v_old_values := jsonb_build_object(",
       "    'package_end_time', v_booking.package_end_time::text\n  );",
       "    package_end_time = v_new_pkg_end,\n",
     ]) {
@@ -419,7 +420,7 @@ describe("reschedule and reports migrations (written, not applied)", () => {
     }
     // The later in-place patch (20261119150000) does not touch these anchors.
     const later = read("supabase/migrations/20261119150000_status_comms_second_pass.sql");
-    expect(later).not.toMatch(/Capture old values for audit|package_end_time = v_new_pkg_end/);
+    expect(later).not.toMatch(/v_old_values := jsonb_build_object\(|package_end_time = v_new_pkg_end/);
   });
 
   it("reschedule_booking: bartender window moves with the event, keeps its length, or the move is refused", () => {
