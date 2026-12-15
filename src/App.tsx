@@ -8,61 +8,69 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/hooks/useAuth";
 import { StaffSessionProvider } from "@/hooks/useStaffSession";
 import Index from "./pages/Index";
-import Book from "./pages/Book";
-import BookingConfirmation from "./pages/BookingConfirmation";
-import InvoicePayment from "./pages/InvoicePayment";
-import PayInvoice from "./pages/PayInvoice";
-import Auth from "./pages/Auth";
-import SmsTerms from "./pages/SmsTerms";
-import PrivacyPolicy from "./pages/PrivacyPolicy";
-import TermsOfUse from "./pages/TermsOfUse";
-import ScheduleTour from "./pages/ScheduleTour";
-import PlanningKit from "./pages/PlanningKit";
-import StripeConnectCallback from "./pages/StripeConnectCallback";
+const Book = lazy(() => import("./pages/Book"));
+const BookingConfirmation = lazy(() => import("./pages/BookingConfirmation"));
+const InvoicePayment = lazy(() => import("./pages/InvoicePayment"));
+const PayInvoice = lazy(() => import("./pages/PayInvoice"));
+const Auth = lazy(() => import("./pages/Auth"));
+const SmsTerms = lazy(() => import("./pages/SmsTerms"));
+const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
+const TermsOfUse = lazy(() => import("./pages/TermsOfUse"));
+const ScheduleTour = lazy(() => import("./pages/ScheduleTour"));
+const PlanningKit = lazy(() => import("./pages/PlanningKit"));
+const StripeConnectCallback = lazy(() => import("./pages/StripeConnectCallback"));
 import { lazy, Suspense } from "react";
+import { Loader2 } from "lucide-react";
 
 const VirtualTour = lazy(() => import("./pages/VirtualTour"));
-import NotFound from "./pages/NotFound";
-import AccessCode from "./pages/AccessCode";
-import ProductionSchedule from "./pages/ProductionSchedule";
-import Unsubscribe from "./pages/Unsubscribe";
-import AdminLayout from "./components/admin/AdminLayout";
+const NotFound = lazy(() => import("./pages/NotFound"));
+const AccessCode = lazy(() => import("./pages/AccessCode"));
+const ProductionSchedule = lazy(() => import("./pages/ProductionSchedule"));
+const Unsubscribe = lazy(() => import("./pages/Unsubscribe"));
+const AdminLayout = lazy(() => import("./components/admin/AdminLayout"));
 import ProtectedRoute from "./components/admin/ProtectedRoute";
-import AdminDashboard from "./pages/admin/Dashboard";
-import Pipeline from "./pages/admin/Pipeline";
-import BookingsList from "./pages/admin/BookingsList";
-import BookingDetail from "./pages/admin/BookingDetail";
-import Schedule from "./pages/admin/Schedule";
-import Staff from "./pages/admin/Staff";
-import RevenueReports from "./pages/admin/RevenueReports";
-import PayrollReports from "./pages/admin/PayrollReports";
-import Cleaning from "./pages/admin/Cleaning";
-import Inventory from "./pages/admin/Inventory";
-import Discounts from "./pages/admin/Discounts";
-import Invoices from "./pages/admin/Invoices";
-import Analytics from "./pages/admin/Analytics";
-import Pricing from "./pages/admin/Pricing";
-import PageContent from "./pages/admin/PageContent";
-import DriverLicenses from "./pages/admin/DriverLicenses";
-import Leases from "./pages/admin/Leases";
-import LeaseDetail from "./pages/admin/LeaseDetail";
+const AdminDashboard = lazy(() => import("./pages/admin/Dashboard"));
+const Pipeline = lazy(() => import("./pages/admin/Pipeline"));
+const BookingsList = lazy(() => import("./pages/admin/BookingsList"));
+const BookingDetail = lazy(() => import("./pages/admin/BookingDetail"));
+const Schedule = lazy(() => import("./pages/admin/Schedule"));
+const Staff = lazy(() => import("./pages/admin/Staff"));
+const RevenueReports = lazy(() => import("./pages/admin/RevenueReports"));
+const PayrollReports = lazy(() => import("./pages/admin/PayrollReports"));
+const Cleaning = lazy(() => import("./pages/admin/Cleaning"));
+const Inventory = lazy(() => import("./pages/admin/Inventory"));
+const Discounts = lazy(() => import("./pages/admin/Discounts"));
+const Invoices = lazy(() => import("./pages/admin/Invoices"));
+const Analytics = lazy(() => import("./pages/admin/Analytics"));
+const Pricing = lazy(() => import("./pages/admin/Pricing"));
+const PageContent = lazy(() => import("./pages/admin/PageContent"));
+const DriverLicenses = lazy(() => import("./pages/admin/DriverLicenses"));
+const Leases = lazy(() => import("./pages/admin/Leases"));
+const LeaseDetail = lazy(() => import("./pages/admin/LeaseDetail"));
 // Staff Dashboard imports
-import StaffLayout from "./components/staff/StaffLayout";
+const StaffLayout = lazy(() => import("./components/staff/StaffLayout"));
 import StaffProtectedRoute from "./components/staff/StaffProtectedRoute";
-import StaffLogin from "./pages/staff/StaffLogin";
-import AppEntry from "./pages/app/AppEntry";
+const StaffLogin = lazy(() => import("./pages/staff/StaffLogin"));
+const AppEntry = lazy(() => import("./pages/app/AppEntry"));
 import { NativeRouteGuard } from "./components/mobile/NativeRouteGuard";
 import { NativePush } from "./components/mobile/NativePush";
-import StaffBookingsList from "./pages/staff/StaffBookingsList";
-import StaffBookingDetail from "./pages/staff/StaffBookingDetail";
-import StaffSchedule from "./pages/staff/StaffSchedule";
-import CleaningReportForm from "./pages/staff/CleaningReportForm";
-import StaffInventory from "./pages/staff/StaffInventory";
-import StaffStandaloneList from "./pages/staff/StaffStandaloneList";
-import StandaloneCleaningReportForm from "./pages/staff/StandaloneCleaningReportForm";
-import StaffPayments from "./pages/staff/StaffPayments";
+const StaffBookingsList = lazy(() => import("./pages/staff/StaffBookingsList"));
+const StaffBookingDetail = lazy(() => import("./pages/staff/StaffBookingDetail"));
+const StaffSchedule = lazy(() => import("./pages/staff/StaffSchedule"));
+const CleaningReportForm = lazy(() => import("./pages/staff/CleaningReportForm"));
+const StaffInventory = lazy(() => import("./pages/staff/StaffInventory"));
+const StaffStandaloneList = lazy(() => import("./pages/staff/StaffStandaloneList"));
+const StandaloneCleaningReportForm = lazy(() => import("./pages/staff/StandaloneCleaningReportForm"));
+const StaffPayments = lazy(() => import("./pages/staff/StaffPayments"));
 import { TrackingRoot } from "@/components/tracking/TrackingRoot";
 const queryClient = createAppQueryClient();
+
+/** Shown while a lazy route's chunk downloads, so navigation never blanks the screen. */
+const RouteLoading = () => (
+  <div className="fixed inset-0 flex items-center justify-center" role="status" aria-label="Loading">
+    <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+  </div>
+);
 
 const App = () => (
   <AppErrorBoundary>
@@ -80,6 +88,10 @@ const App = () => (
             <TrackingRoot />
             <NativeRouteGuard />
             <NativePush />
+            {/* Every route but the homepage loads on demand, so the public
+                homepage no longer ships the admin and staff dashboards in its
+                first bundle (mobile LCP was 9.2 s on 12/10, SEO 1dfqjx6yvnb). */}
+            <Suspense fallback={<RouteLoading />}>
             <Routes>
               <Route path="/" element={<Index />} />
               <Route path="/book" element={<Book />} />
@@ -159,6 +171,7 @@ const App = () => (
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
               <Route path="*" element={<NotFound />} />
             </Routes>
+            </Suspense>
           </BrowserRouter>
         </TooltipProvider>
       </StaffSessionProvider>

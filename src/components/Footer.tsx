@@ -1,6 +1,6 @@
 import { MapPin, Phone } from "lucide-react";
 import { Link } from "react-router-dom";
-import oevLogoFull from "@/assets/oev-logo-full.png";
+import oevLogoFull from "@/assets/oev-logo-full.webp";
 import { openConsentManager } from "@/lib/tracking/consent";
 const Footer = () => {
   return <footer className="bg-black text-white py-12">
