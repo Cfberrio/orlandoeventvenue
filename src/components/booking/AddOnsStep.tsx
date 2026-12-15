@@ -69,12 +69,15 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
     packageEndTime: z.string(),
     setupBreakdown: z.boolean(),
     tablecloths: z.boolean(),
-    tableclothQuantity: z.coerce.number().min(0).max(10, "Maximum 10 tablecloths"),
+    tableclothQuantity: z.coerce.number().min(0),
     tableclothColor: z.enum(["", "white", "black"]),
     alcoholServed: z.boolean(),
     bartenderStartTime: z.string(),
     bartenderEndTime: z.string(),
     barSetup: z.boolean(),
+  }).refine((d) => !d.tablecloths || d.tableclothQuantity <= 10, {
+    message: "Maximum 10 tablecloths",
+    path: ["tableclothQuantity"],
   }).refine((d) => !d.tablecloths || d.tableclothColor !== "", {
     message: "Choose white or black",
     path: ["tableclothColor"],
@@ -165,6 +168,7 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
     const isWorkshop = values.package === "workshop";
     updateData({
       ...values,
+      tableclothQuantity: values.tablecloths ? values.tableclothQuantity : 0,
       packageStartTime: values.package === "none" ? "" : values.packageStartTime,
       packageEndTime: values.package === "none" ? "" : values.packageEndTime,
       bartenderStartTime: values.alcoholServed ? values.bartenderStartTime : "",

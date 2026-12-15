@@ -140,7 +140,10 @@ export default function MomentCard({ index, total, moment, token, disabled, onCh
                   key={k}
                   type="button"
                   disabled={disabled}
-                  onClick={() => set({ kind: k })}
+                  onClick={() =>
+                    // Lighting has no link field: a broken link would block the form with nothing to fix.
+                    set(k === "lighting" && moment.link && !isValidLink(moment.link) ? { kind: k, link: "" } : { kind: k })
+                  }
                   aria-pressed={active}
                   className={cn(
                     "flex flex-col items-center gap-1 rounded-xl border px-2 py-2.5 text-xs font-medium transition-colors",

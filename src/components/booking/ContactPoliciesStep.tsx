@@ -616,6 +616,7 @@ const ContactPoliciesStep = ({ data, updateData, onNext, onBack }: ContactPolici
                 onTouchStart={startDrawing}
                 onTouchMove={draw}
                 onTouchEnd={stopDrawing}
+                onTouchCancel={stopDrawing}
               />
             </div>
             

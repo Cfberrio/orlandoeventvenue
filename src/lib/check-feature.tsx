@@ -156,13 +156,15 @@ export function goToItem(item: HTMLElement): void {
   }, 1500);
 }
 
+const BOX = 'form, [role="dialog"], [role="alertdialog"]';
+
 /**
  * noValidate turns off the browser's own checks. These two no rule can see: a
  * half-filled date or a number like "1e" reads as empty, and an optional email
  * with a typo reads as filled. Returns the first such input of the form.
  */
 function firstMistyped(items: readonly HTMLElement[]): HTMLInputElement | undefined {
-  const boxes = new Set(items.map((item) => item.closest("form") ?? item));
+  const boxes = new Set(items.map((item) => item.closest(BOX) ?? item));
   for (const box of boxes) {
     for (const input of box.querySelectorAll<HTMLInputElement>("input")) {
       if (input.disabled || input.readOnly || input.getClientRects().length === 0) continue;

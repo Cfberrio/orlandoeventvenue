@@ -279,7 +279,7 @@ export default function BookingDetail() {
     },
     {
       name: "celebration-surcharge",
-      ok: !hasCelebrationSurcharge || (!isNaN(celebrationAmount) && celebrationAmount >= 20 && celebrationAmount <= 70),
+      ok: !assignmentIsCustodial || !hasCelebrationSurcharge || (!isNaN(celebrationAmount) && celebrationAmount >= 20 && celebrationAmount <= 70),
       label: "celebration surcharge",
       message: "Please enter a celebration surcharge between 20 and 70 dollars.",
     },
@@ -686,7 +686,7 @@ export default function BookingDetail() {
     }
     
     // Validate celebration surcharge range
-    if (hasCelebrationSurcharge) {
+    if (isCustodialRole && hasCelebrationSurcharge) {
       const amount = parseFloat(celebrationSurchargeAmount);
       if (isNaN(amount) || amount < 20 || amount > 70) {
         return;

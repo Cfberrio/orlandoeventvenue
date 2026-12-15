@@ -81,7 +81,11 @@ export default function Pricing() {
   const [saving, setSaving] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
-  const validEditableValues = { ...form, label: "Catalog item", price: "0", extra_fee: "0", sort_order: "0" };
+  // Everything valid except the field being checked, so each rule only sees its own field.
+  const validEditableValues = {
+    ...form, item_key: "", description: "", is_active: true, label: "Catalog item", price: "0", extra_fee: "0", sort_order: "0",
+  };
+  const priceProblem = catalogSaveError({ ...validEditableValues, item_key: form.item_key, price: form.price });
 
   // check feature
   const check = useCheckFeature([
@@ -93,9 +97,9 @@ export default function Pricing() {
     },
     {
       name: "price",
-      ok: !catalogSaveError({ ...validEditableValues, price: form.price }),
+      ok: !priceProblem,
       label: "price",
-      message: "Please enter a valid non-negative price.",
+      message: form.price.trim() && priceProblem ? `${priceProblem}.` : "Please enter a price.",
     },
     {
       name: "extra-fee",
@@ -158,7 +162,10 @@ export default function Pricing() {
     if (!check.run()) return;
     if (!editingId) return;
     const problem = catalogSaveError(form);
-    if (problem) return;
+    if (problem) {
+      toast({ title: problem, variant: "destructive" });
+      return;
+    }
     setSaving(true);
     try {
       await saveItem(form.item_key, {

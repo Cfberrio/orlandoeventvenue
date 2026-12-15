@@ -48,7 +48,7 @@ const GuestsEventStep = ({ data, updateData, onNext, onBack }: GuestsEventStepPr
   const check = useCheckFeature([
     { name: "numberOfGuests", ok: !issueFor("numberOfGuests"), label: "number of guests", message: "Please enter between 1 and 90 guests." },
     { name: "eventType", ok: !issueFor("eventType"), label: "event type", message: "Please choose an event type." },
-    { name: "notes", ok: !issueFor("notes"), label: "event description", message: "Please describe your event in at least 10 characters." },
+    { name: "notes", ok: !issueFor("notes"), label: "event description", message: (form.watch("notes") ?? "").length > 1000 ? "Please shorten the description to 1,000 characters." : "Please describe your event in at least 10 characters." },
   ]);
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
