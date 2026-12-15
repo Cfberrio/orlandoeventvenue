@@ -15,6 +15,7 @@ import {
   useUpdateInventoryLocation,
   InventoryLocation,
 } from "@/hooks/useInventoryData";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 interface LocationDialogProps {
   open: boolean;
@@ -32,7 +33,14 @@ export function LocationDialog({ open, onOpenChange, location }: LocationDialogP
 
   const isEditing = !!location;
 
+  // check feature
+  const check = useCheckFeature([
+    { name: "name", ok: !!name.trim(), label: "location name", message: "Please enter a location name." },
+    { name: "slug", ok: !!slug.trim(), label: "slug", message: "Please enter a slug." },
+  ]);
+
   useEffect(() => {
+    if (open) check.reset();
     if (location) {
       setName(location.name);
       setSlug(location.slug);
@@ -40,7 +48,7 @@ export function LocationDialog({ open, onOpenChange, location }: LocationDialogP
       setName("");
       setSlug("");
     }
-  }, [location, open]);
+  }, [location, open, check.reset]);
 
   // Auto-generate slug from name
   const handleNameChange = (value: string) => {
@@ -57,13 +65,13 @@ export function LocationDialog({ open, onOpenChange, location }: LocationDialogP
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (createLocation.isPending || updateLocation.isPending) return;
+    if (!check.run()) return;
     
     if (!name.trim()) {
-      toast({ title: "Location name is required", variant: "destructive" });
       return;
     }
     if (!slug.trim()) {
-      toast({ title: "Slug is required", variant: "destructive" });
       return;
     }
 
@@ -95,8 +103,8 @@ export function LocationDialog({ open, onOpenChange, location }: LocationDialogP
         <DialogHeader>
           <DialogTitle>{isEditing ? "Edit Location" : "Add Location"}</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
+        <form noValidate onSubmit={handleSubmit} className="space-y-4">
+          <CheckField check={check} name="name" className="space-y-2">
             <Label htmlFor="name">Location Name</Label>
             <Input
               id="name"
@@ -104,8 +112,8 @@ export function LocationDialog({ open, onOpenChange, location }: LocationDialogP
               onChange={(e) => handleNameChange(e.target.value)}
               placeholder="e.g., Kitchen Cabinets - Lower Left"
             />
-          </div>
-          <div className="space-y-2">
+          </CheckField>
+          <CheckField check={check} name="slug" className="space-y-2">
             <Label htmlFor="slug">Slug (identifier)</Label>
             <Input
               id="slug"
@@ -116,7 +124,8 @@ export function LocationDialog({ open, onOpenChange, location }: LocationDialogP
             <p className="text-xs text-muted-foreground">
               Used internally to identify this location. Use lowercase with underscores.
             </p>
-          </div>
+          </CheckField>
+          <CheckSummary check={check} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel

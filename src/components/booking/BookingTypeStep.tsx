@@ -16,6 +16,7 @@ import { useBookedDates, isDateFullyBooked, isTimeRangeAvailable } from "@/hooks
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { DAILY_WINDOW_LABEL } from "@/lib/dailyWindow";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 const formSchema = z.object({
   bookingType: z.enum(["hourly", "daily"]),
@@ -63,6 +64,15 @@ const BookingTypeStep = ({ data, updateData, onNext }: BookingTypeStepProps) => 
   const selectedDate = form.watch("date");
   const startTime = form.watch("startTime");
   const endTime = form.watch("endTime");
+  const parsed = formSchema.safeParse(form.watch());
+  const issueFor = (name: string) => !parsed.success && parsed.error.issues.some((issue) => issue.path[0] === name);
+
+  // check feature
+  const check = useCheckFeature([
+    { name: "date", ok: !!selectedDate && !issueFor("date"), label: "event date", message: "Please choose an event date." },
+    { name: "startTime", ok: bookingType !== "hourly" || (!!startTime && !issueFor("startTime")), label: "start time", message: "Please choose a start time." },
+    { name: "endTime", ok: bookingType !== "hourly" || (!!endTime && !issueFor("endTime") && !timeConflict), label: "end time", message: timeConflict ? "Please choose an available time range." : "Please choose an end time at least 4 hours after the start time." },
+  ]);
 
   // Check time availability when date or times change (for hourly bookings)
   useEffect(() => {
@@ -87,9 +97,15 @@ const BookingTypeStep = ({ data, updateData, onNext }: BookingTypeStepProps) => 
     onNext();
   };
 
+  const handleProceed = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!check.run()) return;
+    void form.handleSubmit(onSubmit)(e);
+  };
+
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+      <form noValidate onSubmit={handleProceed} className="space-y-6">
         <div>
           <h2 className="text-2xl font-bold mb-4">Select Booking Type</h2>
           <p className="text-muted-foreground mb-6">
@@ -97,6 +113,7 @@ const BookingTypeStep = ({ data, updateData, onNext }: BookingTypeStepProps) => 
           </p>
         </div>
 
+        <CheckField check={check} name="date">
         <FormField
           control={form.control}
           name="bookingType"
@@ -135,10 +152,10 @@ const BookingTypeStep = ({ data, updateData, onNext }: BookingTypeStepProps) => 
                   </div>
                 </RadioGroup>
               </FormControl>
-              <FormMessage />
             </FormItem>
           )}
         />
+        </CheckField>
 
         <FormField
           control={form.control}
@@ -194,6 +211,7 @@ const BookingTypeStep = ({ data, updateData, onNext }: BookingTypeStepProps) => 
         {bookingType === "hourly" && (
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <CheckField check={check} name="startTime">
               <FormField
                 control={form.control}
                 name="startTime"
@@ -203,11 +221,12 @@ const BookingTypeStep = ({ data, updateData, onNext }: BookingTypeStepProps) => 
                     <FormControl>
                       <Input type="time" {...field} />
                     </FormControl>
-                    <FormMessage />
                   </FormItem>
                 )}
               />
+              </CheckField>
 
+              <CheckField check={check} name="endTime">
               <FormField
                 control={form.control}
                 name="endTime"
@@ -217,10 +236,10 @@ const BookingTypeStep = ({ data, updateData, onNext }: BookingTypeStepProps) => 
                     <FormControl>
                       <Input type="time" {...field} />
                     </FormControl>
-                    <FormMessage />
                   </FormItem>
                 )}
               />
+              </CheckField>
             </div>
           
             {timeConflict && (
@@ -235,9 +254,12 @@ const BookingTypeStep = ({ data, updateData, onNext }: BookingTypeStepProps) => 
         )}
 
         <div className="flex justify-end pt-4">
-          <Button type="submit" size="lg" disabled={timeConflict}>
+          <div className="w-full sm:w-auto">
+          <CheckSummary check={check} />
+          <Button type="submit" size="lg">
             Continue to Guests & Event
           </Button>
+          </div>
         </div>
       </form>
     </Form>

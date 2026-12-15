@@ -143,7 +143,8 @@ describe("BookingEditDialog", () => {
     await userEvent.type(guests, "150");
     await userEvent.click(screen.getByRole("button", { name: /save changes/i }));
     expect(mutateAsync).not.toHaveBeenCalled();
-    expect(toastMock).toHaveBeenCalledWith(expect.objectContaining({ variant: "destructive" }));
+    expect(screen.getByText(/whole number from 1 to/i)).toBeInTheDocument();
+    expect(screen.getByText("1 item left: guest count")).toBeInTheDocument();
   });
 
   it("warns when the edit saved but the audit log did not", async () => {

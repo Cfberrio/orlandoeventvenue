@@ -30,6 +30,7 @@ import {
   expectedPaymentAmount,
   validateRecordPayment,
 } from "@/lib/recordPayment";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 interface RecordPaymentDialogProps {
   open: boolean;
@@ -81,9 +82,21 @@ export function RecordPaymentDialog({ open, onOpenChange, booking, onRecorded }:
   // Server refused because a Stripe link for this step may still be live.
   const [openLinkWarning, setOpenLinkWarning] = useState<string | null>(null);
   const [confirmOpenLink, setConfirmOpenLink] = useState(false);
+  const amount = kind ? expectedPaymentAmount(booking, kind) : 0;
+  const problem = validateRecordPayment({ kind, method, reference, paidOn, today: format(new Date(), "yyyy-MM-dd") });
+
+  // check feature
+  const check = useCheckFeature([
+    { name: "kind", ok: !!kind, label: "payment type", message: "Please choose what was paid." },
+    { name: "method", ok: !!method, label: "payment method", message: "Please choose the payment method." },
+    { name: "reference", ok: !method || method === "cash" || !!reference.trim(), label: "payment reference", message: "Please add a reference for this payment method." },
+    { name: "paidOn", ok: /^\d{4}-\d{2}-\d{2}$/.test(paidOn) && paidOn <= format(new Date(), "yyyy-MM-dd"), label: "date received", message: "Please choose a date that is not in the future." },
+    { name: "confirmOpenLink", ok: !openLinkWarning || confirmOpenLink, label: "open link confirmation", message: "Please confirm that the guest was told not to use the open link." },
+  ]);
 
   useEffect(() => {
     if (open) {
+      check.reset();
       setKind(recordablePaymentKinds(booking)[0] ?? "");
       setMethod("");
       setReference("");
@@ -95,11 +108,10 @@ export function RecordPaymentDialog({ open, onOpenChange, booking, onRecorded }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, booking.id, booking.deposit_paid_at, booking.balance_paid_at]);
 
-  const amount = kind ? expectedPaymentAmount(booking, kind) : 0;
-  const problem = validateRecordPayment({ kind, method, reference, paidOn, today: format(new Date(), "yyyy-MM-dd") });
-
   const handleSubmit = async () => {
-    if (problem || !kind || !method || saving) return;
+    if (saving) return;
+    if (!check.run()) return;
+    if (problem || !kind || !method) return;
     if (openLinkWarning && !confirmOpenLink) return;
     setSaving(true);
     try {
@@ -171,7 +183,7 @@ export function RecordPaymentDialog({ open, onOpenChange, booking, onRecorded }:
           <p className="text-sm text-muted-foreground py-4">Nothing left to record: this booking is fully paid.</p>
         ) : (
           <div className="space-y-4 py-2">
-            <div className="space-y-2">
+            <CheckField check={check} name="kind" className="space-y-2">
               <Label>What was paid</Label>
               <Select value={kind} onValueChange={(v) => setKind(v as PaymentKind)}>
                 <SelectTrigger><SelectValue placeholder="Choose" /></SelectTrigger>
@@ -181,14 +193,14 @@ export function RecordPaymentDialog({ open, onOpenChange, booking, onRecorded }:
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            </CheckField>
 
             <div className="flex items-center justify-between rounded border p-3">
               <span className="text-sm text-muted-foreground">Amount (must match what is owed)</span>
               <span className="font-semibold">${amount.toFixed(2)}</span>
             </div>
 
-            <div className="space-y-2">
+            <CheckField check={check} name="method" className="space-y-2">
               <Label>Method</Label>
               <Select value={method} onValueChange={(v) => setMethod(v as PaymentMethod)}>
                 <SelectTrigger><SelectValue placeholder="Choose" /></SelectTrigger>
@@ -198,9 +210,9 @@ export function RecordPaymentDialog({ open, onOpenChange, booking, onRecorded }:
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            </CheckField>
 
-            <div className="space-y-2">
+            <CheckField check={check} name="reference" className="space-y-2">
               <Label htmlFor="rp-ref">Reference {method && method !== "cash" ? "(required)" : "(optional)"}</Label>
               <Input
                 id="rp-ref"
@@ -208,12 +220,12 @@ export function RecordPaymentDialog({ open, onOpenChange, booking, onRecorded }:
                 value={reference}
                 onChange={(e) => setReference(e.target.value)}
               />
-            </div>
+            </CheckField>
 
-            <div className="space-y-2">
+            <CheckField check={check} name="paidOn" className="space-y-2">
               <Label htmlFor="rp-date">Date received</Label>
               <Input id="rp-date" type="date" value={paidOn} max={format(new Date(), "yyyy-MM-dd")} onChange={(e) => setPaidOn(e.target.value)} />
-            </div>
+            </CheckField>
 
             <div className="space-y-2">
               <Label htmlFor="rp-note">Note (optional)</Label>
@@ -234,7 +246,7 @@ export function RecordPaymentDialog({ open, onOpenChange, booking, onRecorded }:
             </div>
 
             {openLinkWarning && (
-              <div className="rounded border border-destructive/40 bg-destructive/5 p-3 text-xs space-y-2">
+              <CheckField check={check} name="confirmOpenLink" className="rounded border border-destructive/40 bg-destructive/5 p-3 text-xs space-y-2">
                 <p className="font-medium text-destructive">Stripe link still open</p>
                 <p>{openLinkWarning}.</p>
                 <label className="flex items-start gap-2">
@@ -246,17 +258,16 @@ export function RecordPaymentDialog({ open, onOpenChange, booking, onRecorded }:
                   />
                   <span>I told the guest not to use that link. Record anyway (this is saved in the history).</span>
                 </label>
-              </div>
+              </CheckField>
             )}
-
-            {problem && <p className="text-xs text-destructive">{problem}</p>}
+            <CheckSummary check={check} />
           </div>
         )}
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
           {kinds.length > 0 && (
-            <Button onClick={handleSubmit} disabled={!!problem || saving || (!!openLinkWarning && !confirmOpenLink)}>
+            <Button onClick={handleSubmit} disabled={saving}>
               {saving ? "Recording..." : "Record payment"}
             </Button>
           )}

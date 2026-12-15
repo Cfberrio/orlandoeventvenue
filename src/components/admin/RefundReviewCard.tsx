@@ -29,6 +29,7 @@ import {
   toCollected,
   validateRefundDecision,
 } from "@/lib/refundDecision";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 interface RefundReviewCardProps {
   booking: {
@@ -192,8 +193,19 @@ function RefundDecisionDialog({
   });
   const decision = Number.isFinite(amount) ? refundDecisionFor(amount, collected.undecided) : null;
 
+  // check feature
+  const check = useCheckFeature([
+    { name: "amount", ok: Number.isFinite(amount) && amount >= 0 && amount <= collected.undecided + 0.01, label: "refund amount", message: `Please enter an amount from 0 to ${collected.undecided.toFixed(2)}.` },
+    { name: "method", ok: !(amount > 0) || !!method, label: "refund method", message: "Please choose how the money was refunded." },
+    { name: "reference", ok: !(amount > 0) || method === "cash" || !!reference.trim(), label: "refund reference", message: "Please add the refund reference." },
+    { name: "refundedOn", ok: !(amount > 0) || (/^\d{4}-\d{2}-\d{2}$/.test(refundedOn) && refundedOn <= format(new Date(), "yyyy-MM-dd")), label: "refund date", message: "Please choose a refund date that is not in the future." },
+    { name: "note", ok: decision === "refunded_in_full" || !!note.trim(), label: "reason", message: "Please say why part of the money is kept." },
+  ]);
+
   const handleSubmit = async () => {
-    if (problem || saving) return;
+    if (saving) return;
+    if (!check.run()) return;
+    if (problem) return;
     setSaving(true);
     try {
       const { error } = await supabase.rpc("admin_record_refund_decision" as never, {
@@ -227,14 +239,14 @@ function RefundDecisionDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-2">
-          <div className="space-y-2">
+          <CheckField check={check} name="amount" className="space-y-2">
             <Label htmlFor="rf-amount">Amount refunded (0 if nothing)</Label>
             <Input id="rf-amount" inputMode="decimal" value={amountText} onChange={(e) => setAmountText(e.target.value)} />
             {decision && <p className="text-xs text-muted-foreground">{REFUND_DECISION_LABELS[decision]}</p>}
-          </div>
+          </CheckField>
           {Number.isFinite(amount) && amount > 0 && (
             <>
-              <div className="space-y-2">
+              <CheckField check={check} name="method" className="space-y-2">
                 <Label>Refunded by</Label>
                 <Select value={method} onValueChange={(v) => setMethod(v as RefundMethod)}>
                   <SelectTrigger><SelectValue placeholder="Choose" /></SelectTrigger>
@@ -244,8 +256,8 @@ function RefundDecisionDialog({
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-              <div className="space-y-2">
+              </CheckField>
+              <CheckField check={check} name="reference" className="space-y-2">
                 <Label htmlFor="rf-ref">Reference {method !== "cash" ? "(required)" : "(optional)"}</Label>
                 <Input
                   id="rf-ref"
@@ -253,24 +265,24 @@ function RefundDecisionDialog({
                   value={reference}
                   onChange={(e) => setReference(e.target.value)}
                 />
-              </div>
-              <div className="space-y-2">
+              </CheckField>
+              <CheckField check={check} name="refundedOn" className="space-y-2">
                 <Label htmlFor="rf-date">Refund date</Label>
                 <Input id="rf-date" type="date" value={refundedOn} max={format(new Date(), "yyyy-MM-dd")} onChange={(e) => setRefundedOn(e.target.value)} />
-              </div>
+              </CheckField>
             </>
           )}
-          <div className="space-y-2">
+          <CheckField check={check} name="note" className="space-y-2">
             <Label htmlFor="rf-note">
               Reason {decision && decision !== "refunded_in_full" ? "(required: why money is kept)" : "(optional)"}
             </Label>
             <Textarea id="rf-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
-          </div>
-          {problem && <p className="text-xs text-destructive">{problem}</p>}
+          </CheckField>
+          <CheckSummary check={check} />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
-          <Button onClick={handleSubmit} disabled={!!problem || saving}>{saving ? "Saving..." : "Record decision"}</Button>
+          <Button onClick={handleSubmit} disabled={saving}>{saving ? "Saving..." : "Record decision"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

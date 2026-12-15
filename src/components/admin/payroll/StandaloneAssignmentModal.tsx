@@ -25,6 +25,7 @@ import { useToast } from "@/hooks/use-toast";
 import { usePayrollData } from "@/hooks/usePayrollData";
 import { supabase } from "@/integrations/supabase/client";
 import { validateHourlyRate } from "@/lib/staffingRoles";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 interface StandaloneAssignmentModalProps {
   isOpen: boolean;
@@ -89,6 +90,30 @@ export default function StandaloneAssignmentModal({
   const estimatedTotal =
     jobType === "hourly" ? Math.round(hours * (Number(formData.rate) || 0) * 100) / 100 : baseRate + surchargeNum;
   const visibleStaff = jobType === "cleaning" ? staffMembers.filter((s) => CLEANING_STAFF_ROLES.includes(s.role)) : staffMembers;
+  const rateProblem = jobType === "hourly"
+    ? validateHourlyRate(formData.rate, formData.label.trim() || "Job")
+    : null;
+
+  // check feature
+  const check = useCheckFeature([
+    { name: "staff", ok: !!formData.staff_id, label: "staff member", message: "Please choose a staff member." },
+    { name: "date", ok: !!formData.scheduled_date, label: "date", message: "Please choose a date." },
+    { name: "times", ok: jobType !== "hourly" || hours > 0, label: "start and end times", message: "Please enter start and end times." },
+    { name: "job-label", ok: jobType !== "hourly" || !!formData.label.trim(), label: "job label", message: "Please enter a job label." },
+    {
+      name: "rate",
+      ok: jobType !== "hourly" || !rateProblem,
+      label: "hourly rate",
+      message: rateProblem ? `${rateProblem.replace(/[.!?]+$/, "")}.` : "Please enter a valid hourly rate.",
+    },
+    {
+      name: "surcharge",
+      ok: jobType !== "cleaning" || !(surchargeNum < 0 || surchargeNum > 70),
+      label: "celebration surcharge",
+      message: "Please enter a celebration surcharge from $0 to $70.",
+    },
+  ]);
+  const resetCheck = check.reset;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -103,20 +128,23 @@ export default function StandaloneAssignmentModal({
     loadStaff();
   }, [isOpen]);
 
+  useEffect(() => {
+    resetCheck();
+  }, [isOpen, jobType, resetCheck]);
+
   const update = (field: string, value: string) =>
     setFormData((prev) => ({ ...prev, [field]: value }));
 
   const handleSubmit = async () => {
+    if (isSubmitting) return;
+    if (!check.run()) return;
     if (!formData.staff_id) {
-      toast({ title: "Error", description: "Select a staff member", variant: "destructive" });
       return;
     }
     if (!formData.scheduled_date) {
-      toast({ title: "Error", description: "Select a date", variant: "destructive" });
       return;
     }
     if (jobType === "cleaning" && (surchargeNum < 0 || surchargeNum > 70)) {
-      toast({ title: "Error", description: "Surcharge must be $0 to $70", variant: "destructive" });
       return;
     }
     const staff = staffMembers.find((s) => s.id === formData.staff_id);
@@ -127,7 +155,6 @@ export default function StandaloneAssignmentModal({
           ? "Enter start and end times: pay is hours x rate"
           : validateHourlyRate(formData.rate, formData.label);
       if (problem) {
-        toast({ title: "Error", description: problem, variant: "destructive" });
         return;
       }
     }
@@ -158,6 +185,7 @@ export default function StandaloneAssignmentModal({
 
       setFormData(initialFormState);
       setJobType("cleaning");
+      check.reset();
       onSuccess();
     } catch (error: any) {
       toast({
@@ -202,7 +230,7 @@ export default function StandaloneAssignmentModal({
           </div>
 
           {/* Staff Member */}
-          <div className="grid gap-1.5">
+          <CheckField check={check} name="staff" className="grid gap-1.5">
             <Label>Staff Member *</Label>
             <Select
               value={formData.staff_id}
@@ -225,10 +253,10 @@ export default function StandaloneAssignmentModal({
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </CheckField>
 
           {/* Date */}
-          <div className="grid gap-1.5">
+          <CheckField check={check} name="date" className="grid gap-1.5">
             <Label>Date *</Label>
             <Popover>
               <PopoverTrigger asChild>
@@ -249,9 +277,10 @@ export default function StandaloneAssignmentModal({
                 />
               </PopoverContent>
             </Popover>
-          </div>
+          </CheckField>
 
           {/* Time Range */}
+          <CheckField check={check} name="times">
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5">
               <Label>Start Time</Label>
@@ -270,10 +299,11 @@ export default function StandaloneAssignmentModal({
               />
             </div>
           </div>
+          </CheckField>
 
           {jobType === "hourly" && (
             <>
-              <div className="grid gap-1.5">
+              <CheckField check={check} name="job-label" className="grid gap-1.5">
                 <Label>Job label *</Label>
                 <Input
                   placeholder="E.g., Event setup, Bartender, Extra production"
@@ -281,11 +311,11 @@ export default function StandaloneAssignmentModal({
                   value={formData.label}
                   onChange={(e) => update("label", e.target.value)}
                 />
-              </div>
-              <div className="grid gap-1.5">
+              </CheckField>
+              <CheckField check={check} name="rate" className="grid gap-1.5">
                 <Label>Hourly rate ($ per hour) *</Label>
                 <Input type="number" min="0" step="0.01" value={formData.rate} onChange={(e) => update("rate", e.target.value)} />
-              </div>
+              </CheckField>
             </>
           )}
 
@@ -307,7 +337,7 @@ export default function StandaloneAssignmentModal({
           </div>
 
           {/* Celebration Surcharge */}
-          <div className="grid gap-1.5">
+          <CheckField check={check} name="surcharge" className="grid gap-1.5">
             <Label>Celebration Surcharge ($0 to $70)</Label>
             <Input
               type="number"
@@ -317,7 +347,7 @@ export default function StandaloneAssignmentModal({
               value={formData.celebration_surcharge}
               onChange={(e) => update("celebration_surcharge", e.target.value)}
             />
-          </div>
+          </CheckField>
           </>
           )}
 
@@ -362,6 +392,7 @@ export default function StandaloneAssignmentModal({
         </div>
 
         {/* Footer */}
+        <CheckSummary check={check} />
         <div className="flex justify-end gap-2 pt-2 border-t">
           <Button variant="outline" onClick={onClose} disabled={isSubmitting}>
             Cancel

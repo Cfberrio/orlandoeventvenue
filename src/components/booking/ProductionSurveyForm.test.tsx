@@ -3,13 +3,18 @@ import { useState } from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import ProductionSurveyForm from "./ProductionSurveyForm";
 import { emptyProductionSurvey, type ProductionSurvey } from "@/lib/productionSurvey";
+import { useCheckFeature } from "@/lib/check-feature";
 
-function Harness({ onValue, ackError = false }: { onValue: (s: ProductionSurvey) => void; ackError?: boolean }) {
+function Harness({ onValue, runCheck = false }: { onValue: (s: ProductionSurvey) => void; runCheck?: boolean }) {
   const [s, setS] = useState(emptyProductionSurvey());
+  const check = useCheckFeature([
+    { name: "surveyAcknowledgement", ok: !!s.acknowledgedAt, message: "Please check this box to continue." },
+  ]);
   return (
+    <>
     <ProductionSurveyForm
       value={s}
-      ackError={ackError}
+      check={check}
       onChange={(patch) =>
         setS((prev) => {
           const next = { ...prev, ...patch };
@@ -18,6 +23,8 @@ function Harness({ onValue, ackError = false }: { onValue: (s: ProductionSurvey)
         })
       }
     />
+    {runCheck && <button onClick={() => check.run()}>Check</button>}
+    </>
   );
 }
 
@@ -59,7 +66,8 @@ describe("ProductionSurveyForm", () => {
   });
 
   it("shows the error when the box is required but unchecked", () => {
-    render(<Harness onValue={vi.fn()} ackError />);
-    expect(screen.getByRole("alert").textContent).toMatch(/check this box/);
+    render(<Harness onValue={vi.fn()} runCheck />);
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    expect(screen.getByText("Please check this box to continue.")).toBeInTheDocument();
   });
 });

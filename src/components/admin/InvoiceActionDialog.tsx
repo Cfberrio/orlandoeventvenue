@@ -15,6 +15,7 @@ import {
   type InvoiceAction,
   type InvoiceKind,
 } from "@/lib/manageInvoice";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 export interface InvoiceActionTarget {
   action: InvoiceAction;
@@ -46,18 +47,26 @@ export default function InvoiceActionDialog({
   const [reference, setReference] = useState("");
   const [busy, setBusy] = useState(false);
 
+  // check feature
+  const check = useCheckFeature([
+    { name: "reason", ok: target?.action !== "void" || !!reason.trim(), label: "reason", message: "Please say why the invoice is being voided." },
+    { name: "method", ok: target?.action !== "mark_paid" || OFFLINE_METHOD_OPTIONS.some((option) => option.value === method), label: "payment method", message: "Please choose how it was paid." },
+    { name: "reference", ok: target?.action !== "mark_paid" || !!reference.trim(), label: "payment reference", message: "Please add the payment reference." },
+  ]);
+
   const reset = () => {
+    check.reset();
     setReason("");
     setMethod("");
     setReference("");
   };
 
   const submit = async () => {
-    if (!target) return;
+    if (busy || !target) return;
+    if (!check.run()) return;
     const payload = { action: target.action, kind: target.kind, id: target.id, reason, method, reference };
     const problem = validateInvoiceAction(payload);
     if (problem) {
-      toast({ title: problem, variant: "destructive" });
       return;
     }
     setBusy(true);
@@ -107,17 +116,17 @@ export default function InvoiceActionDialog({
               </DialogDescription>
             </DialogHeader>
             {target.action === "void" && (
-              <div className="space-y-2">
+              <CheckField check={check} name="reason" className="space-y-2">
                 <label className="text-sm font-medium">Reason *</label>
                 <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Duplicate, customer cancelled, wrong amount…" />
                 {target.recurringParent && (
                   <p className="text-xs text-amber-700">This is a recurring invoice: voiding it also stops future invoices.</p>
                 )}
-              </div>
+              </CheckField>
             )}
             {target.action === "mark_paid" && (
               <div className="space-y-3">
-                <div>
+                <CheckField check={check} name="method">
                   <label className="text-sm font-medium">Paid by *</label>
                   <Select value={method} onValueChange={setMethod}>
                     <SelectTrigger>
@@ -131,13 +140,14 @@ export default function InvoiceActionDialog({
                       ))}
                     </SelectContent>
                   </Select>
-                </div>
-                <div>
+                </CheckField>
+                <CheckField check={check} name="reference">
                   <label className="text-sm font-medium">Reference *</label>
                   <Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Zelle confirmation, check #, receipt" />
-                </div>
+                </CheckField>
               </div>
             )}
+            <CheckSummary check={check} />
             <DialogFooter>
               <Button variant="outline" onClick={onClose} disabled={busy}>
                 Cancel

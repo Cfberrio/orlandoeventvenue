@@ -16,6 +16,7 @@ import { EMAIL_REGEX, formatPhoneNumber, isValidPhone } from "@/lib/utils";
 import { createContactFormLeadEventId, trackContactFormLead } from "@/lib/tracking/funnel";
 import { getTestEventCode } from "@/lib/tracking/testMode";
 import { getConsent } from "@/lib/tracking/consent";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 const ContactForm = () => {
   const [formData, setFormData] = useState({
@@ -32,35 +33,23 @@ const ContactForm = () => {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitStatus, setSubmitStatus] = useState<"idle" | "success" | "error">("idle");
-  const [fieldErrors, setFieldErrors] = useState<{ email?: string; phone?: string; consent?: string; eventDate?: string }>({});
 
+  // check feature
+  const check = useCheckFeature([
+    { name: "name", ok: !!formData.name.trim(), label: "name", message: "Please enter your name." },
+    { name: "email", ok: EMAIL_REGEX.test(formData.email.trim()), label: "email", message: "Please enter a valid email address." },
+    { name: "phone", ok: isValidPhone(formData.phone), label: "phone number", message: "Please enter a valid 10-digit US phone number." },
+    { name: "subject", ok: !!formData.subject, label: "subject", message: "Please choose a subject." },
+    { name: "eventDate", ok: !!formData.eventDate, label: "event date", message: "Please choose an event date." },
+    { name: "message", ok: !!formData.message.trim(), label: "message", message: "Please enter a message." },
+    { name: "transactionalConsent", ok: formData.transactionalConsent, label: "booking messages consent", message: "Please agree to receive booking-related messages." },
+    { name: "marketingConsent", ok: formData.marketingConsent, label: "offers consent", message: "Please agree to receive offers and availability updates." },
+  ]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    const errors: { email?: string; phone?: string; consent?: string; eventDate?: string } = {};
-
-    if (!formData.eventDate) {
-      errors.eventDate = "Please select an event date";
-    }
-    if (!formData.email || !EMAIL_REGEX.test(formData.email.trim())) {
-      errors.email = "Please enter a valid email address";
-    }
-
-    if (!formData.phone || !isValidPhone(formData.phone)) {
-      errors.phone = "Please enter a valid US phone number (10 digits)";
-    }
-
-    if (!formData.transactionalConsent || !formData.marketingConsent) {
-      errors.consent = "You must agree to both checkboxes to proceed";
-    }
-
-    if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors);
-      return;
-    }
-
-    setFieldErrors({});
+    if (isSubmitting || submitStatus === "success") return;
+    if (!check.run()) return;
 
     if (!formData.name || !formData.subject || !formData.message) {
       return;
@@ -101,7 +90,7 @@ const ContactForm = () => {
           trackContactFormLead(metaEventId, formData.email.trim(), formData.subject);
         }
         setSubmitStatus("success");
-        setFieldErrors({});
+        check.reset();
         setFormData({
           name: "",
           email: "",
@@ -139,7 +128,7 @@ const ContactForm = () => {
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-6 bg-background p-8 rounded-xl shadow-sm border">
+          <form noValidate onSubmit={handleSubmit} className="space-y-6 bg-background p-8 rounded-xl shadow-sm border">
             {/* Honeypot field - hidden */}
             <input
               type="text"
@@ -153,76 +142,62 @@ const ContactForm = () => {
 
             <div className="grid md:grid-cols-2 gap-6">
               {/* Name */}
-              <div className="space-y-2">
+              <CheckField check={check} name="name" className="space-y-2">
                 <Label htmlFor="name">
                   Your name <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="name"
                   type="text"
-                  required
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   placeholder="John Doe"
                 />
-              </div>
+              </CheckField>
 
               {/* Email */}
-              <div className="space-y-2">
+              <CheckField check={check} name="email" className="space-y-2">
                 <Label htmlFor="email">
                   Email address <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="email"
                   type="email"
-                  required
                   value={formData.email}
                   onChange={(e) => {
                     setFormData({ ...formData, email: e.target.value });
-                    if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }));
                   }}
                   placeholder="john@example.com"
-                  className={fieldErrors.email ? "border-destructive" : ""}
                 />
-                {fieldErrors.email && (
-                  <p className="text-sm text-destructive">{fieldErrors.email}</p>
-                )}
-              </div>
+              </CheckField>
             </div>
 
             <div className="grid md:grid-cols-2 gap-6">
               {/* Phone */}
-              <div className="space-y-2">
+              <CheckField check={check} name="phone" className="space-y-2">
                 <Label htmlFor="phone">
                   Phone number <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="phone"
                   type="tel"
-                  required
                   value={formData.phone}
                   onChange={(e) => {
                     const formattedPhone = formatPhoneNumber(e.target.value);
                     setFormData({ ...formData, phone: formattedPhone });
-                    if (fieldErrors.phone) setFieldErrors((prev) => ({ ...prev, phone: undefined }));
                   }}
                   placeholder="(407) 123-4567"
                   maxLength={14}
                   inputMode="numeric"
-                  className={fieldErrors.phone ? "border-destructive" : ""}
                 />
-                {fieldErrors.phone && (
-                  <p className="text-sm text-destructive">{fieldErrors.phone}</p>
-                )}
-              </div>
+              </CheckField>
 
               {/* Subject */}
-              <div className="space-y-2">
+              <CheckField check={check} name="subject" className="space-y-2">
                 <Label htmlFor="subject">
                   Subject <span className="text-destructive">*</span>
                 </Label>
                 <Select
-                  required
                   value={formData.subject}
                   onValueChange={(value) => setFormData({ ...formData, subject: value })}
                 >
@@ -236,11 +211,11 @@ const ContactForm = () => {
                     <SelectItem value="General Question">General Question</SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
+              </CheckField>
             </div>
 
             {/* Event Date */}
-            <div className="space-y-2">
+            <CheckField check={check} name="eventDate" className="space-y-2">
               <Label>
                 Event Date <span className="text-destructive">*</span>
               </Label>
@@ -251,7 +226,6 @@ const ContactForm = () => {
                     className={cn(
                       "w-full justify-start text-left font-normal",
                       !formData.eventDate && "text-muted-foreground",
-                      fieldErrors.eventDate && "border-destructive"
                     )}
                   >
                     <CalendarIcon className="mr-2 h-4 w-4" />
@@ -264,7 +238,6 @@ const ContactForm = () => {
                     selected={formData.eventDate}
                     onSelect={(date) => {
                       setFormData({ ...formData, eventDate: date });
-                      if (fieldErrors.eventDate) setFieldErrors((prev) => ({ ...prev, eventDate: undefined }));
                     }}
                     disabled={(date) => date < new Date()}
                     initialFocus
@@ -272,46 +245,41 @@ const ContactForm = () => {
                   />
                 </PopoverContent>
               </Popover>
-              {fieldErrors.eventDate && (
-                <p className="text-sm text-destructive">{fieldErrors.eventDate}</p>
-              )}
-            </div>
+            </CheckField>
 
-            <div className="space-y-2">
+            <CheckField check={check} name="message" className="space-y-2">
               <Label htmlFor="message">
                 Message <span className="text-destructive">*</span>
               </Label>
               <Textarea
                 id="message"
-                required
                 rows={6}
                 value={formData.message}
                 onChange={(e) => setFormData({ ...formData, message: e.target.value })}
                 placeholder="Tell us about your event or ask us a question..."
                 className="resize-none"
               />
-            </div>
+            </CheckField>
 
             {/* Consent Checkboxes */}
             <div className="space-y-3 pt-4">
-              <div className={`flex items-start space-x-3 border rounded-lg p-3 bg-background ${fieldErrors.consent ? "border-destructive" : ""}`}>
+              <CheckField check={check} name="transactionalConsent">
+              <div className="flex items-start space-x-3 border rounded-lg p-3 bg-background">
                 <Checkbox
                   id="transactional"
                   checked={formData.transactionalConsent}
                   onCheckedChange={(checked) => {
                     setFormData({ ...formData, transactionalConsent: checked as boolean });
-                    if (fieldErrors.consent) setFieldErrors((prev) => ({ ...prev, consent: undefined }));
                   }}
                 />
                 <Label htmlFor="transactional" className="text-sm font-normal cursor-pointer leading-snug">
                   I agree to receive booking-related SMS (confirmations, reminders, updates) from Orlando Event Venue. Msg & data rates may apply. Reply STOP to opt out. <span className="text-destructive">*</span>
                 </Label>
               </div>
-              {fieldErrors.consent && (
-                <p className="text-sm text-destructive">{fieldErrors.consent}</p>
-              )}
+              </CheckField>
 
-              <div className={`flex items-start space-x-3 border rounded-lg p-3 bg-background ${!formData.marketingConsent && fieldErrors.consent !== undefined ? "border-destructive" : ""}`}>
+              <CheckField check={check} name="marketingConsent">
+              <div className="flex items-start space-x-3 border rounded-lg p-3 bg-background">
                 <Checkbox
                   id="marketing"
                   checked={formData.marketingConsent}
@@ -323,14 +291,16 @@ const ContactForm = () => {
                   I'd like to receive offers, discounts, and availability updates via SMS from Orlando Event Venue. Reply STOP to opt out. <span className="text-destructive">*</span>
                 </Label>
               </div>
+              </CheckField>
             </div>
 
             {/* Submit Button and Status */}
             <div className="flex flex-col items-center gap-4 pt-4">
+              <CheckSummary check={check} />
               <Button
                 type="submit"
                 size="lg"
-                disabled={isSubmitting || submitStatus === "success" || !formData.transactionalConsent || !formData.marketingConsent}
+                disabled={isSubmitting || submitStatus === "success"}
                 className="w-full md:w-auto min-w-[200px]"
               >
                 {isSubmitting ? (

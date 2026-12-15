@@ -207,13 +207,7 @@ describe("BookingDetail — Configure Production (admin)", () => {
     const dialog = await openProductionDialog(user);
     await user.click(dialog.getByRole("button", { name: /Save Configuration/i }));
 
-    await waitFor(() =>
-      expect(
-        toastMock.mock.calls.some(
-          ([arg]) => arg?.description === "End time must be after start time"
-        )
-      ).toBe(true)
-    );
+    expect(await dialog.findByText("End time must be after start time")).toBeInTheDocument();
     expect(updateMock).not.toHaveBeenCalled();
   });
 
@@ -232,13 +226,7 @@ describe("BookingDetail — Configure Production (admin)", () => {
     const dialog = await openProductionDialog(user);
     await user.click(dialog.getByRole("button", { name: /Save Configuration/i }));
 
-    await waitFor(() =>
-      expect(
-        toastMock.mock.calls.some(([arg]) =>
-          String(arg?.description).includes("Production hours must be within booking time")
-        )
-      ).toBe(true)
-    );
+    expect(await dialog.findByText(/Production hours must be within booking time/)).toBeInTheDocument();
     expect(updateMock).not.toHaveBeenCalled();
   });
 });

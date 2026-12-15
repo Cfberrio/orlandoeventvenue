@@ -62,6 +62,7 @@ import CreateInvoiceDialog, {
   type InvoiceInitialData,
   type LeaseInvoiceContext,
 } from "@/components/admin/CreateInvoiceDialog";
+import { CheckField, useCheckFeature } from "@/lib/check-feature";
 
 interface DialogConfig {
   title: string;
@@ -1175,17 +1176,30 @@ function DocumentUpload({
   const [signed, setSigned] = useState(false);
   const [uploading, setUploading] = useState(false);
 
+  const filesOk =
+    files.length > 0 &&
+    files.every(
+      (file) => file.size <= MAX_LEASE_DOC_BYTES && (!file.type || ALLOWED_LEASE_DOC_TYPES.includes(file.type)),
+    );
+  const fileMessage =
+    files.length === 0
+      ? "Please choose at least one document."
+      : files.some((file) => file.size > MAX_LEASE_DOC_BYTES)
+        ? "Please choose files no larger than 25 MB."
+        : "Please choose PDF, Word, or image files.";
+
+  // check feature
+  const check = useCheckFeature([
+    { name: "files", ok: filesOk, label: "documents", message: fileMessage },
+  ]);
+
   const upload = async () => {
+    if (uploading) return;
+    if (!check.run()) return;
     if (files.length === 0) return;
     for (const f of files) {
-      if (f.size > MAX_LEASE_DOC_BYTES) {
-        toast({ title: `${f.name} is over 25 MB`, variant: "destructive" });
-        return;
-      }
-      if (f.type && !ALLOWED_LEASE_DOC_TYPES.includes(f.type)) {
-        toast({ title: `${f.name}: only PDF, Word or images`, variant: "destructive" });
-        return;
-      }
+      if (f.size > MAX_LEASE_DOC_BYTES) return;
+      if (f.type && !ALLOWED_LEASE_DOC_TYPES.includes(f.type)) return;
     }
     setUploading(true);
     let done = 0;
@@ -1219,6 +1233,7 @@ function DocumentUpload({
         done++;
       }
       toast({ title: `${done} document${done === 1 ? "" : "s"} uploaded` });
+      check.reset();
       setFiles([]);
       setSigned(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -1241,7 +1256,7 @@ function DocumentUpload({
         <CardTitle className="text-base">Upload documents</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-3 md:grid-cols-4 md:items-end">
-        <div className="space-y-1.5 md:col-span-2">
+        <CheckField check={check} name="files" className="space-y-1.5 md:col-span-2">
           <Label htmlFor="lease-doc-files">Files (PDF, Word or image, 25 MB max)</Label>
           <Input
             id="lease-doc-files"
@@ -1252,7 +1267,7 @@ function DocumentUpload({
             onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
             disabled={uploading}
           />
-        </div>
+        </CheckField>
         <div className="space-y-1.5">
           <Label htmlFor="lease-doc-type">Type</Label>
           <select
@@ -1301,7 +1316,7 @@ function DocumentUpload({
             </>
           )}
         </div>
-        <Button onClick={upload} disabled={uploading || files.length === 0}>
+        <Button onClick={upload} disabled={uploading}>
           {uploading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />}
           Upload{files.length > 1 ? ` ${files.length}` : ""}
         </Button>

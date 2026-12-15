@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { useUpdateBookingTimes } from "@/hooks/useAdminData";
 import { isValidTimeRange, toTimeInputValue } from "@/lib/assignmentHours";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 interface Props {
   bookingId: string;
@@ -21,16 +22,24 @@ export default function EventHoursEditDialog({ bookingId, startTime, endTime, op
   const [start, setStart] = useState(toTimeInputValue(startTime));
   const [end, setEnd] = useState(toTimeInputValue(endTime));
 
+  // check feature
+  const check = useCheckFeature([
+    { name: "start", ok: !!start, label: "start time", message: "Please choose a start time." },
+    { name: "end", ok: !!end && isValidTimeRange(start, end), label: "end time", message: "Please choose an end time after the start time." },
+  ]);
+
   useEffect(() => {
     if (open) {
+      check.reset();
       setStart(toTimeInputValue(startTime));
       setEnd(toTimeInputValue(endTime));
     }
-  }, [open, startTime, endTime]);
+  }, [open, startTime, endTime, check.reset]);
 
   const save = async () => {
+    if (isPending) return;
+    if (!check.run()) return;
     if (!isValidTimeRange(start, end)) {
-      toast({ title: "Invalid schedule", description: "The end time must be after the start time.", variant: "destructive" });
       return;
     }
     try {
@@ -50,15 +59,16 @@ export default function EventHoursEditDialog({ bookingId, startTime, endTime, op
           <DialogDescription>Change the event start and end time. This affects every staff member’s derived hours.</DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
+          <CheckField check={check} name="start" className="space-y-2">
             <Label htmlFor="event-start">Start</Label>
             <Input id="event-start" type="time" value={start} onChange={(e) => setStart(e.target.value)} />
-          </div>
-          <div className="space-y-2">
+          </CheckField>
+          <CheckField check={check} name="end" className="space-y-2">
             <Label htmlFor="event-end">End</Label>
             <Input id="event-end" type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
-          </div>
+          </CheckField>
         </div>
+        <CheckSummary check={check} />
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={save} disabled={isPending}>Save</Button>

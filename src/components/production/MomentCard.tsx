@@ -29,6 +29,7 @@ import {
   type ScheduleMoment,
 } from "@/lib/productionSchedule";
 import { uploadProductionFile } from "./uploadProductionFile";
+import { CheckField, type CheckFeature } from "@/lib/check-feature";
 
 export const KIND_ICONS: Record<MomentKind, typeof Film> = {
   video: Film,
@@ -59,9 +60,10 @@ interface Props {
   onMove: (dir: -1 | 1) => void;
   onRemove: () => void;
   onUploadingChange: (busy: boolean) => void;
+  check: CheckFeature;
 }
 
-export default function MomentCard({ index, total, moment, token, disabled, onChange, onMove, onRemove, onUploadingChange }: Props) {
+export default function MomentCard({ index, total, moment, token, disabled, onChange, onMove, onRemove, onUploadingChange, check }: Props) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [uploads, setUploads] = useState<Uploading[]>([]);
   const [showLink, setShowLink] = useState(!!moment.link);
@@ -127,7 +129,7 @@ export default function MomentCard({ index, total, moment, token, disabled, onCh
 
       <div className="space-y-5 px-4 py-4 sm:px-5">
         {/* Kind */}
-        <div className="space-y-2">
+        <CheckField check={check} name={`moment-${moment.id}-title`} className="space-y-2">
           <Label>What is it?</Label>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
             {KIND_ORDER.map((k) => {
@@ -153,7 +155,7 @@ export default function MomentCard({ index, total, moment, token, disabled, onCh
             })}
           </div>
           <p className="text-xs text-muted-foreground">{meta.hint}</p>
-        </div>
+        </CheckField>
 
         {/* Description */}
         <div className="space-y-2">
@@ -287,7 +289,7 @@ export default function MomentCard({ index, total, moment, token, disabled, onCh
             )}
 
             {showLink || moment.link ? (
-              <div className="space-y-1">
+              <CheckField check={check} name={`moment-${moment.id}-link`} className="space-y-1">
                 <div className="relative">
                   <Link2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
@@ -301,7 +303,7 @@ export default function MomentCard({ index, total, moment, token, disabled, onCh
                 </div>
                 {linkInvalid && <p className="text-xs text-destructive">The link must start with http:// or https://</p>}
                 <p className="text-xs text-muted-foreground">Google Drive or Dropbox? Set sharing to "Anyone with the link".</p>
-              </div>
+              </CheckField>
             ) : (
               !disabled && (
                 <button type="button" onClick={() => setShowLink(true)} className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">

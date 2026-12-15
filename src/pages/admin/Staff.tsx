@@ -24,6 +24,7 @@ import {
 } from "@/lib/staffPay";
 import { ASSIGNMENT_ROLE_OPTIONS, assignmentRoleLabel } from "@/lib/staffingRoles";
 import { staffSaveErrorMessage } from "@/lib/staffForm";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 // Stored values stay Custodial / Bar Vendor (payroll, portal, reminders and GHL
 // key on them); the office reads the same labels as everywhere else:
@@ -58,7 +59,23 @@ export default function Staff() {
   const createStaff = useCreateStaffMember();
   const updateStaff = useUpdateStaffMember();
 
+  const payError = () => validateStaffPay({ payrollType: formPayType, role: formRole, rate: formRate });
+  const payValues = () => staffPayValues({ payrollType: formPayType, role: formRole, rate: formRate });
+
+  // check feature
+  const check = useCheckFeature([
+    { name: "name", ok: !!formName, label: "full name", message: "Please enter a full name." },
+    { name: "role", ok: !!formRole, label: "role", message: "Please choose a role." },
+    {
+      name: "pay",
+      ok: !formRole || !payError(),
+      label: "pay details",
+      message: (formRole && payError()) || "Please complete the pay details.",
+    },
+  ]);
+
   const resetForm = () => {
+    check.reset();
     setFormName("");
     setFormEmail("");
     setFormPhone("");
@@ -75,17 +92,14 @@ export default function Staff() {
     setFormPayType(v as PayrollType);
   };
 
-  const payError = () => validateStaffPay({ payrollType: formPayType, role: formRole, rate: formRate });
-  const payValues = () => staffPayValues({ payrollType: formPayType, role: formRole, rate: formRate });
-
   const handleAdd = async () => {
+    if (createStaff.isPending) return;
+    if (!check.run()) return;
     if (!formName || !formRole) {
-      toast({ title: "Name and role are required", variant: "destructive" });
       return;
     }
     const pErr = payError();
     if (pErr) {
-      toast({ title: pErr, variant: "destructive" });
       return;
     }
     try {
@@ -115,6 +129,7 @@ export default function Staff() {
     payroll_type?: string | null;
     hourly_rate?: number | null;
   }) => {
+    check.reset();
     setEditingStaff(staff.id);
     setFormName(staff.full_name);
     setFormEmail(staff.email || "");
@@ -126,13 +141,13 @@ export default function Staff() {
   };
 
   const handleUpdate = async () => {
+    if (updateStaff.isPending) return;
+    if (!check.run()) return;
     if (!editingStaff || !formName || !formRole) {
-      toast({ title: "Name and role are required", variant: "destructive" });
       return;
     }
     const pErr = payError();
     if (pErr) {
-      toast({ title: pErr, variant: "destructive" });
       return;
     }
     try {
@@ -176,10 +191,10 @@ export default function Staff() {
               <DialogTitle>Add Staff Member</DialogTitle>
             </DialogHeader>
             <div className="space-y-4">
-              <div>
+              <CheckField check={check} name="name">
                 <label className="text-sm font-medium">Full Name *</label>
                 <Input value={formName} onChange={(e) => setFormName(e.target.value)} />
-              </div>
+              </CheckField>
               <div>
                 <label className="text-sm font-medium">Email</label>
                 <Input type="email" value={formEmail} onChange={(e) => setFormEmail(e.target.value)} />
@@ -188,7 +203,7 @@ export default function Staff() {
                 <label className="text-sm font-medium">Phone</label>
                 <Input value={formPhone} onChange={(e) => setFormPhone(e.target.value)} />
               </div>
-              <div>
+              <CheckField check={check} name="role">
                 <label className="text-sm font-medium">Role *</label>
                 <Select value={formRole} onValueChange={setFormRole}>
                   <SelectTrigger>
@@ -202,8 +217,8 @@ export default function Staff() {
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-              <div>
+              </CheckField>
+              <CheckField check={check} name="pay" className="space-y-4">
                 <label className="text-sm font-medium">Pay type *</label>
                 <Select value={formPayType} onValueChange={changePayType}>
                   <SelectTrigger>
@@ -217,22 +232,23 @@ export default function Staff() {
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-              {rateField(formPayType, formRole) && (
-                <div>
-                  <label className="text-sm font-medium">{rateField(formPayType, formRole)!.label}</label>
-                  <Input type="number" min="0" step="0.01" value={formRate} onChange={(e) => setFormRate(e.target.value)} />
-                </div>
-              )}
-              <p className="text-xs text-muted-foreground">
-                {payExplanation(formPayType, formRole, formRate ? Number(formRate) : null)}
-              </p>
+                {rateField(formPayType, formRole) && (
+                  <div>
+                    <label className="text-sm font-medium">{rateField(formPayType, formRole)!.label}</label>
+                    <Input type="number" min="0" step="0.01" value={formRate} onChange={(e) => setFormRate(e.target.value)} />
+                  </div>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  {payExplanation(formPayType, formRole, formRate ? Number(formRate) : null)}
+                </p>
+              </CheckField>
               <p className="text-xs text-muted-foreground">{PAY_HELP}</p>
               <div className="flex items-center gap-2">
                 <Checkbox checked={formActive} onCheckedChange={(c) => setFormActive(!!c)} />
                 <label className="text-sm">Active</label>
               </div>
-              <Button onClick={handleAdd} className="w-full">
+              <CheckSummary check={check} />
+              <Button onClick={handleAdd} className="w-full" disabled={createStaff.isPending}>
                 Add Staff Member
               </Button>
             </div>
@@ -342,10 +358,10 @@ export default function Staff() {
                             <DialogTitle>Edit Staff Member</DialogTitle>
                           </DialogHeader>
                           <div className="space-y-4">
-                            <div>
+                            <CheckField check={check} name="name">
                               <label className="text-sm font-medium">Full Name *</label>
                               <Input value={formName} onChange={(e) => setFormName(e.target.value)} />
-                            </div>
+                            </CheckField>
                             <div>
                               <label className="text-sm font-medium">Email</label>
                               <Input type="email" value={formEmail} onChange={(e) => setFormEmail(e.target.value)} />
@@ -354,7 +370,7 @@ export default function Staff() {
                               <label className="text-sm font-medium">Phone</label>
                               <Input value={formPhone} onChange={(e) => setFormPhone(e.target.value)} />
                             </div>
-                            <div>
+                            <CheckField check={check} name="role">
                               <label className="text-sm font-medium">Role *</label>
                               <Select value={formRole} onValueChange={setFormRole}>
                                 <SelectTrigger>
@@ -368,8 +384,8 @@ export default function Staff() {
                                   ))}
                                 </SelectContent>
                               </Select>
-                            </div>
-                            <div>
+                            </CheckField>
+                            <CheckField check={check} name="pay" className="space-y-4">
                               <label className="text-sm font-medium">Pay type *</label>
                               <Select value={formPayType} onValueChange={changePayType}>
                                 <SelectTrigger>
@@ -383,22 +399,23 @@ export default function Staff() {
                                   ))}
                                 </SelectContent>
                               </Select>
-                            </div>
-                            {rateField(formPayType, formRole) && (
-                              <div>
-                                <label className="text-sm font-medium">{rateField(formPayType, formRole)!.label}</label>
-                                <Input type="number" min="0" step="0.01" value={formRate} onChange={(e) => setFormRate(e.target.value)} />
-                              </div>
-                            )}
-                            <p className="text-xs text-muted-foreground">
-                              {payExplanation(formPayType, formRole, formRate ? Number(formRate) : null)}
-                            </p>
+                              {rateField(formPayType, formRole) && (
+                                <div>
+                                  <label className="text-sm font-medium">{rateField(formPayType, formRole)!.label}</label>
+                                  <Input type="number" min="0" step="0.01" value={formRate} onChange={(e) => setFormRate(e.target.value)} />
+                                </div>
+                              )}
+                              <p className="text-xs text-muted-foreground">
+                                {payExplanation(formPayType, formRole, formRate ? Number(formRate) : null)}
+                              </p>
+                            </CheckField>
                             <p className="text-xs text-muted-foreground">{PAY_HELP}</p>
                             <div className="flex items-center gap-2">
                               <Checkbox checked={formActive} onCheckedChange={(c) => setFormActive(!!c)} />
                               <label className="text-sm">Active</label>
                             </div>
-                            <Button onClick={handleUpdate} className="w-full">
+                            <CheckSummary check={check} />
+                            <Button onClick={handleUpdate} className="w-full" disabled={updateStaff.isPending}>
                               Update Staff Member
                             </Button>
                           </div>

@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
+import { CheckField, useCheckFeature } from "@/lib/check-feature";
 
 interface StuckRow {
   booking_id: string;
@@ -59,6 +60,11 @@ export default function StuckBookingsCard() {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
 
+  // check feature
+  const check = useCheckFeature([
+    { name: "reason", ok: !!reason.trim(), label: "reason", message: "Please enter a reason." },
+  ]);
+
   const stuck = useQuery({
     queryKey: ["admin-stuck-bookings"],
     queryFn: async () => {
@@ -80,6 +86,8 @@ export default function StuckBookingsCard() {
   });
 
   const closeSilently = async () => {
+    if (busy) return;
+    if (!check.run()) return;
     if (!closing || !reason.trim()) return;
     setBusy(true);
     const { error } = await rpc("admin_close_event_silently", {
@@ -94,6 +102,7 @@ export default function StuckBookingsCard() {
     toast({ title: "Event closed", description: `${closing.reservation_number ?? "Booking"} is now Post-Event. No messages were sent.` });
     setClosing(null);
     setReason("");
+    check.reset();
     qc.invalidateQueries({ queryKey: ["admin-stuck-bookings"] });
     qc.invalidateQueries({ queryKey: ["bookings"] });
   };
@@ -140,7 +149,7 @@ export default function StuckBookingsCard() {
                   <span className="text-xs text-muted-foreground">
                     since {format(new Date(r.overdue_since), "MM/dd h:mm a")}
                   </span>
-                  <Button size="sm" variant="outline" className="ml-auto" onClick={() => setClosing(r)}>
+                  <Button size="sm" variant="outline" className="ml-auto" onClick={() => { check.reset(); setClosing(r); }}>
                     Close without messages…
                   </Button>
                 </div>
@@ -177,7 +186,7 @@ export default function StuckBookingsCard() {
         </CardContent>
       </Card>
 
-      <Dialog open={closing !== null} onOpenChange={(o) => { if (!o) { setClosing(null); setReason(""); } }}>
+      <Dialog open={closing !== null} onOpenChange={(o) => { if (!o) { setClosing(null); setReason(""); check.reset(); } }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Close {closing?.reservation_number ?? "this event"} without messages</DialogTitle>
@@ -187,17 +196,19 @@ export default function StuckBookingsCard() {
               past event that should have closed on its own.
             </DialogDescription>
           </DialogHeader>
-          <Textarea
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="Why is this closed by hand? (required)"
-            rows={3}
-          />
+          <CheckField check={check} name="reason">
+            <Textarea
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Why is this closed by hand? (required)"
+              rows={3}
+            />
+          </CheckField>
           <DialogFooter>
-            <Button variant="outline" onClick={() => { setClosing(null); setReason(""); }} disabled={busy}>
+            <Button variant="outline" onClick={() => { setClosing(null); setReason(""); check.reset(); }} disabled={busy}>
               Cancel
             </Button>
-            <Button onClick={closeSilently} disabled={busy || !reason.trim()}>
+            <Button onClick={closeSilently} disabled={busy}>
               {busy ? "Closing…" : "Close event"}
             </Button>
           </DialogFooter>

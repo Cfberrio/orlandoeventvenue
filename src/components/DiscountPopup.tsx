@@ -19,6 +19,7 @@ import { randomUuid } from "@/lib/tracking/core";
 import { trackPopupLead } from "@/lib/tracking/funnel";
 import { getConsent, onConsentChange } from "@/lib/tracking/consent";
 import { orlandoToday } from "@/lib/orlandoDay";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 const POPUP_DELAY_MS = 5000;
 // New key so visitors who dismissed the old $100 popup still see the kit offer once.
@@ -34,13 +35,6 @@ const SUBMIT_ERROR_TOAST = {
   variant: "destructive" as const,
 };
 
-type FieldErrors = {
-  firstName?: string;
-  email?: string;
-  phone?: string;
-  eventDate?: string;
-};
-
 export default function DiscountPopup() {
   const [isOpen, setIsOpen] = useState(false);
   const [firstName, setFirstName] = useState("");
@@ -48,13 +42,21 @@ export default function DiscountPopup() {
   const [phone, setPhone] = useState("");
   const [eventDate, setEventDate] = useState("");
   const [consent, setConsent] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const { toast } = useToast();
 
   // Orlando date: the UTC date is already tomorrow after ~7 pm ET (UI2-14).
   const todayISO = orlandoToday();
+
+  // check feature
+  const check = useCheckFeature([
+    { name: "firstName", ok: !!firstName.trim(), label: "first name", message: "Please enter your first name." },
+    { name: "email", ok: EMAIL_REGEX.test(email.trim()), label: "email", message: "Please enter a valid email address." },
+    { name: "phone", ok: isValidPhone(phone), label: "mobile phone", message: "Please enter a valid mobile phone number." },
+    { name: "eventDate", ok: !!eventDate && eventDate >= todayISO, label: "event date", message: "Please choose a future event date." },
+    { name: "consent", ok: consent, label: "consent", message: "Please agree to receive booking and promotional messages." },
+  ]);
 
   useEffect(() => {
     const alreadyShown = localStorage.getItem(LOCAL_STORAGE_KEY);
@@ -84,42 +86,17 @@ export default function DiscountPopup() {
 
   const handleOpenChange = (open: boolean) => {
     setIsOpen(open);
+    if (open) check.reset();
     if (!open) {
       localStorage.setItem(LOCAL_STORAGE_KEY, "true");
     }
   };
 
-  const clearFieldError = (field: keyof FieldErrors) => {
-    setFieldErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
+    if (!check.run()) return;
 
-    const errors: FieldErrors = {};
-
-    if (!firstName.trim()) {
-      errors.firstName = "Enter your first name.";
-    }
-
-    if (!email.trim() || !EMAIL_REGEX.test(email.trim())) {
-      errors.email = "Enter a valid email address.";
-    }
-
-    if (!phone.trim() || !isValidPhone(phone)) {
-      errors.phone = "Enter a valid mobile phone number.";
-    }
-
-    if (!eventDate) {
-      errors.eventDate = "Select your event date.";
-    }
-
-    if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors);
-      return;
-    }
-
-    setFieldErrors({});
     setSubmitting(true);
 
     const syncToGhl = () => {
@@ -227,8 +204,8 @@ export default function DiscountPopup() {
               </DialogDescription>
             </DialogHeader>
 
-            <form onSubmit={handleSubmit} className="space-y-4 mt-2">
-              <div className="space-y-2">
+            <form noValidate onSubmit={handleSubmit} className="space-y-4 mt-2">
+              <CheckField check={check} name="firstName" className="space-y-2">
                 <Label htmlFor="popup-first-name">First name</Label>
                 <Input
                 id="popup-first-name"
@@ -236,16 +213,11 @@ export default function DiscountPopup() {
                 value={firstName}
                 onChange={(e) => {
                   setFirstName(e.target.value);
-                  clearFieldError("firstName");
                 }}
-                disabled={submitting}
-                className={fieldErrors.firstName ? "border-destructive" : ""} />
-                {fieldErrors.firstName && (
-                  <p className="text-sm text-destructive">{fieldErrors.firstName}</p>
-                )}
-              </div>
+                disabled={submitting} />
+              </CheckField>
 
-              <div className="space-y-2">
+              <CheckField check={check} name="email" className="space-y-2">
                 <Label htmlFor="popup-email">Email address</Label>
                 <Input
                 id="popup-email"
@@ -254,16 +226,11 @@ export default function DiscountPopup() {
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value);
-                  clearFieldError("email");
                 }}
-                disabled={submitting}
-                className={fieldErrors.email ? "border-destructive" : ""} />
-                {fieldErrors.email && (
-                  <p className="text-sm text-destructive">{fieldErrors.email}</p>
-                )}
-              </div>
+                disabled={submitting} />
+              </CheckField>
 
-              <div className="space-y-2">
+              <CheckField check={check} name="phone" className="space-y-2">
                 <Label htmlFor="popup-phone">Mobile phone</Label>
                 <Input
                 id="popup-phone"
@@ -272,18 +239,13 @@ export default function DiscountPopup() {
                 value={phone}
                 onChange={(e) => {
                   setPhone(formatPhoneNumber(e.target.value));
-                  clearFieldError("phone");
                 }}
                 maxLength={14}
                 inputMode="numeric"
-                disabled={submitting}
-                className={fieldErrors.phone ? "border-destructive" : ""} />
-                {fieldErrors.phone && (
-                  <p className="text-sm text-destructive">{fieldErrors.phone}</p>
-                )}
-              </div>
+                disabled={submitting} />
+              </CheckField>
 
-              <div className="space-y-2">
+              <CheckField check={check} name="eventDate" className="space-y-2">
                 <Label htmlFor="popup-event-date">What date are you planning for?</Label>
                 <Input
                 id="popup-event-date"
@@ -292,29 +254,26 @@ export default function DiscountPopup() {
                 value={eventDate}
                 onChange={(e) => {
                   setEventDate(e.target.value);
-                  clearFieldError("eventDate");
                 }}
-                disabled={submitting}
-                className={fieldErrors.eventDate ? "border-destructive" : ""} />
-                {fieldErrors.eventDate && (
-                  <p className="text-sm text-destructive">{fieldErrors.eventDate}</p>
-                )}
-              </div>
+                disabled={submitting} />
+              </CheckField>
 
+              <CheckField check={check} name="consent" className="space-y-2">
               <div className="flex items-start space-x-2">
                 <Checkbox
                   id="popup-consent"
                   checked={consent}
                   onCheckedChange={(checked) => setConsent(checked as boolean)}
                   className="mt-0.5"
-                  required
                 />
                 <Label htmlFor="popup-consent" className="text-[11px] font-normal cursor-pointer leading-snug text-muted-foreground">
                   {CONSENT_TEXT} <span className="text-destructive">*</span>
                 </Label>
               </div>
+              </CheckField>
 
-              <Button type="submit" className="w-full" size="lg" disabled={submitting || !consent}>
+              <CheckSummary check={check} />
+              <Button type="submit" className="w-full" size="lg" disabled={submitting}>
                 {submitting ?
               <>
                     <Loader2 className="h-4 w-4 mr-2 animate-spin" />

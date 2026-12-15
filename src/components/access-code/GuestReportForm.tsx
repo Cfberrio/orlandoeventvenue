@@ -3,8 +3,8 @@ import { useGuestReport } from '@/hooks/useGuestReport';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Loader2, Upload, CheckCircle2, AlertCircle, X, Camera } from 'lucide-react';
+import { Loader2, Upload, CheckCircle2, X, Camera } from 'lucide-react';
+import { CheckField, CheckSummary, useCheckFeature } from '@/lib/check-feature';
 
 interface MediaFile {
   fieldId: string;
@@ -96,8 +96,26 @@ const GuestReportForm = ({ booking, onSubmitted }: Props) => {
   const photosComplete = REQUIRED_PHOTOS.every((p) => !!getFileForField(p.fieldId));
   const formValid = checklistComplete && photosComplete;
 
+  // check feature
+  const check = useCheckFeature([
+    ...CHECKLIST.map((item) => ({
+      name: item.id,
+      ok: !!checked[item.id],
+      label: item.label,
+      message: 'Please confirm this checklist item.',
+    })),
+    ...REQUIRED_PHOTOS.map((photo) => ({
+      name: photo.fieldId,
+      ok: !!getFileForField(photo.fieldId),
+      label: photo.title,
+      message: `Please upload ${photo.uploadLabel.toLowerCase()}.`,
+    })),
+  ]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
+    if (!check.run()) return;
     if (!formValid) return;
 
     const success = await submitReport(
@@ -123,7 +141,7 @@ const GuestReportForm = ({ booking, onSubmitted }: Props) => {
 
   return (
     <div className="max-w-2xl mx-auto">
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form noValidate onSubmit={handleSubmit} className="space-y-6">
         <Card>
           <CardHeader>
             <CardTitle className="text-xl">Complete Your Guest Report</CardTitle>
@@ -144,7 +162,8 @@ const GuestReportForm = ({ booking, onSubmitted }: Props) => {
           </CardHeader>
           <CardContent className="space-y-4">
             {CHECKLIST.map((item) => (
-              <div key={item.id} className="flex items-start space-x-3">
+              <CheckField key={item.id} check={check} name={item.id} className="space-y-2">
+              <div className="flex items-start space-x-3">
                 <Checkbox
                   id={`check_${item.id}`}
                   checked={!!checked[item.id]}
@@ -154,6 +173,7 @@ const GuestReportForm = ({ booking, onSubmitted }: Props) => {
                   {item.label}
                 </label>
               </div>
+              </CheckField>
             ))}
           </CardContent>
         </Card>
@@ -169,7 +189,7 @@ const GuestReportForm = ({ booking, onSubmitted }: Props) => {
             {REQUIRED_PHOTOS.map((photo) => {
               const file = getFileForField(photo.fieldId);
               return (
-                <div key={photo.fieldId} className="space-y-3 p-4 border rounded-lg">
+                <CheckField key={photo.fieldId} check={check} name={photo.fieldId} className="space-y-3 p-4 border rounded-lg">
                   <div className="flex items-start justify-between">
                     <div>
                       <h4 className="font-medium">{photo.title}</h4>
@@ -216,14 +236,14 @@ const GuestReportForm = ({ booking, onSubmitted }: Props) => {
                     aria-label={photo.uploadLabel}
                     onChange={(e) => handleFileChange(photo.fieldId, e.target.files)}
                   />
-                  {!file && <p className="text-xs text-destructive">This photo is required</p>}
-                </div>
+                </CheckField>
               );
             })}
           </CardContent>
         </Card>
 
-        <Button type="submit" className="w-full" size="lg" disabled={!formValid || submitting}>
+        <CheckSummary check={check} />
+        <Button type="submit" className="w-full" size="lg" disabled={submitting}>
           {submitting ? (
             <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Submitting...</>
           ) : (
@@ -231,14 +251,6 @@ const GuestReportForm = ({ booking, onSubmitted }: Props) => {
           )}
         </Button>
 
-        {!formValid && (
-          <Alert variant="destructive">
-            <AlertCircle className="h-4 w-4" />
-            <AlertDescription>
-              Complete the checklist and upload both required photos before submitting.
-            </AlertDescription>
-          </Alert>
-        )}
       </form>
     </div>
   );

@@ -115,6 +115,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { transitionBooking } from "@/lib/bookingTransition";
 import { eventTypeLabel } from "@/lib/eventTypes";
 import { humanizeCode, lifecycleLabel } from "@/lib/statusLabels";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 const lifecycleStatuses = [
   "pending",
@@ -262,6 +263,76 @@ export default function BookingDetail() {
   const [productionStartTime, setProductionStartTime] = useState("");
   const [productionEndTime, setProductionEndTime] = useState("");
   const [productionLoading, setProductionLoading] = useState(false);
+
+  const assignmentIsCustodial = newAssignmentRole === ASSIGNMENT_ROLE_VALUE.cleaning;
+  const celebrationAmount = parseFloat(celebrationSurchargeAmount);
+
+  // check feature
+  const assignmentCheck = useCheckFeature([
+    { name: "assignment-staff", ok: !!newAssignmentStaff, label: "staff member", message: "Please choose a staff member." },
+    { name: "assignment-role", ok: !!newAssignmentRole, label: "assignment role", message: "Please choose an assignment role." },
+    {
+      name: "cleaning-type",
+      ok: !assignmentIsCustodial || !!newAssignmentCleaningType,
+      label: "cleaning type",
+      message: "Please choose a cleaning type.",
+    },
+    {
+      name: "celebration-surcharge",
+      ok: !hasCelebrationSurcharge || (!isNaN(celebrationAmount) && celebrationAmount >= 20 && celebrationAmount <= 70),
+      label: "celebration surcharge",
+      message: "Please enter a celebration surcharge between 20 and 70 dollars.",
+    },
+  ]);
+
+  // check feature
+  const assistantTaskCheck = useCheckFeature([
+    { name: "assistant-task", ok: !!newTaskName.trim(), label: "task name", message: "Please enter a task name." },
+  ]);
+
+  const rescheduleTimesOutOfOrder =
+    !!rescheduleData.start_time && !!rescheduleData.end_time && rescheduleData.end_time <= rescheduleData.start_time;
+
+  // check feature
+  const rescheduleCheck = useCheckFeature([
+    { name: "reschedule-date", ok: !!rescheduleData.date, label: "new date", message: "Please choose a new date." },
+    {
+      name: "reschedule-start",
+      ok: booking?.booking_type !== "hourly" || !!rescheduleData.start_time,
+      label: "start time",
+      message: "Please enter a start time.",
+    },
+    {
+      name: "reschedule-end",
+      ok: (booking?.booking_type !== "hourly" || !!rescheduleData.end_time) && !rescheduleTimesOutOfOrder,
+      label: "end time",
+      message: rescheduleData.end_time ? "Please enter an end time after the start time." : "Please enter an end time.",
+    },
+  ]);
+
+  // check feature
+  const correctionCheck = useCheckFeature([
+    {
+      name: "correction-reason",
+      ok: !!correction?.reason.trim(),
+      label: "correction reason",
+      message: "Please enter why the status is being corrected.",
+    },
+  ]);
+
+  const productionValidationError = booking
+    ? validateProductionTimes(productionPackage as ProductionPackage, productionStartTime, productionEndTime, booking)
+    : null;
+
+  // check feature
+  const productionCheck = useCheckFeature([
+    {
+      name: "production-times",
+      ok: !productionValidationError,
+      label: "production times",
+      message: productionValidationError?.description || productionValidationError?.title || "Please enter valid production times.",
+    },
+  ]);
 
   const handleSendBalancePayment = async () => {
     if (!booking) return;
@@ -422,6 +493,7 @@ export default function BookingDetail() {
       const res = await transitionBooking(supabase as never, booking.id, newStatus);
       if (!res.ok) {
         if (res.needsCorrection) {
+          correctionCheck.reset();
           setCorrection({ to: newStatus, reason: "" });
           return;
         }
@@ -453,8 +525,8 @@ export default function BookingDetail() {
 
   const submitCorrection = async () => {
     if (!correction) return;
+    if (!correctionCheck.run()) return;
     if (!correction.reason.trim()) {
-      toast({ title: "Say why the status is being corrected", variant: "destructive" });
       return;
     }
     const res = await transitionBooking(supabase as never, booking.id, correction.to, {
@@ -466,6 +538,7 @@ export default function BookingDetail() {
       return;
     }
     setCorrection(null);
+    correctionCheck.reset();
     await queryClient.invalidateQueries({ queryKey: ["booking", booking.id] });
     await supabase.functions.invoke("sync-to-ghl", { body: { booking_id: booking.id } });
     toast({ title: "Status corrected", description: "The correction and its reason are in the booking history." });
@@ -583,8 +656,8 @@ export default function BookingDetail() {
     // M-5: a second click while the first insert is in flight created the
     // same assignment twice (VDGPSR, JTURTY: double pay).
     if (createAssignment.isPending) return;
+    if (!assignmentCheck.run()) return;
     if (!newAssignmentStaff || !newAssignmentRole) {
-      toast({ title: "Please select staff and role", variant: "destructive" });
       return;
     }
     
@@ -597,10 +670,6 @@ export default function BookingDetail() {
     const isBartenderRole = newAssignmentRole === ASSIGNMENT_ROLE_VALUE.bartender;
 
     if (isCustodialRole && !newAssignmentCleaningType) {
-      toast({ 
-        title: "Cleaning Type required for a Cleaning assignment", 
-        variant: "destructive" 
-      });
       return;
     }
 
@@ -620,10 +689,6 @@ export default function BookingDetail() {
     if (hasCelebrationSurcharge) {
       const amount = parseFloat(celebrationSurchargeAmount);
       if (isNaN(amount) || amount < 20 || amount > 70) {
-        toast({ 
-          title: "Celebration surcharge must be between $20 and $70", 
-          variant: "destructive" 
-        });
         return;
       }
     }
@@ -660,6 +725,8 @@ export default function BookingDetail() {
       setCelebrationSurchargeAmount("");
       setAssistantTasks([{ id: crypto.randomUUID(), name: "Set Up & Break Down Tables and Chairs", completed: false }]);
       setNewTaskName("");
+      assignmentCheck.reset();
+      assistantTaskCheck.reset();
       
       toast({ title: "Staff assigned and notification sent" });
     } catch (error: any) {
@@ -729,6 +796,8 @@ export default function BookingDetail() {
   };
 
   const handleReschedule = async () => {
+    if (rescheduleLoading) return;
+    if (!rescheduleCheck.run()) return;
     setRescheduleLoading(true);
 
     try {
@@ -750,6 +819,7 @@ export default function BookingDetail() {
       if (!outcome.success) return;
 
       setRescheduleOpen(false);
+      rescheduleCheck.reset();
       // Refetch instead of reloading the page, so a follow-up warning toast
       // stays visible.
       await queryClient.invalidateQueries();
@@ -766,16 +836,11 @@ export default function BookingDetail() {
   };
 
   const handleSaveProduction = async () => {
+    if (productionLoading) return;
+    if (!productionCheck.run()) return;
     // Admins may set any production duration (no 4-hour minimum). Shared,
     // unit-tested rules live in validateProductionTimes.
-    const validationError = validateProductionTimes(
-      productionPackage as ProductionPackage,
-      productionStartTime,
-      productionEndTime,
-      booking
-    );
-    if (validationError) {
-      toast({ ...validationError, variant: "destructive" });
+    if (productionValidationError) {
       return;
     }
 
@@ -804,6 +869,7 @@ export default function BookingDetail() {
       });
       
       setShowProductionDialog(false);
+      productionCheck.reset();
       
       // Refresh booking data
       window.location.reload();
@@ -941,7 +1007,10 @@ export default function BookingDetail() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setRescheduleOpen(true)}
+              onClick={() => {
+                rescheduleCheck.reset();
+                setRescheduleOpen(true);
+              }}
               disabled={
                 booking.status === "cancelled" || booking.status === "completed"
               }
@@ -1241,6 +1310,7 @@ export default function BookingDetail() {
                   )}
                   <Button 
                     onClick={() => {
+                      productionCheck.reset();
                       setProductionPackage(booking.package || "none");
                       setProductionStartTime(booking.package_start_time?.slice(0, 5) || "");
                       setProductionEndTime(booking.package_end_time?.slice(0, 5) || "");
@@ -1811,54 +1881,58 @@ export default function BookingDetail() {
                     <div className="space-y-4">
                       {/* Fila 1: Staff + Role */}
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <Select
-                          value={newAssignmentStaff}
-                          onValueChange={(staffId) => {
-                            setNewAssignmentStaff(staffId);
-                            // Default the role to the person's staff type (a Bar Vendor gets
-                            // Bartender), unless the admin already picked a role by hand.
-                            if (!roleChosenByHand) {
-                              const picked = staffMembers?.find((s) => s.id === staffId);
-                              setNewAssignmentRole(defaultAssignmentRoleFor(picked?.role));
-                            }
-                          }}
-                        >
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select staff member" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {staffMembers?.map((staff) => (
-                              <SelectItem key={staff.id} value={staff.id}>
-                                <div className="flex items-center justify-between w-full">
-                                  <span>{staff.full_name} ({staff.role})</span>
-                                  {staff.email ? (
-                                    <Mail className="h-3 w-3 text-green-500 ml-2" />
-                                  ) : (
-                                    <Mail className="h-3 w-3 text-gray-300 ml-2" />
-                                  )}
-                                </div>
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <Select
-                          value={newAssignmentRole}
-                          onValueChange={(role) => {
-                            setNewAssignmentRole(role);
-                            setRoleChosenByHand(true);
-                          }}
-                        >
-                          <SelectTrigger>
-                            <SelectValue placeholder="Assignment role" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {ASSIGNMENT_ROLE_OPTIONS.map((role) => (
-                              <SelectItem key={role.key} value={role.value}>
-                                {role.label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                        <CheckField check={assignmentCheck} name="assignment-staff">
+                          <Select
+                            value={newAssignmentStaff}
+                            onValueChange={(staffId) => {
+                              setNewAssignmentStaff(staffId);
+                              // Default the role to the person's staff type (a Bar Vendor gets
+                              // Bartender), unless the admin already picked a role by hand.
+                              if (!roleChosenByHand) {
+                                const picked = staffMembers?.find((s) => s.id === staffId);
+                                setNewAssignmentRole(defaultAssignmentRoleFor(picked?.role));
+                              }
+                            }}
+                          >
+                            <SelectTrigger>
+                              <SelectValue placeholder="Select staff member" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {staffMembers?.map((staff) => (
+                                <SelectItem key={staff.id} value={staff.id}>
+                                  <div className="flex items-center justify-between w-full">
+                                    <span>{staff.full_name} ({staff.role})</span>
+                                    {staff.email ? (
+                                      <Mail className="h-3 w-3 text-green-500 ml-2" />
+                                    ) : (
+                                      <Mail className="h-3 w-3 text-gray-300 ml-2" />
+                                    )}
+                                  </div>
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </CheckField>
+                        <CheckField check={assignmentCheck} name="assignment-role">
+                          <Select
+                            value={newAssignmentRole}
+                            onValueChange={(role) => {
+                              setNewAssignmentRole(role);
+                              setRoleChosenByHand(true);
+                            }}
+                          >
+                            <SelectTrigger>
+                              <SelectValue placeholder="Assignment role" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {ASSIGNMENT_ROLE_OPTIONS.map((role) => (
+                                <SelectItem key={role.key} value={role.value}>
+                                  {role.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </CheckField>
                       </div>
 
                       {bartenderViaBarCard && (
@@ -1890,27 +1964,32 @@ export default function BookingDetail() {
                             ))}
                           </div>
                           <div className="flex gap-2">
-                            <Input
-                              placeholder="New task name..."
-                              value={newTaskName}
-                              onChange={(e) => setNewTaskName(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter" && newTaskName.trim()) {
-                                  setAssistantTasks(prev => [...prev, { id: crypto.randomUUID(), name: newTaskName.trim(), completed: false }]);
-                                  setNewTaskName("");
-                                }
-                              }}
-                              className="bg-white dark:bg-background"
-                            />
+                            <CheckField check={assistantTaskCheck} name="assistant-task" className="flex-1">
+                              <Input
+                                placeholder="New task name..."
+                                value={newTaskName}
+                                onChange={(e) => setNewTaskName(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    if (!assistantTaskCheck.run()) return;
+                                    setAssistantTasks(prev => [...prev, { id: crypto.randomUUID(), name: newTaskName.trim(), completed: false }]);
+                                    setNewTaskName("");
+                                    assistantTaskCheck.reset();
+                                  }
+                                }}
+                                className="bg-white dark:bg-background"
+                              />
+                            </CheckField>
                             <Button
                               variant="outline"
                               size="sm"
                               className="shrink-0 border-orange-300 text-orange-700 hover:bg-orange-100 dark:border-orange-700 dark:text-orange-400"
                               onClick={() => {
-                                if (newTaskName.trim()) {
-                                  setAssistantTasks(prev => [...prev, { id: crypto.randomUUID(), name: newTaskName.trim(), completed: false }]);
-                                  setNewTaskName("");
-                                }
+                                if (!assistantTaskCheck.run()) return;
+                                setAssistantTasks(prev => [...prev, { id: crypto.randomUUID(), name: newTaskName.trim(), completed: false }]);
+                                setNewTaskName("");
+                                assistantTaskCheck.reset();
                               }}
                             >
                               <Plus className="h-4 w-4 mr-1" />
@@ -1918,10 +1997,13 @@ export default function BookingDetail() {
                             </Button>
                           </div>
                           <div className="flex justify-end pt-1">
-                            <Button onClick={handleAddAssignment} disabled={createAssignment.isPending} className="bg-orange-600 hover:bg-orange-700 text-white">
-                              <Plus className="h-4 w-4 mr-2" />
-                              Add Staff
-                            </Button>
+                            <div>
+                              <CheckSummary check={assignmentCheck} />
+                              <Button onClick={handleAddAssignment} disabled={createAssignment.isPending} className="bg-orange-600 hover:bg-orange-700 text-white">
+                                <Plus className="h-4 w-4 mr-2" />
+                                Add Staff
+                              </Button>
+                            </div>
                           </div>
                           <div className="bg-muted/50 p-3 rounded-lg border">
                             <div className="flex items-center justify-between">
@@ -1936,7 +2018,7 @@ export default function BookingDetail() {
                       {isCustodialRole && (
                         <>
                           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                            <div className="space-y-2">
+                            <CheckField check={assignmentCheck} name="cleaning-type" className="space-y-2">
                               <Label htmlFor="cleaning-type">Cleaning Type *</Label>
                               <Select value={newAssignmentCleaningType} onValueChange={setNewAssignmentCleaningType}>
                                 <SelectTrigger id="cleaning-type">
@@ -1948,7 +2030,7 @@ export default function BookingDetail() {
                                   <SelectItem value="deep">Deep Cleaning: $150</SelectItem>
                                 </SelectContent>
                               </Select>
-                            </div>
+                            </CheckField>
                             
                             <div className="space-y-2">
                               <Label>&nbsp;</Label>
@@ -1965,21 +2047,24 @@ export default function BookingDetail() {
                                   <Label htmlFor="celebration">Add Celebration Surcharge</Label>
                                 </div>
                                 {hasCelebrationSurcharge && (
-                                  <Input
-                                    type="number"
-                                    min="20"
-                                    max="70"
-                                    step="5"
-                                    placeholder="$20-$70"
-                                    value={celebrationSurchargeAmount}
-                                    onChange={(e) => setCelebrationSurchargeAmount(e.target.value)}
-                                  />
+                                  <CheckField check={assignmentCheck} name="celebration-surcharge">
+                                    <Input
+                                      type="number"
+                                      min="20"
+                                      max="70"
+                                      step="5"
+                                      placeholder="$20-$70"
+                                      value={celebrationSurchargeAmount}
+                                      onChange={(e) => setCelebrationSurchargeAmount(e.target.value)}
+                                    />
+                                  </CheckField>
                                 )}
                               </div>
                             </div>
                             
                             <div className="space-y-2">
                               <Label>&nbsp;</Label>
+                              <CheckSummary check={assignmentCheck} />
                               <Button onClick={handleAddAssignment} disabled={createAssignment.isPending} className="w-full">
                                 <Plus className="h-4 w-4 mr-2" />
                                 Add Staff
@@ -2004,10 +2089,13 @@ export default function BookingDetail() {
                       {/* Neither Cleaning nor Assistant: button only */}
                       {!isCustodialRole && !isAssistantRole && (
                         <div className="flex justify-end">
-                          <Button onClick={handleAddAssignment} disabled={createAssignment.isPending || bartenderViaBarCard}>
-                            <Plus className="h-4 w-4 mr-2" />
-                            Add Staff
-                          </Button>
+                          <div>
+                            <CheckSummary check={assignmentCheck} />
+                            <Button onClick={handleAddAssignment} disabled={createAssignment.isPending || bartenderViaBarCard}>
+                              <Plus className="h-4 w-4 mr-2" />
+                              Add Staff
+                            </Button>
+                          </div>
                         </div>
                       )}
                     </div>
@@ -2345,7 +2433,13 @@ export default function BookingDetail() {
       />
 
       {/* Reschedule Booking Dialog */}
-      <Dialog open={rescheduleOpen} onOpenChange={setRescheduleOpen}>
+      <Dialog
+        open={rescheduleOpen}
+        onOpenChange={(open) => {
+          if (open) rescheduleCheck.reset();
+          setRescheduleOpen(open);
+        }}
+      >
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>Reschedule Booking</DialogTitle>
@@ -2384,7 +2478,7 @@ export default function BookingDetail() {
             </div>
 
             {/* New date picker */}
-            <div>
+            <CheckField check={rescheduleCheck} name="reschedule-date">
               <Label className="text-sm font-medium mb-2 block">New Date *</Label>
               <CalendarComponent
                 mode="single"
@@ -2399,12 +2493,12 @@ export default function BookingDetail() {
                 disabled={(date) => isBefore(date, new Date())}
                 className="rounded-md border"
               />
-            </div>
+            </CheckField>
 
             {/* Time inputs - different for hourly vs daily */}
             {booking.booking_type === "hourly" && (
               <div className="grid grid-cols-2 gap-4">
-                <div>
+                <CheckField check={rescheduleCheck} name="reschedule-start">
                   <Label htmlFor="start-time" className="text-sm font-medium">
                     Start Time *
                   </Label>
@@ -2421,8 +2515,8 @@ export default function BookingDetail() {
                     className="mt-1"
                     required
                   />
-                </div>
-                <div>
+                </CheckField>
+                <CheckField check={rescheduleCheck} name="reschedule-end">
                   <Label htmlFor="end-time" className="text-sm font-medium">
                     End Time *
                   </Label>
@@ -2439,7 +2533,7 @@ export default function BookingDetail() {
                     className="mt-1"
                     required
                   />
-                </div>
+                </CheckField>
               </div>
             )}
 
@@ -2452,7 +2546,7 @@ export default function BookingDetail() {
                   </p>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
-                  <div>
+                  <CheckField check={rescheduleCheck} name="reschedule-start">
                     <Label htmlFor="start-time-daily" className="text-sm font-medium">
                       Event Start Time
                     </Label>
@@ -2468,8 +2562,8 @@ export default function BookingDetail() {
                       }
                       className="mt-1"
                     />
-                  </div>
-                  <div>
+                  </CheckField>
+                  <CheckField check={rescheduleCheck} name="reschedule-end">
                     <Label htmlFor="end-time-daily" className="text-sm font-medium">
                       Event End Time
                     </Label>
@@ -2485,7 +2579,7 @@ export default function BookingDetail() {
                       }
                       className="mt-1"
                     />
-                  </div>
+                  </CheckField>
                 </div>
               </div>
             )}
@@ -2510,19 +2604,6 @@ export default function BookingDetail() {
               />
             </div>
 
-            {/* Validation errors inline */}
-            {rescheduleData.start_time && 
-             rescheduleData.end_time && 
-             rescheduleData.end_time <= rescheduleData.start_time && (
-              <div className="flex items-start gap-2 p-3 bg-destructive/10 border border-destructive/30 rounded-lg">
-                <AlertTriangle className="h-4 w-4 text-destructive mt-0.5" />
-                <p className="text-sm text-destructive">
-                  {booking.booking_type === "daily" 
-                    ? "Event end time must be after start time" 
-                    : "End time must be after start time"}
-                </p>
-              </div>
-            )}
           </div>
 
           <DialogFooter className="mt-6">
@@ -2533,15 +2614,10 @@ export default function BookingDetail() {
             >
               Cancel
             </Button>
+            <CheckSummary check={rescheduleCheck} className="w-full" />
             <Button
               onClick={handleReschedule}
-              disabled={
-                rescheduleLoading ||
-                !rescheduleData.date ||
-                (booking.booking_type === "hourly" && (!rescheduleData.start_time || !rescheduleData.end_time)) ||
-                (booking.booking_type === "hourly" && rescheduleData.start_time && rescheduleData.end_time && rescheduleData.end_time <= rescheduleData.start_time) ||
-                (booking.booking_type === "daily" && rescheduleData.start_time && rescheduleData.end_time && rescheduleData.end_time <= rescheduleData.start_time)
-              }
+              disabled={rescheduleLoading}
             >
               {rescheduleLoading ? "Rescheduling..." : "Save Changes"}
             </Button>
@@ -2559,11 +2635,13 @@ export default function BookingDetail() {
               normal flow. Use this only to fix a mistake; the reason is saved in the booking history.
             </DialogDescription>
           </DialogHeader>
-          <Textarea
-            value={correction?.reason ?? ""}
-            onChange={(e) => setCorrection((c) => (c ? { ...c, reason: e.target.value } : c))}
-            placeholder="Why is the status being corrected?"
-          />
+          <CheckField check={correctionCheck} name="correction-reason">
+            <Textarea
+              value={correction?.reason ?? ""}
+              onChange={(e) => setCorrection((c) => (c ? { ...c, reason: e.target.value } : c))}
+              placeholder="Why is the status being corrected?"
+            />
+          </CheckField>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCorrection(null)}>
               Cancel
@@ -2625,7 +2703,13 @@ export default function BookingDetail() {
       </Dialog>
 
       {/* Production Configuration Dialog */}
-      <Dialog open={showProductionDialog} onOpenChange={setShowProductionDialog}>
+      <Dialog
+        open={showProductionDialog}
+        onOpenChange={(open) => {
+          if (open) productionCheck.reset();
+          setShowProductionDialog(open);
+        }}
+      >
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Configure Production</DialogTitle>
@@ -2653,7 +2737,7 @@ export default function BookingDetail() {
 
             {/* Time Inputs - Only show if package is selected */}
             {productionPackage !== "none" && (
-              <div className="space-y-4 border-t pt-4">
+              <CheckField check={productionCheck} name="production-times" className="space-y-4 border-t pt-4">
                 <div className="space-y-2">
                   <Label htmlFor="prod-start">Production Start Time</Label>
                   <Input
@@ -2679,7 +2763,7 @@ export default function BookingDetail() {
                     Booking time: {booking.start_time.slice(0, 5)} - {booking.end_time.slice(0, 5)}
                   </p>
                 )}
-              </div>
+              </CheckField>
             )}
           </div>
 

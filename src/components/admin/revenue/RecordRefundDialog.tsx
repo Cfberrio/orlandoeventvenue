@@ -25,6 +25,7 @@ import {
   validateRefundInput,
 } from "@/lib/reportBuckets";
 import { orlandoToday } from "@/lib/orlandoDay";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 interface Props {
   reservation: CancelledReservation | null;
@@ -46,9 +47,18 @@ export default function RecordRefundDialog({ reservation, onClose, onRecorded }:
   const [problem, setProblem] = useState<string | null>(null);
 
   const left = reservation ? refundableAmount(reservation.collected, reservation.refunded) : 0;
+  const parsedAmount = parseMoney(amount);
+
+  // check feature
+  const check = useCheckFeature([
+    { name: "amount", ok: Number.isFinite(parsedAmount) && parsedAmount > 0 && parsedAmount <= left, label: "refund amount", message: `Please enter an amount from 0.01 to ${left.toFixed(2)}.` },
+    { name: "refundedOn", ok: /^\d{4}-\d{2}-\d{2}$/.test(refundedOn) && refundedOn <= orlandoToday(), label: "refund date", message: "Please choose a refund date that is not in the future." },
+    { name: "stripeRefundId", ok: method !== "stripe" || !!stripeRefundId.trim(), label: "Stripe refund id", message: "Please enter the Stripe refund id." },
+  ]);
 
   useEffect(() => {
     if (!reservation) return;
+    check.reset();
     setAmount(left > 0 ? left.toFixed(2) : "");
     setMethod("stripe");
     setStripeRefundId("");
@@ -61,6 +71,8 @@ export default function RecordRefundDialog({ reservation, onClose, onRecorded }:
   if (!reservation) return null;
 
   const submit = async () => {
+    if (saving) return;
+    if (!check.run()) return;
     const today = orlandoToday();
     const parsed = parseMoney(amount);
     const err = validateRefundInput({
@@ -115,7 +127,7 @@ export default function RecordRefundDialog({ reservation, onClose, onRecorded }:
 
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
-            <div>
+            <CheckField check={check} name="amount">
               <Label htmlFor="refund-amount">Amount refunded</Label>
               <Input
                 id="refund-amount"
@@ -124,8 +136,8 @@ export default function RecordRefundDialog({ reservation, onClose, onRecorded }:
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.00"
               />
-            </div>
-            <div>
+            </CheckField>
+            <CheckField check={check} name="refundedOn">
               <Label htmlFor="refund-date">Refund date</Label>
               <Input
                 id="refund-date"
@@ -134,7 +146,7 @@ export default function RecordRefundDialog({ reservation, onClose, onRecorded }:
                 max={orlandoToday()}
                 onChange={(e) => setRefundedOn(e.target.value)}
               />
-            </div>
+            </CheckField>
           </div>
 
           <div>
@@ -154,7 +166,7 @@ export default function RecordRefundDialog({ reservation, onClose, onRecorded }:
           </div>
 
           {method === "stripe" && (
-            <div>
+            <CheckField check={check} name="stripeRefundId">
               <Label htmlFor="refund-stripe-id">Stripe refund id</Label>
               <Input
                 id="refund-stripe-id"
@@ -163,7 +175,7 @@ export default function RecordRefundDialog({ reservation, onClose, onRecorded }:
                 placeholder="re_..."
                 autoComplete="off"
               />
-            </div>
+            </CheckField>
           )}
 
           <div>
@@ -178,6 +190,7 @@ export default function RecordRefundDialog({ reservation, onClose, onRecorded }:
           </div>
 
           {problem && <p className="text-sm text-destructive">{problem}</p>}
+          <CheckSummary check={check} />
         </div>
 
         <DialogFooter>

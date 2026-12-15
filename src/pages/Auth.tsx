@@ -9,6 +9,7 @@ import { useToast } from '@/hooks/use-toast';
 import EmailCodeLogin, { CODE_LENGTH } from '@/components/auth/EmailCodeLogin';
 import RouteRetry from '@/components/auth/RouteRetry';
 import { z } from 'zod';
+import { CheckField, CheckSummary, useCheckFeature } from '@/lib/check-feature';
 
 // One login (OEV Ops phase 2, 2026-11-30). The office signs in with an
 // emailed code: staff-login-code sends the admin account's code to the
@@ -31,17 +32,22 @@ export default function Auth() {
   const { signIn } = useAuth();
   const { toast } = useToast();
   const { exchanging, finishSignIn, user, isLoading, routeFailed, retry, signOut } = useRoleSignIn();
+  const passwordValidation = passwordSchema.safeParse({ email, password });
+  const issueFor = (name: string) => !passwordValidation.success && passwordValidation.error.issues.some((issue) => issue.path[0] === name);
+
+  // check feature
+  const check = useCheckFeature([
+    { name: 'email', ok: !issueFor('email'), label: 'email', message: 'Please enter a valid email address.' },
+    { name: 'password', ok: !issueFor('password'), label: 'password', message: 'Please enter a password with at least 6 characters.' },
+  ]);
 
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
+    if (!check.run()) return;
 
     const validation = passwordSchema.safeParse({ email, password });
     if (!validation.success) {
-      toast({
-        title: 'Validation Error',
-        description: validation.error.errors[0].message,
-        variant: 'destructive',
-      });
       return;
     }
 
@@ -106,8 +112,8 @@ export default function Auth() {
               )}
             />
           ) : (
-            <form onSubmit={handlePasswordSubmit} className="space-y-4">
-              <div className="space-y-2">
+            <form noValidate onSubmit={handlePasswordSubmit} className="space-y-4">
+              <CheckField check={check} name="email" className="space-y-2">
                 <Label htmlFor="email">Email</Label>
                 <Input
                   id="email"
@@ -116,10 +122,9 @@ export default function Auth() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="admin@orlandoeventvenue.org"
-                  required
                 />
-              </div>
-              <div className="space-y-2">
+              </CheckField>
+              <CheckField check={check} name="password" className="space-y-2">
                 <Label htmlFor="password">Password</Label>
                 <Input
                   id="password"
@@ -128,9 +133,9 @@ export default function Auth() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  required
                 />
-              </div>
+              </CheckField>
+              <CheckSummary check={check} />
               <Button type="submit" className="w-full" disabled={isSubmitting}>
                 {isSubmitting ? 'Please wait...' : 'Sign In'}
               </Button>

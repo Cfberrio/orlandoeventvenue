@@ -231,7 +231,7 @@ describe("AccessCode — STATE 2 (access released)", () => {
     expect(screen.getByText(/entrance door is locked/i)).toBeInTheDocument();
   });
 
-  it("keeps the submit button disabled until checklist and photos are complete", async () => {
+  it("says what is missing until checklist and photos are complete", async () => {
     rpcMock.mockResolvedValueOnce({ data: makeRow(), error: null });
 
     const user = userEvent.setup();
@@ -239,19 +239,22 @@ describe("AccessCode — STATE 2 (access released)", () => {
     await lookup();
 
     const submit = await screen.findByRole("button", { name: /Submit Guest Report/i });
-    expect(submit).toBeDisabled();
+    expect(submit).toBeEnabled();
+    await user.click(submit);
+    expect(screen.getAllByText("Please confirm this checklist item.")).toHaveLength(9);
 
-    // Check all nine checklist items — still disabled (photos missing)
+    // Check all nine checklist items: only the two photos are left
     for (const checkbox of screen.getAllByRole("checkbox")) {
       await user.click(checkbox);
     }
-    expect(submit).toBeDisabled();
+    expect(screen.queryByText("Please confirm this checklist item.")).not.toBeInTheDocument();
+    expect(screen.getByText(/^2 items left/)).toBeInTheDocument();
 
-    // Upload both required photos — now enabled
+    // Upload both required photos: nothing left
     const photo = new File(["img"], "photo.jpg", { type: "image/jpeg" });
     await user.upload(screen.getByLabelText("Venue main space with lights on"), photo);
     await user.upload(screen.getByLabelText("Entrance door locked"), photo);
-    expect(submit).toBeEnabled();
+    expect(screen.queryByText(/items? left/)).not.toBeInTheDocument();
   });
 });
 

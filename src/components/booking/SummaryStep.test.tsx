@@ -59,22 +59,24 @@ describe("SummaryStep: stale bartender hours", () => {
   it("hours outside the event: error shown, Continue blocked, button back to step 3", () => {
     const { onNext, goToStep } = setup({ startTime: "14:00", endTime: "18:00" });
     expect(screen.getByRole("alert")).toHaveTextContent(BARTENDER_ERRORS.outside_window);
-    expect(continueButton()).toBeDisabled();
     fireEvent.click(continueButton());
     expect(onNext).not.toHaveBeenCalled();
+    expect(screen.getByText("1 item left: bartender hours")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Fix bartender hours" }));
     expect(goToStep).toHaveBeenCalledWith(3);
   });
 
   it("alcohol with no hours at all is blocked too", () => {
-    setup({ bartenderStartTime: "", bartenderEndTime: "" });
+    const { onNext } = setup({ bartenderStartTime: "", bartenderEndTime: "" });
     expect(screen.getByRole("alert")).toHaveTextContent(BARTENDER_ERRORS.missing);
-    expect(continueButton()).toBeDisabled();
+    fireEvent.click(continueButton());
+    expect(onNext).not.toHaveBeenCalled();
   });
 
   it("daily bookings check against the full-day window", () => {
-    setup({ bookingType: "daily", startTime: "", endTime: "" });
+    const { onNext } = setup({ bookingType: "daily", startTime: "", endTime: "" });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(continueButton()).not.toBeDisabled();
+    fireEvent.click(continueButton());
+    expect(onNext).toHaveBeenCalled();
   });
 });

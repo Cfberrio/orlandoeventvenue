@@ -15,6 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { catalogSaveError, REQUIRED_CATALOG_KEYS } from "@/lib/catalogAdmin";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 type Category = "rental" | "package" | "service" | "bar_service" | "fee";
 
@@ -80,12 +81,43 @@ export default function Pricing() {
   const [saving, setSaving] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
+  const validEditableValues = { ...form, label: "Catalog item", price: "0", extra_fee: "0", sort_order: "0" };
+
+  // check feature
+  const check = useCheckFeature([
+    {
+      name: "label",
+      ok: !catalogSaveError({ ...validEditableValues, label: form.label }),
+      label: "label",
+      message: "Please enter a label.",
+    },
+    {
+      name: "price",
+      ok: !catalogSaveError({ ...validEditableValues, price: form.price }),
+      label: "price",
+      message: "Please enter a valid non-negative price.",
+    },
+    {
+      name: "extra-fee",
+      ok: !catalogSaveError({ ...validEditableValues, extra_fee: form.extra_fee }),
+      label: "extra fee",
+      message: "Please enter a valid non-negative extra fee.",
+    },
+    {
+      name: "sort-order",
+      ok: !catalogSaveError({ ...validEditableValues, sort_order: form.sort_order }),
+      label: "sort order",
+      message: "Please enter a valid sort order.",
+    },
+  ]);
+
   const groupedItems = CATEGORY_ORDER.reduce<Record<Category, VenuePricingItem[]>>((acc, cat) => {
     acc[cat] = (items ?? []).filter((i) => (i.category as Category) === cat);
     return acc;
   }, { rental: [], package: [], service: [], bar_service: [], fee: [] });
 
   const openEditDialog = (item: VenuePricingItem) => {
+    check.reset();
     setEditingId(item.id);
     setForm({
       category: item.category as Category,
@@ -122,12 +154,11 @@ export default function Pricing() {
   };
 
   const handleSave = async () => {
+    if (saving) return;
+    if (!check.run()) return;
     if (!editingId) return;
     const problem = catalogSaveError(form);
-    if (problem) {
-      toast({ title: problem, variant: "destructive" });
-      return;
-    }
+    if (problem) return;
     setSaving(true);
     try {
       await saveItem(form.item_key, {
@@ -139,6 +170,7 @@ export default function Pricing() {
         sort_order: parseInt(form.sort_order) || 0,
       });
       toast({ title: "Pricing item updated", description: "The booking page and checkout use the new values now." });
+      check.reset();
       setIsDialogOpen(false);
     } catch (err: any) {
       console.error("Error saving pricing item:", err);
@@ -308,14 +340,14 @@ export default function Pricing() {
               </div>
             </div>
 
-            <div className="space-y-2">
+            <CheckField check={check} name="label" className="space-y-2">
               <Label>Label</Label>
               <Input
                 value={form.label}
                 onChange={(e) => setForm({ ...form, label: e.target.value })}
                 placeholder="e.g. Premium Package"
               />
-            </div>
+            </CheckField>
 
             <div className="space-y-2">
               <Label>Description</Label>
@@ -328,7 +360,7 @@ export default function Pricing() {
             </div>
 
             <div className="grid grid-cols-3 gap-4">
-              <div className="space-y-2">
+              <CheckField check={check} name="price" className="space-y-2">
                 <Label>Price</Label>
                 <Input
                   type="number"
@@ -338,7 +370,7 @@ export default function Pricing() {
                   onChange={(e) => setForm({ ...form, price: e.target.value })}
                   placeholder="0.00"
                 />
-              </div>
+              </CheckField>
 
               <div className="space-y-2">
                 <Label>Unit</Label>
@@ -360,7 +392,7 @@ export default function Pricing() {
                 </Select>
               </div>
 
-              <div className="space-y-2">
+              <CheckField check={check} name="extra-fee" className="space-y-2">
                 <Label>Extra Fee</Label>
                 <Input
                   type="number"
@@ -370,18 +402,18 @@ export default function Pricing() {
                   onChange={(e) => setForm({ ...form, extra_fee: e.target.value })}
                   placeholder="0.00"
                 />
-              </div>
+              </CheckField>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
+              <CheckField check={check} name="sort-order" className="space-y-2">
                 <Label>Sort Order</Label>
                 <Input
                   type="number"
                   value={form.sort_order}
                   onChange={(e) => setForm({ ...form, sort_order: e.target.value })}
                 />
-              </div>
+              </CheckField>
               <div className="flex items-end gap-2 pb-1">
                 <Switch
                   checked={form.is_active}
@@ -393,6 +425,7 @@ export default function Pricing() {
             </div>
           </div>
 
+          <CheckSummary check={check} />
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsDialogOpen(false)}>Cancel</Button>
             <Button onClick={handleSave} disabled={saving}>

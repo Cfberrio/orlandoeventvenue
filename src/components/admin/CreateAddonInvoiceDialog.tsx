@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import {
   Dialog,
   DialogContent,
@@ -18,6 +18,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { usePricing } from "@/hooks/usePricing";
 import { TABLECLOTH_COLORS, type TableclothColor } from "@/lib/tableclothPrep";
 import { BAR_SETUP_LABEL, bartenderHoursProblem, bartenderLineLabel, hoursBetween } from "@/lib/bookingPricing";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 const PACKAGE_LABELS: Record<string, string> = {
   none: "No Package",
@@ -154,6 +155,19 @@ export default function CreateAddonInvoiceDialog({
     return null;
   }, [selectedPackage, setupBreakdown, tablecloths, tableclothColor, bartender, barSetup, bartenderProblem, packageHours, totalAmount]);
 
+  // check feature
+  const check = useCheckFeature([
+    { name: "selection", ok: selectedPackage !== "none" || setupBreakdown || tablecloths || bartender || barSetup, label: "package or service", message: "Please select at least one package or service." },
+    { name: "packageTime", ok: selectedPackage === "none" || packageHours >= MIN_PACKAGE_HOURS, label: "package time", message: `Please choose package times covering at least ${MIN_PACKAGE_HOURS} hours.` },
+    { name: "tableclothColor", ok: !tablecloths || !!tableclothColor, label: "tablecloth color", message: "Please choose a tablecloth color." },
+    { name: "bartenderTime", ok: !bartenderProblem, label: "bartender time", message: bartenderProblem?.message ?? "Please choose valid bartender times." },
+    { name: "total", ok: totalAmount > 0, label: "invoice total", message: "Please make sure the invoice total is greater than $0." },
+  ]);
+
+  useEffect(() => {
+    if (open) check.reset();
+  }, [open, check.reset]);
+
   const resetForm = () => {
     setSelectedPackage("none");
     setPackageStartTime("");
@@ -169,10 +183,9 @@ export default function CreateAddonInvoiceDialog({
   };
 
   const handleSubmit = async () => {
-    if (validationError) {
-      toast({ title: validationError, variant: "destructive" });
-      return;
-    }
+    if (submitting) return;
+    if (!check.run()) return;
+    if (validationError) return;
 
     setSubmitting(true);
 
@@ -263,7 +276,7 @@ export default function CreateAddonInvoiceDialog({
 
         <div className="space-y-6 mt-2">
           {/* Production Packages */}
-          <div className="space-y-3">
+          <CheckField check={check} name="selection" className="space-y-3">
             <Label className="text-base font-semibold">Production Packages</Label>
             <p className="text-sm text-muted-foreground">Charged per hour</p>
             <RadioGroup value={selectedPackage} onValueChange={setSelectedPackage} className="space-y-2">
@@ -296,11 +309,11 @@ export default function CreateAddonInvoiceDialog({
                 </label>
               </div>
             </RadioGroup>
-          </div>
+          </CheckField>
 
           {/* Package Time Selection */}
           {selectedPackage !== "none" && (
-            <div className="border rounded-lg p-4 bg-accent/20 space-y-3">
+            <CheckField check={check} name="packageTime" className="border rounded-lg p-4 bg-accent/20 space-y-3">
               <Label className="font-semibold text-sm">Package Time (min {MIN_PACKAGE_HOURS} hours)</Label>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
@@ -325,7 +338,7 @@ export default function CreateAddonInvoiceDialog({
                   {packageHours} hours x ${PACKAGE_RATES[selectedPackage]}/hr = <strong>${packageCost.toFixed(2)}</strong>
                 </p>
               )}
-            </div>
+            </CheckField>
           )}
 
           {/* Optional Services */}
@@ -358,7 +371,7 @@ export default function CreateAddonInvoiceDialog({
             </div>
 
             {tablecloths && (
-              <div className="ml-8 space-y-1">
+              <CheckField check={check} name="tableclothColor" className="ml-8 space-y-1">
                 <Label className="text-xs">Number of Tablecloths</Label>
                 <Input
                   type="number"
@@ -383,7 +396,7 @@ export default function CreateAddonInvoiceDialog({
                     </div>
                   ))}
                 </RadioGroup>
-              </div>
+              </CheckField>
             )}
           </div>
 
@@ -414,7 +427,7 @@ export default function CreateAddonInvoiceDialog({
             </div>
 
             {bartender && (
-              <div className="border rounded-lg p-4 bg-accent/20 space-y-3">
+              <CheckField check={check} name="bartenderTime" className="border rounded-lg p-4 bg-accent/20 space-y-3">
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
                     <Label className="text-xs">Start Time</Label>
@@ -425,16 +438,12 @@ export default function CreateAddonInvoiceDialog({
                     <Input type="time" value={bartenderEndTime} onChange={(e) => setBartenderEndTime(e.target.value)} />
                   </div>
                 </div>
-                {bartenderProblem ? (
-                  <p className="text-xs text-destructive">{bartenderProblem.message}</p>
-                ) : (
-                  bartenderCost > 0 && (
+                {!bartenderProblem && bartenderCost > 0 && (
                     <p className="text-sm text-muted-foreground">
                       {bartenderHours} hours x ${p.bartender_rate}/hr = <strong>${bartenderCost.toFixed(2)}</strong>
                     </p>
-                  )
                 )}
-              </div>
+              </CheckField>
             )}
 
             <div className="flex items-start space-x-3 border rounded-lg p-3">
@@ -458,7 +467,7 @@ export default function CreateAddonInvoiceDialog({
           <Separator />
 
           {/* Pricing Summary */}
-          <div className="bg-accent/30 rounded-lg p-4 space-y-2">
+          <CheckField check={check} name="total" className="bg-accent/30 rounded-lg p-4 space-y-2">
             <h4 className="font-semibold">Invoice Summary</h4>
             <div className="space-y-1 text-sm">
               {packageCost > 0 && (
@@ -505,17 +514,18 @@ export default function CreateAddonInvoiceDialog({
                 <span>${totalWithFee.toFixed(2)}</span>
               </div>
             </div>
-          </div>
+          </CheckField>
 
           <p className="text-xs text-muted-foreground text-center">
             A payment link will be sent to <strong>{customerEmail}</strong>
           </p>
 
+          <CheckSummary check={check} />
           <Button
             onClick={handleSubmit}
             className="w-full"
             size="lg"
-            disabled={submitting || !!validationError}
+            disabled={submitting}
           >
             {submitting ? (
               <>

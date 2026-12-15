@@ -40,6 +40,7 @@ import {
   priceDecisionOptions,
   validatePriceDecision,
 } from "@/lib/reschedulePrice";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 type Booking = BookingServicesRow & {
   id: string;
@@ -210,8 +211,19 @@ function EditServicesDialog({
   };
   const formError = useMemo(() => servicesFormError(form, booking), [form, booking]);
 
+  // check feature
+  const check = useCheckFeature([
+    { name: "services", ok: !formError, label: "service details", message: formError ?? "Please review the service details." },
+  ]);
+
+  useEffect(() => {
+    if (open) check.reset();
+  }, [open, check.reset]);
+
   const runPreview = async () => {
-    if (formError || busy) return;
+    if (busy) return;
+    if (!check.run()) return;
+    if (formError) return;
     setBusy(true);
     try {
       const res = await callServices({ booking_id: booking.id, action: "preview", services: servicesPayload(form) });
@@ -268,7 +280,7 @@ function EditServicesDialog({
             Package hours must stay inside it.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-4 py-2 text-sm">
+        <CheckField check={check} name="services" className="space-y-4 py-2 text-sm">
           <div className="space-y-2">
             <Label>Production package</Label>
             <Select value={form.package} onValueChange={(v) => update({ package: v as PackageKey })}>
@@ -392,8 +404,6 @@ function EditServicesDialog({
             <Textarea id="es-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
           </div>
 
-          {formError && <p className="text-xs text-destructive">{formError}</p>}
-
           {preview && !preview.ok && <p className="text-xs text-destructive">{preview.message ?? preview.error}</p>}
           {preview?.ok && !preview.changed && <p className="text-xs text-muted-foreground">Nothing changed.</p>}
           {preview?.ok && preview.changed && (
@@ -419,11 +429,11 @@ function EditServicesDialog({
               )}
             </div>
           )}
-        </div>
+        </CheckField>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
           {!(preview?.ok && preview.changed) ? (
-            <Button onClick={runPreview} disabled={!!formError || busy}>{busy ? "Calculating..." : "Calculate price"}</Button>
+            <Button onClick={runPreview} disabled={busy}>{busy ? "Calculating..." : "Calculate price"}</Button>
           ) : (
             <Button onClick={apply} disabled={busy}>{busy ? "Saving..." : "Save changes"}</Button>
           )}
@@ -443,6 +453,17 @@ function ServicesReviewPanel({ booking, review }: { booking: Booking; review: Se
   const [saving, setSaving] = useState(false);
   const options = priceDecisionOptions(delta, booking);
   const problem = validatePriceDecision({ decision, reference, note });
+
+  // check feature
+  const check = useCheckFeature([
+    { name: "decision", ok: !!decision, label: "price decision", message: "Please choose how to handle the price difference." },
+    { name: "reference", ok: decision !== "charged_separately" && decision !== "refunded_separately" || !!reference.trim(), label: "payment or refund reference", message: "Please enter the payment or refund reference." },
+    { name: "note", ok: decision !== "waived" || !!note.trim(), label: "waiver reason", message: "Please enter why the difference is waived." },
+  ]);
+
+  useEffect(() => {
+    check.reset();
+  }, [review.id, check.reset]);
 
   const refresh = () => queryClient.invalidateQueries();
 
@@ -473,7 +494,9 @@ function ServicesReviewPanel({ booking, review }: { booking: Booking; review: Se
   };
 
   const submit = async () => {
-    if (problem || saving || !decision) return;
+    if (saving) return;
+    if (!check.run()) return;
+    if (problem || !decision) return;
     setSaving(true);
     try {
       const { error } = await supabase.rpc("admin_resolve_services_price" as never, {
@@ -513,50 +536,54 @@ function ServicesReviewPanel({ booking, review }: { booking: Booking; review: Se
         </Button>
       )}
       <div className="space-y-2 pt-1">
-        {options.map((o) => (
-          <label key={o.decision} className={`flex items-start gap-2 rounded border bg-background/60 p-2 text-xs ${o.disabledReason ? "opacity-50" : "cursor-pointer"}`}>
-            <input
-              type="radio"
-              name={`services-decision-${review.id}`}
-              className="mt-0.5"
-              disabled={!!o.disabledReason}
-              checked={decision === o.decision}
-              onChange={() => setDecision(o.decision)}
-            />
-            <span>
-              <span className="font-medium">
-                {o.decision === "charged_separately" ? "Already charged another way (reference)" : PRICE_DECISION_LABELS[o.decision]}
-              </span>
-              {o.decision === "apply_to_balance" && !o.disabledReason && (
-                <span className="block">
-                  Balance {money(booking.balance_amount)} → {money(Number(booking.balance_amount ?? 0) + delta)}
+        <CheckField check={check} name="decision" className="space-y-2">
+          {options.map((o) => (
+            <label key={o.decision} className={`flex items-start gap-2 rounded border bg-background/60 p-2 text-xs ${o.disabledReason ? "opacity-50" : "cursor-pointer"}`}>
+              <input
+                type="radio"
+                name={`services-decision-${review.id}`}
+                className="mt-0.5"
+                disabled={!!o.disabledReason}
+                checked={decision === o.decision}
+                onChange={() => setDecision(o.decision)}
+              />
+              <span>
+                <span className="font-medium">
+                  {o.decision === "charged_separately" ? "Already charged another way (reference)" : PRICE_DECISION_LABELS[o.decision]}
                 </span>
-              )}
-              {o.disabledReason && <span className="block">{o.disabledReason}</span>}
-            </span>
-          </label>
-        ))}
+                {o.decision === "apply_to_balance" && !o.disabledReason && (
+                  <span className="block">
+                    Balance {money(booking.balance_amount)} → {money(Number(booking.balance_amount ?? 0) + delta)}
+                  </span>
+                )}
+                {o.disabledReason && <span className="block">{o.disabledReason}</span>}
+              </span>
+            </label>
+          ))}
+        </CheckField>
         {(decision === "charged_separately" || decision === "refunded_separately") && (
-          <Input
-            placeholder={decision === "charged_separately" ? "Invoice number or payment reference" : "Stripe refund id, Zelle confirmation, check #"}
-            value={reference}
-            onChange={(e) => setReference(e.target.value)}
-          />
+          <CheckField check={check} name="reference">
+            <Input
+              placeholder={decision === "charged_separately" ? "Invoice number or payment reference" : "Stripe refund id, Zelle confirmation, check #"}
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+            />
+          </CheckField>
         )}
         {decision && (
-          <Textarea
-            rows={2}
-            placeholder={decision === "waived" ? "Why is the difference waived? (required)" : "Note (optional)"}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
+          <CheckField check={check} name="note">
+            <Textarea
+              rows={2}
+              placeholder={decision === "waived" ? "Why is the difference waived? (required)" : "Note (optional)"}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </CheckField>
         )}
-        {problem && decision && <p className="text-xs text-destructive">{problem}</p>}
-        {decision && (
-          <Button size="sm" variant="outline" onClick={submit} disabled={!!problem || saving}>
-            {saving ? "Saving..." : "Save decision"}
-          </Button>
-        )}
+        <CheckSummary check={check} />
+        <Button size="sm" variant="outline" onClick={submit} disabled={saving}>
+          {saving ? "Saving..." : "Save decision"}
+        </Button>
       </div>
     </div>
   );

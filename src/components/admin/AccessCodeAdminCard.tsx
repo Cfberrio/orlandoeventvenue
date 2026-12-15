@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { KeyRound, Loader2, Copy, ExternalLink } from "lucide-react";
 import { PUBLIC_SITE_URL } from "@/lib/siteUrl";
+import { CheckField, useCheckFeature } from "@/lib/check-feature";
 
 interface Row {
   code: string;
@@ -20,6 +21,11 @@ const AccessCodeAdminCard = () => {
   const [code, setCode] = useState("");
   const [label, setLabel] = useState("");
   const [original, setOriginal] = useState<Row | null>(null);
+
+  // check feature
+  const check = useCheckFeature([
+    { name: "code", ok: !!code.trim(), label: "access code", message: "Please enter an access code." },
+  ]);
 
   const load = async () => {
     setLoading(true);
@@ -44,9 +50,10 @@ const AccessCodeAdminCard = () => {
   }, []);
 
   const handleSave = async () => {
+    if (saving) return;
+    if (!check.run()) return;
     const trimmed = code.trim();
     if (!trimmed) {
-      toast.error("Code cannot be empty");
       return;
     }
     setSaving(true);
@@ -99,7 +106,7 @@ const AccessCodeAdminCard = () => {
         ) : (
           <>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div className="md:col-span-2 space-y-1">
+              <CheckField check={check} name="code" className="md:col-span-2 space-y-1">
                 <Label htmlFor="vac-code">Current Code</Label>
                 <Input
                   id="vac-code"
@@ -108,7 +115,7 @@ const AccessCodeAdminCard = () => {
                   className="font-mono tracking-widest text-lg"
                   maxLength={32}
                 />
-              </div>
+              </CheckField>
               <div className="space-y-1">
                 <Label htmlFor="vac-label">Label (optional)</Label>
                 <Input

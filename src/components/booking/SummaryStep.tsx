@@ -19,6 +19,7 @@ import {
   type CouponTerms,
 } from "@/lib/bookingPricing";
 import { DAILY_END_TIME, DAILY_START_TIME, DAILY_WINDOW_LABEL } from "@/lib/dailyWindow";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 interface SummaryStepProps {
   data: Partial<BookingFormData>;
@@ -37,13 +38,15 @@ const SummaryStep = ({ data, updateData, onNext, onBack, goToStep }: SummaryStep
   const [discountError, setDiscountError] = useState("");
   const [isValidatingCode, setIsValidatingCode] = useState(false);
 
-  const applyDiscountCode = async () => {
-    const code = discountCode.trim().toUpperCase();
+  // check feature
+  const discountCheck = useCheckFeature([
+    { name: "discountCode", ok: !!discountCode.trim(), label: "discount code", message: "Please enter a discount code." },
+  ]);
 
-    if (!code) {
-      setDiscountError("Please enter a discount code");
-      return;
-    }
+  const applyDiscountCode = async () => {
+    if (isValidatingCode) return;
+    if (!discountCheck.run()) return;
+    const code = discountCode.trim().toUpperCase();
 
     setIsValidatingCode(true);
     try {
@@ -73,12 +76,12 @@ const SummaryStep = ({ data, updateData, onNext, onBack, goToStep }: SummaryStep
         applies_to_daily: !!dbCoupon.applies_to_daily,
       };
 
-      const check = checkCouponForBooking(terms, data.bookingType === "daily" ? "daily" : "hourly");
-      if ("allowed" in check) {
+      const couponCheck = checkCouponForBooking(terms, data.bookingType === "daily" ? "daily" : "hourly");
+      if ("allowed" in couponCheck) {
         setDiscountError(
-          check.allowed === "none"
+          couponCheck.allowed === "none"
             ? "This code can't be used for online bookings"
-            : `This code only applies to ${check.allowed} bookings`
+            : `This code only applies to ${couponCheck.allowed} bookings`
         );
         return;
       }
@@ -103,6 +106,11 @@ const SummaryStep = ({ data, updateData, onNext, onBack, goToStep }: SummaryStep
     startTime: data.bookingType === "daily" ? DAILY_START_TIME : data.startTime,
     endTime: data.bookingType === "daily" ? DAILY_END_TIME : data.endTime,
   });
+
+  // check feature
+  const check = useCheckFeature([
+    { name: "bartender", ok: !bartenderProblem, label: "bartender hours", message: bartenderProblem?.message ?? "" },
+  ]);
 
   const removeDiscount = () => {
     setAppliedDiscount(null);
@@ -289,6 +297,7 @@ const SummaryStep = ({ data, updateData, onNext, onBack, goToStep }: SummaryStep
         </div>
         
         {!appliedDiscount ? (
+          <CheckField check={discountCheck} name="discountCode">
           <div className="flex gap-2">
             <Input
               type="text"
@@ -314,6 +323,7 @@ const SummaryStep = ({ data, updateData, onNext, onBack, goToStep }: SummaryStep
               {isValidatingCode ? <Loader2 className="h-4 w-4 animate-spin" /> : "Apply"}
             </Button>
           </div>
+          </CheckField>
         ) : (
           <div className="flex items-center justify-between bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-900 rounded-md p-3">
             <div className="flex items-center gap-2 text-green-700 dark:text-green-400">
@@ -427,7 +437,7 @@ const SummaryStep = ({ data, updateData, onNext, onBack, goToStep }: SummaryStep
       )}
 
       {bartenderProblem && (
-        <div role="alert" className="mt-6 rounded-lg border border-destructive/50 bg-destructive/10 p-4 space-y-2">
+        <div {...check.bind("bartender")} role="alert" className="mt-6 rounded-lg border border-destructive/50 bg-destructive/10 p-4 space-y-2">
           <p className="text-sm text-destructive">{bartenderProblem.message}</p>
           <Button type="button" variant="outline" size="sm" onClick={() => goToStep(3)}>
             Fix bartender hours
@@ -435,11 +445,12 @@ const SummaryStep = ({ data, updateData, onNext, onBack, goToStep }: SummaryStep
         </div>
       )}
 
+      <CheckSummary check={check} />
       <div className="flex justify-between pt-4">
         <Button type="button" variant="outline" onClick={onBack}>
           Back
         </Button>
-        <Button size="lg" onClick={onNext} disabled={!!bartenderProblem}>
+        <Button size="lg" onClick={() => check.run() && onNext()}>
           Continue to Contact & Policies
         </Button>
       </div>

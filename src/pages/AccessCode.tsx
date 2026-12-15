@@ -9,6 +9,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { KeyRound, Loader2, ShieldCheck, CheckCircle2, Clock, Lightbulb, Wifi, ExternalLink, DoorOpen } from "lucide-react";
 import GuestReportForm, { GuestReportFormBooking } from "@/components/access-code/GuestReportForm";
 import { eventTypeLabel } from "@/lib/eventTypes";
+import { EMAIL_REGEX } from "@/lib/utils";
+import { CheckField, useCheckFeature } from "@/lib/check-feature";
 
 interface AccessStep {
   title?: string | null;
@@ -220,6 +222,16 @@ const AccessCode = () => {
   const [reportOnly, setReportOnly] = useState(false);
   const autoLookupRan = useRef(false);
 
+  // check feature
+  const check = useCheckFeature([
+    {
+      name: "lookup",
+      ok: !!reservation.trim() || (!!email.trim() && EMAIL_REGEX.test(email.trim())),
+      label: "reservation number or email",
+      message: email.trim() ? "Please enter a valid email address." : "Please enter your reservation number or email address.",
+    },
+  ]);
+
   const doLookup = async (resInput: string, emailInput: string) => {
     setError(null);
     setResult(null);
@@ -319,6 +331,8 @@ const AccessCode = () => {
 
   const handleLookup = (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
+    if (!check.run()) return;
     void doLookup(reservation, email);
   };
 
@@ -677,7 +691,8 @@ const AccessCode = () => {
         </CardHeader>
 
         <CardContent className="space-y-4">
-          <form onSubmit={handleLookup} className="space-y-4">
+          <form noValidate onSubmit={handleLookup} className="space-y-4">
+            <CheckField check={check} name="lookup" className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="reservation">Reservation Number</Label>
               <Input
@@ -713,6 +728,7 @@ const AccessCode = () => {
                 Use the email address associated with your booking.
               </p>
             </div>
+            </CheckField>
 
             {error && (
               <Alert variant="destructive">

@@ -16,6 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { format } from "date-fns";
 import { computeBookingPrice, describeDiscount, type CouponTerms } from "@/lib/bookingPricing";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -143,6 +144,50 @@ export default function Discounts() {
     Number.isFinite(parsedValue) &&
     parsedValue > 0 &&
     (formType === "percentage" ? parsedValue <= 100 : parsedValue <= MAX_FIXED);
+  const codeOk = /^[A-Z0-9_-]{2,32}$/.test(formCode.trim());
+  const maxUsesOk = !formMaxUses.trim() || (Number.isInteger(Number(formMaxUses)) && Number(formMaxUses) >= 1);
+
+  // check feature
+  const check = useCheckFeature([
+    {
+      name: "code",
+      ok: codeOk,
+      label: "code",
+      message: formCode.trim() ? "Please use 2 to 32 letters, numbers, hyphens, or underscores." : "Please enter a code.",
+    },
+    { name: "type", ok: formType !== null, label: "discount type", message: "Please choose dollars off or percent off." },
+    {
+      name: "value",
+      ok: valueOk,
+      label: "discount amount",
+      message:
+        formType === "percentage"
+          ? "Please enter a percent between 1 and 100."
+          : `Please enter a dollar amount between 1 and ${MAX_FIXED}.`,
+    },
+    {
+      name: "booking-types",
+      ok: formAppliesHourly || formAppliesDaily,
+      label: "booking type",
+      message: "Please choose at least one booking type.",
+    },
+    {
+      name: "max-uses",
+      ok: maxUsesOk,
+      label: "max paid uses",
+      message: "Please enter a whole number of 1 or more, or leave this empty.",
+    },
+  ]);
+
+  // check feature
+  const confirmCheck = useCheckFeature([
+    {
+      name: "confirmation-code",
+      ok: confirmText.trim() === formCode.trim(),
+      label: "confirmation code",
+      message: `Please enter ${formCode.trim() || "the coupon code"}.`,
+    },
+  ]);
 
   // Live preview on two typical bookings, priced with the live rates.
   const preview = useMemo(() => {
@@ -167,6 +212,8 @@ export default function Discounts() {
       : false;
 
   const resetForm = () => {
+    check.reset();
+    confirmCheck.reset();
     setFormCode("");
     setFormType(null);
     setFormValue("");
@@ -186,36 +233,8 @@ export default function Discounts() {
     resetForm();
   };
 
-  const validate = (): boolean => {
-    if (!formCode.trim()) {
-      toast({ title: "Code is required", variant: "destructive" });
-      return false;
-    }
-    if (!/^[A-Z0-9_-]{2,32}$/.test(formCode.trim())) {
-      toast({ title: "Code: 2-32 letters, numbers, - or _", variant: "destructive" });
-      return false;
-    }
-    if (formType === null) {
-      toast({ title: "Choose dollars off or percent off", variant: "destructive" });
-      return false;
-    }
-    if (!valueOk) {
-      toast({
-        title: formType === "percentage" ? "Percent must be between 1 and 100" : `Dollar amount must be between $1 and $${MAX_FIXED}`,
-        variant: "destructive",
-      });
-      return false;
-    }
-    if (!formAppliesHourly && !formAppliesDaily) {
-      toast({ title: "Must apply to at least one booking type", variant: "destructive" });
-      return false;
-    }
-    if (formMaxUses.trim() && !(Number.isInteger(Number(formMaxUses)) && Number(formMaxUses) >= 1)) {
-      toast({ title: "Max uses must be a whole number of 1 or more (or empty for no limit)", variant: "destructive" });
-      return false;
-    }
-    return true;
-  };
+  const validate = (): boolean =>
+    codeOk && formType !== null && valueOk && (formAppliesHourly || formAppliesDaily) && maxUsesOk;
 
   const save = async () => {
     const payload = {
@@ -247,9 +266,12 @@ export default function Discounts() {
   };
 
   const handleSubmit = () => {
+    if (createCoupon.isPending || updateCoupon.isPending) return;
+    if (!check.run()) return;
     if (!validate()) return;
     if (large) {
       setConfirmText("");
+      confirmCheck.reset();
       setConfirmOpen(true);
       return;
     }
@@ -257,6 +279,8 @@ export default function Discounts() {
   };
 
   const handleEdit = (coupon: CouponRow) => {
+    check.reset();
+    confirmCheck.reset();
     setEditingCoupon(coupon);
     setFormCode(coupon.code);
     setFormType(coupon.discount_type);
@@ -316,7 +340,7 @@ export default function Discounts() {
         </div>
         <Dialog open={isAddOpen || editingCoupon !== null} onOpenChange={(open) => { if (!open) closeForm(); }}>
           <DialogTrigger asChild>
-            <Button onClick={() => setIsAddOpen(true)}>
+            <Button onClick={() => { check.reset(); confirmCheck.reset(); setIsAddOpen(true); }}>
               <Plus className="h-4 w-4 mr-2" />
               Create Coupon
             </Button>
@@ -331,7 +355,7 @@ export default function Discounts() {
               )}
             </DialogHeader>
             <div className="space-y-4 py-2">
-              <div className="space-y-2">
+              <CheckField check={check} name="code" className="space-y-2">
                 <Label htmlFor="code">Code *</Label>
                 <Input
                   id="code"
@@ -340,9 +364,9 @@ export default function Discounts() {
                   onChange={(e) => setFormCode(e.target.value.toUpperCase().replace(/\s+/g, ""))}
                   disabled={editingCoupon !== null}
                 />
-              </div>
+              </CheckField>
 
-              <div className="space-y-2">
+              <CheckField check={check} name="type" className="space-y-2">
                 <Label>What kind of discount? *</Label>
                 <div className="grid grid-cols-2 gap-2">
                   <Button
@@ -364,9 +388,9 @@ export default function Discounts() {
                     <span className="text-xs opacity-80">e.g. 10% off</span>
                   </Button>
                 </div>
-              </div>
+              </CheckField>
 
-              <div className="space-y-2">
+              <CheckField check={check} name="value" className="space-y-2">
                 <Label htmlFor="value">{formType === "percentage" ? "Percent off *" : formType === "fixed_amount" ? "Dollars off *" : "Amount *"}</Label>
                 <div className="relative">
                   {formType === "fixed_amount" && (
@@ -389,7 +413,7 @@ export default function Discounts() {
                     <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground font-semibold">%</span>
                   )}
                 </div>
-              </div>
+              </CheckField>
 
               <div className="space-y-2">
                 <Label htmlFor="target">Takes the discount off *</Label>
@@ -429,7 +453,7 @@ export default function Discounts() {
                 </div>
               )}
 
-              <div className="space-y-3">
+              <CheckField check={check} name="booking-types" className="space-y-3">
                 <Label>Applies to * (select at least one)</Label>
                 <div className="flex items-center space-x-2">
                   <Checkbox id="hourly" checked={formAppliesHourly} onCheckedChange={(c) => setFormAppliesHourly(c as boolean)} />
@@ -439,17 +463,17 @@ export default function Discounts() {
                   <Checkbox id="daily" checked={formAppliesDaily} onCheckedChange={(c) => setFormAppliesDaily(c as boolean)} />
                   <label htmlFor="daily" className="text-sm cursor-pointer">Daily bookings</label>
                 </div>
-              </div>
+              </CheckField>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <Label htmlFor="expires">Expires on (optional)</Label>
                   <Input id="expires" type="date" value={formExpiresOn} onChange={(e) => setFormExpiresOn(e.target.value)} />
                 </div>
-                <div className="space-y-1">
+                <CheckField check={check} name="max-uses" className="space-y-1">
                   <Label htmlFor="maxuses">Max paid uses (optional)</Label>
                   <Input id="maxuses" inputMode="numeric" placeholder="No limit" value={formMaxUses} onChange={(e) => setFormMaxUses(e.target.value)} />
-                </div>
+                </CheckField>
               </div>
 
               <div className="flex items-center space-x-2">
@@ -457,6 +481,7 @@ export default function Discounts() {
                 <label htmlFor="active" className="text-sm cursor-pointer">Active (guests can use this code)</label>
               </div>
             </div>
+            <CheckSummary check={check} />
             <DialogFooter>
               <Button variant="outline" onClick={closeForm}>Cancel</Button>
               <Button onClick={handleSubmit} disabled={createCoupon.isPending || updateCoupon.isPending}>
@@ -566,13 +591,17 @@ export default function Discounts() {
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <Input value={confirmText} onChange={(e) => setConfirmText(e.target.value.toUpperCase())} placeholder={formCode} autoFocus />
+          <CheckField check={confirmCheck} name="confirmation-code">
+            <Input value={confirmText} onChange={(e) => setConfirmText(e.target.value.toUpperCase())} placeholder={formCode} autoFocus />
+          </CheckField>
           <AlertDialogFooter>
             <AlertDialogCancel>Go back</AlertDialogCancel>
             <AlertDialogAction
-              disabled={confirmText.trim() !== formCode.trim()}
+              disabled={createCoupon.isPending || updateCoupon.isPending}
               onClick={(e) => {
                 e.preventDefault();
+                if (createCoupon.isPending || updateCoupon.isPending) return;
+                if (!confirmCheck.run()) return;
                 if (confirmText.trim() !== formCode.trim()) return;
                 setConfirmOpen(false);
                 void save();

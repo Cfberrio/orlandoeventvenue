@@ -22,6 +22,7 @@ import { CalendarIcon, Clock } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useUpdateBookingDetails, type BookingFieldChange } from "@/hooks/useAdminData";
 import { EVENT_TYPE_OPTIONS, eventTypeLabel } from "@/lib/eventTypes";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 export interface EditableBooking {
   id: string;
@@ -146,10 +147,24 @@ export default function BookingEditDialog({ booking, open, onOpenChange, onResch
   const { mutateAsync, isPending } = useUpdateBookingDetails();
   const [form, setForm] = useState<FormState>(() => toFormState(booking));
 
+  // check feature
+  const check = useCheckFeature([
+    { name: "full_name", ok: !!form.full_name.trim(), label: "client name", message: "Please enter the client name." },
+    { name: "email", ok: EMAIL_RE.test(form.email.trim()), label: "email", message: "Please enter a valid email address." },
+    { name: "phone", ok: PHONE_RE.test(form.phone.trim()), label: "phone", message: "Please enter a valid phone number." },
+    { name: "event_type", ok: !!form.event_type.trim(), label: "event type", message: "Please choose an event type." },
+    { name: "event_type_other", ok: form.event_type !== "other" || !!form.event_type_other.trim(), label: "event type details", message: "Please specify the event type." },
+    { name: "number_of_guests", ok: Number.isInteger(Number(form.number_of_guests)) && Number(form.number_of_guests) >= 1 && Number(form.number_of_guests) <= MAX_GUESTS, label: "guest count", message: `Please enter a whole number from 1 to ${MAX_GUESTS}.` },
+    { name: "client_notes", ok: form.client_notes.length <= MAX_NOTES, label: "client notes", message: `Please keep client notes to ${MAX_NOTES} characters or fewer.` },
+  ]);
+
   // Reseed on open so an abandoned draft never leaks into the next edit.
   useEffect(() => {
-    if (open) setForm(toFormState(booking));
-  }, [open, booking]);
+    if (open) {
+      check.reset();
+      setForm(toFormState(booking));
+    }
+  }, [open, booking, check.reset]);
 
   const set = (key: keyof FormState) => (value: string) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -159,6 +174,8 @@ export default function BookingEditDialog({ booking, open, onOpenChange, onResch
     : [{ value: booking.event_type, label: eventTypeLabel(booking.event_type) }, ...EVENT_TYPE_OPTIONS];
 
   const save = async () => {
+    if (isPending) return;
+    if (!check.run()) return;
     const validationError = validateBookingEdit(form);
     if (validationError) {
       toast({ title: "Check the form", description: validationError, variant: "destructive" });
@@ -211,14 +228,14 @@ export default function BookingEditDialog({ booking, open, onOpenChange, onResch
               Contact Information
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-2">
+              <CheckField check={check} name="full_name" className="space-y-2">
                 <Label htmlFor="edit-full-name">Client name</Label>
                 <Input
                   id="edit-full-name"
                   value={form.full_name}
                   onChange={(e) => set("full_name")(e.target.value)}
                 />
-              </div>
+              </CheckField>
               <div className="space-y-2">
                 <Label htmlFor="edit-company">Company</Label>
                 <Input
@@ -228,7 +245,7 @@ export default function BookingEditDialog({ booking, open, onOpenChange, onResch
                   placeholder="Optional"
                 />
               </div>
-              <div className="space-y-2">
+              <CheckField check={check} name="email" className="space-y-2">
                 <Label htmlFor="edit-email">Email</Label>
                 <Input
                   id="edit-email"
@@ -236,8 +253,8 @@ export default function BookingEditDialog({ booking, open, onOpenChange, onResch
                   value={form.email}
                   onChange={(e) => set("email")(e.target.value)}
                 />
-              </div>
-              <div className="space-y-2">
+              </CheckField>
+              <CheckField check={check} name="phone" className="space-y-2">
                 <Label htmlFor="edit-phone">Phone</Label>
                 <Input
                   id="edit-phone"
@@ -245,7 +262,7 @@ export default function BookingEditDialog({ booking, open, onOpenChange, onResch
                   value={form.phone}
                   onChange={(e) => set("phone")(e.target.value)}
                 />
-              </div>
+              </CheckField>
             </div>
           </section>
 
@@ -254,7 +271,7 @@ export default function BookingEditDialog({ booking, open, onOpenChange, onResch
               Event Details
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-2">
+              <CheckField check={check} name="event_type" className="space-y-2">
                 <Label htmlFor="edit-event-type">Event type</Label>
                 <Select value={form.event_type} onValueChange={set("event_type")}>
                   <SelectTrigger id="edit-event-type">
@@ -268,8 +285,8 @@ export default function BookingEditDialog({ booking, open, onOpenChange, onResch
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-              <div className="space-y-2">
+              </CheckField>
+              <CheckField check={check} name="number_of_guests" className="space-y-2">
                 <Label htmlFor="edit-guests">Guests</Label>
                 <Input
                   id="edit-guests"
@@ -280,16 +297,16 @@ export default function BookingEditDialog({ booking, open, onOpenChange, onResch
                   onChange={(e) => set("number_of_guests")(e.target.value)}
                 />
                 <p className="text-xs text-muted-foreground">Maximum capacity: {MAX_GUESTS} guests</p>
-              </div>
+              </CheckField>
               {form.event_type === "other" && (
-                <div className="space-y-2 sm:col-span-2">
+                <CheckField check={check} name="event_type_other" className="space-y-2 sm:col-span-2">
                   <Label htmlFor="edit-event-type-other">Specify event type</Label>
                   <Input
                     id="edit-event-type-other"
                     value={form.event_type_other}
                     onChange={(e) => set("event_type_other")(e.target.value)}
                   />
-                </div>
+                </CheckField>
               )}
             </div>
 
@@ -325,7 +342,7 @@ export default function BookingEditDialog({ booking, open, onOpenChange, onResch
             </div>
           </section>
 
-          <section className="space-y-2">
+          <CheckField check={check} name="client_notes" className="space-y-2">
             <Label htmlFor="edit-client-notes">Client notes</Label>
             <Textarea
               id="edit-client-notes"
@@ -337,7 +354,7 @@ export default function BookingEditDialog({ booking, open, onOpenChange, onResch
             <p className="text-xs text-muted-foreground">
               {form.client_notes.length}/{MAX_NOTES}
             </p>
-          </section>
+          </CheckField>
 
           <p className="text-xs text-muted-foreground">
             Pricing, deposit and balance are not editable here — they follow the Stripe records.
@@ -346,6 +363,7 @@ export default function BookingEditDialog({ booking, open, onOpenChange, onResch
           </p>
         </div>
 
+        <CheckSummary check={check} />
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
             Cancel

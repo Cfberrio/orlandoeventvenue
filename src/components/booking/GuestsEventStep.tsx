@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BookingFormData } from "@/pages/Book";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 const formSchema = z.object({
   numberOfGuests: z.coerce
@@ -39,15 +40,31 @@ const GuestsEventStep = ({ data, updateData, onNext, onBack }: GuestsEventStepPr
   });
 
   const eventType = form.watch("eventType");
+  const values = form.watch();
+  const parsed = formSchema.safeParse(values);
+  const issueFor = (name: string) => !parsed.success && parsed.error.issues.some((issue) => issue.path[0] === name);
+
+  // check feature
+  const check = useCheckFeature([
+    { name: "numberOfGuests", ok: !issueFor("numberOfGuests"), label: "number of guests", message: "Please enter between 1 and 90 guests." },
+    { name: "eventType", ok: !issueFor("eventType"), label: "event type", message: "Please choose an event type." },
+    { name: "notes", ok: !issueFor("notes"), label: "event description", message: "Please describe your event in at least 10 characters." },
+  ]);
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
     updateData(values);
     onNext();
   };
 
+  const handleProceed = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!check.run()) return;
+    void form.handleSubmit(onSubmit)(e);
+  };
+
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+      <form noValidate onSubmit={handleProceed} className="space-y-6">
         <div>
           <h2 className="text-2xl font-bold mb-4">Event Details</h2>
           <p className="text-muted-foreground mb-6">
@@ -55,6 +72,7 @@ const GuestsEventStep = ({ data, updateData, onNext, onBack }: GuestsEventStepPr
           </p>
         </div>
 
+        <CheckField check={check} name="numberOfGuests">
         <FormField
           control={form.control}
           name="numberOfGuests"
@@ -73,11 +91,12 @@ const GuestsEventStep = ({ data, updateData, onNext, onBack }: GuestsEventStepPr
               <FormDescription>
                 Maximum capacity: 90 guests
               </FormDescription>
-              <FormMessage />
             </FormItem>
           )}
         />
+        </CheckField>
 
+        <CheckField check={check} name="eventType">
         <FormField
           control={form.control}
           name="eventType"
@@ -104,10 +123,10 @@ const GuestsEventStep = ({ data, updateData, onNext, onBack }: GuestsEventStepPr
                   <SelectItem value="other">Other</SelectItem>
                 </SelectContent>
               </Select>
-              <FormMessage />
             </FormItem>
           )}
         />
+        </CheckField>
 
         {eventType === "other" && (
           <FormField
@@ -125,6 +144,7 @@ const GuestsEventStep = ({ data, updateData, onNext, onBack }: GuestsEventStepPr
           />
         )}
 
+        <CheckField check={check} name="notes">
         <FormField
           control={form.control}
           name="notes"
@@ -143,11 +163,12 @@ const GuestsEventStep = ({ data, updateData, onNext, onBack }: GuestsEventStepPr
               <FormDescription>
                 Please describe how you'll use the space • {field.value?.length || 0} / 1000 characters
               </FormDescription>
-              <FormMessage />
             </FormItem>
           )}
         />
+        </CheckField>
 
+        <CheckSummary check={check} />
         <div className="flex justify-between pt-4">
           <Button type="button" variant="outline" onClick={onBack}>
             Back

@@ -7,6 +7,8 @@ import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@/comp
 import { Loader2, Mail } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
+import { EMAIL_REGEX } from "@/lib/utils";
+import { CheckField, useCheckFeature } from "@/lib/check-feature";
 
 // Email → 8-digit code sign-in, shared by /staff/login and /auth (2026-11-30).
 // staff-login-code mails the code: to the staff member, or, for the admin
@@ -51,7 +53,15 @@ export default function EmailCodeLogin({
   const { toast } = useToast();
   const disabled = loading || busy;
 
+  // check feature
+  const check = useCheckFeature(
+    step === "email"
+      ? [{ name: "email", ok: EMAIL_REGEX.test(email.trim()), label: "email", message: "Please enter a valid email address." }]
+      : [{ name: "code", ok: code.length === CODE_LENGTH, label: "login code", message: `Please enter the ${CODE_LENGTH}-digit code.` }],
+  );
+
   const setStep = (next: "email" | "code") => {
+    check.reset();
     setStepState(next);
     onStepChange?.(next);
   };
@@ -88,11 +98,9 @@ export default function EmailCodeLogin({
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (disabled) return;
+    if (!check.run()) return;
     const normalized = email.trim().toLowerCase();
-    if (!normalized) {
-      toast({ title: "Please enter your email", variant: "destructive" });
-      return;
-    }
     setLoading(true);
     try {
       if (await requestCode(normalized)) {
@@ -145,8 +153,8 @@ export default function EmailCodeLogin({
 
   if (step === "email") {
     return (
-      <form onSubmit={handleEmailSubmit} className="space-y-4">
-        <div className="space-y-2">
+      <form noValidate onSubmit={handleEmailSubmit} className="space-y-4">
+        <CheckField check={check} name="email" className="space-y-2">
           <Label htmlFor="login-email">Email Address</Label>
           <Input
             id="login-email"
@@ -159,7 +167,7 @@ export default function EmailCodeLogin({
             disabled={disabled}
             autoFocus
           />
-        </div>
+        </CheckField>
         <Button type="submit" className="w-full" disabled={disabled}>
           {disabled && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
           Send Login Code
@@ -186,6 +194,7 @@ export default function EmailCodeLogin({
           <p>{NEWEST_CODE_HINT}</p>
         </div>
       </div>
+      <CheckField check={check} name="code">
       <div className="flex justify-center">
         <InputOTP
           maxLength={CODE_LENGTH}
@@ -211,11 +220,15 @@ export default function EmailCodeLogin({
           </InputOTPGroup>
         </InputOTP>
       </div>
+      </CheckField>
       <Button
         type="button"
         className="w-full"
-        disabled={disabled || code.length !== CODE_LENGTH}
-        onClick={() => verifyCode(code)}
+        disabled={disabled}
+        onClick={() => {
+          if (!check.run()) return;
+          void verifyCode(code);
+        }}
       >
         {disabled && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
         Sign In

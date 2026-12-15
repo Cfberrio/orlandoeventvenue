@@ -7,6 +7,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useUpdateStaffAssignment, type StaffAssignment } from "@/hooks/useAdminData";
 import { getAssignmentHours, isValidTimeRange, toTimeInputValue } from "@/lib/assignmentHours";
 import { errorText } from "@/lib/staffPortal";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 interface Props {
   assignment: StaffAssignment;
@@ -21,13 +22,20 @@ export default function StaffHoursEditDialog({ assignment, bookingId, open, onOp
   const [start, setStart] = useState(toTimeInputValue(assignment.scheduled_start_time));
   const [end, setEnd] = useState(toTimeInputValue(assignment.scheduled_end_time));
 
+  // check feature
+  const check = useCheckFeature([
+    { name: "start", ok: (!start && !end) || !!start, label: "start time", message: "Please choose a start time or clear both times." },
+    { name: "end", ok: (!start && !end) || (!!end && isValidTimeRange(start, end)), label: "end time", message: "Please choose an end time after the start time." },
+  ]);
+
   // Reseed on open so a reopened dialog never shows a stale draft.
   useEffect(() => {
     if (open) {
+      check.reset();
       setStart(toTimeInputValue(assignment.scheduled_start_time));
       setEnd(toTimeInputValue(assignment.scheduled_end_time));
     }
-  }, [open, assignment]);
+  }, [open, assignment, check.reset]);
 
   const inherited = getAssignmentHours({
     scheduledStartTime: null,
@@ -57,8 +65,9 @@ export default function StaffHoursEditDialog({ assignment, bookingId, open, onOp
   };
 
   const save = async () => {
+    if (isPending) return;
+    if (!check.run()) return;
     if (!isValidTimeRange(start, end)) {
-      toast({ title: "Invalid schedule", description: "The end time must be after the start time.", variant: "destructive" });
       return;
     }
     try {
@@ -91,15 +100,16 @@ export default function StaffHoursEditDialog({ assignment, bookingId, open, onOp
           Inherited from the event: {inherited.start?.slice(0, 5)} to {inherited.end?.slice(0, 5)}
         </p>
         <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
+          <CheckField check={check} name="start" className="space-y-2">
             <Label htmlFor="staff-start">Start</Label>
             <Input id="staff-start" type="time" value={start} onChange={(e) => setStart(e.target.value)} />
-          </div>
-          <div className="space-y-2">
+          </CheckField>
+          <CheckField check={check} name="end" className="space-y-2">
             <Label htmlFor="staff-end">End</Label>
             <Input id="staff-end" type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
-          </div>
+          </CheckField>
         </div>
+        <CheckSummary check={check} />
         <DialogFooter className="gap-2">
           <Button variant="ghost" onClick={reset} disabled={isPending}>Reset</Button>
           <Button onClick={save} disabled={isPending}>Save</Button>

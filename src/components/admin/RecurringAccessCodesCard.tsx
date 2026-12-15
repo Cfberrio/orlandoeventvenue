@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { Repeat, Loader2, Copy, Pause, Play, Trash2, Plus } from "lucide-react";
 import { PUBLIC_SITE_URL } from "@/lib/siteUrl";
 import { orlandoToday } from "@/lib/orlandoDay";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 interface RecurringCode {
   id: string;
@@ -57,6 +58,20 @@ const RecurringAccessCodesCard = () => {
   const [newNumber, setNewNumber] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [adding, setAdding] = useState(false);
+
+  // check feature
+  const check = useCheckFeature([
+    { name: "name", ok: !!newName.trim(), label: "name", message: "Please enter a name." },
+    {
+      name: "number",
+      ok:
+        !!newNumber.trim() &&
+        /^[A-Z0-9-]+$/.test(newNumber.trim().toUpperCase()) &&
+        /[A-Z0-9]/.test(newNumber.trim().toUpperCase()),
+      label: "reservation number",
+      message: "Please enter a reservation number using only letters, numbers, and dashes.",
+    },
+  ]);
 
   const load = async () => {
     setLoading(true);
@@ -129,16 +144,16 @@ const RecurringAccessCodesCard = () => {
   };
 
   const handleAdd = async () => {
+    if (adding) return;
+    if (!check.run()) return;
     const name = newName.trim();
     const number = newNumber.trim().toUpperCase();
     if (!name || !number) {
-      toast.error("Name and reservation number are required");
       return;
     }
     // Any combination of letters and numbers is allowed (SyncUp 09/04). Dashes
     // stay legal for readability — the public lookup ignores them anyway.
     if (!/^[A-Z0-9-]+$/.test(number) || !/[A-Z0-9]/.test(number)) {
-      toast.error("Reservation number can only contain letters, numbers and dashes");
       return;
     }
     setAdding(true);
@@ -162,6 +177,7 @@ const RecurringAccessCodesCard = () => {
     setNewName("");
     setNewNumber("");
     setNewEmail("");
+    check.reset();
     setShowAdd(false);
     await load();
   };
@@ -268,7 +284,7 @@ const RecurringAccessCodesCard = () => {
         {showAdd ? (
           <div className="rounded-md border bg-muted/30 p-3 space-y-3">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div className="space-y-1">
+              <CheckField check={check} name="name" className="space-y-1">
                 <Label htmlFor="rac-name">Name</Label>
                 <Input
                   id="rac-name"
@@ -277,8 +293,8 @@ const RecurringAccessCodesCard = () => {
                   placeholder="FCG"
                   maxLength={60}
                 />
-              </div>
-              <div className="space-y-1">
+              </CheckField>
+              <CheckField check={check} name="number" className="space-y-1">
                 <Label htmlFor="rac-number">Reservation #</Label>
                 <Input
                   id="rac-number"
@@ -288,7 +304,7 @@ const RecurringAccessCodesCard = () => {
                   className="font-mono"
                   maxLength={20}
                 />
-              </div>
+              </CheckField>
               <div className="space-y-1">
                 <Label htmlFor="rac-email">Email (optional)</Label>
                 <Input
@@ -300,18 +316,19 @@ const RecurringAccessCodesCard = () => {
                 />
               </div>
             </div>
+            <CheckSummary check={check} />
             <div className="flex items-center gap-2">
               <Button size="sm" onClick={handleAdd} disabled={adding}>
                 {adding ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : null}
                 Create
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => setShowAdd(false)}>
+              <Button size="sm" variant="ghost" onClick={() => { check.reset(); setShowAdd(false); }}>
                 Cancel
               </Button>
             </div>
           </div>
         ) : (
-          <Button size="sm" variant="outline" onClick={() => setShowAdd(true)}>
+          <Button size="sm" variant="outline" onClick={() => { check.reset(); setShowAdd(true); }}>
             <Plus className="w-3.5 h-3.5 mr-1.5" /> Add recurring code
           </Button>
         )}

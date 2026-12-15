@@ -24,6 +24,7 @@ import {
   type PriceReviewDetails,
   validatePriceDecision,
 } from "@/lib/reschedulePrice";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 interface ReviewRow {
   id: string;
@@ -198,19 +199,33 @@ function PriceDecisionDialog({
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const options = priceDecisionOptions(delta, booking);
+  const problem = validatePriceDecision({ decision, reference, note });
+
+  // check feature
+  const check = useCheckFeature([
+    { name: "decision", ok: !!decision, label: "decision", message: "Please choose how to handle the price difference." },
+    {
+      name: "reference",
+      ok: (decision !== "charged_separately" && decision !== "refunded_separately") || !!reference.trim(),
+      label: "reference",
+      message: "Please enter a reference.",
+    },
+    { name: "note", ok: decision !== "waived" || !!note.trim(), label: "reason", message: "Please enter a reason." },
+  ]);
 
   useEffect(() => {
     if (open) {
+      check.reset();
       setDecision("");
       setReference("");
       setNote("");
     }
-  }, [open, reviewId]);
-
-  const problem = validatePriceDecision({ decision, reference, note });
+  }, [open, reviewId, check.reset]);
 
   const submit = async () => {
-    if (problem || saving || !decision) return;
+    if (saving) return;
+    if (!check.run()) return;
+    if (problem || !decision) return;
     setSaving(true);
     try {
       const { error } = await supabase.rpc("admin_resolve_reschedule_price" as never, {
@@ -240,29 +255,31 @@ function PriceDecisionDialog({
           <DialogDescription>Choose how to handle the price difference from the reschedule.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3 py-2">
-          {options.map((o) => (
-            <label key={o.decision} className={`flex items-start gap-2 rounded border p-2 text-sm ${o.disabledReason ? "opacity-50" : "cursor-pointer"}`}>
-              <input
-                type="radio"
-                name="price-decision"
-                className="mt-1"
-                disabled={!!o.disabledReason}
-                checked={decision === o.decision}
-                onChange={() => setDecision(o.decision)}
-              />
-              <span>
-                <span className="font-medium">{PRICE_DECISION_LABELS[o.decision]}</span>
-                {o.decision === "apply_to_balance" && !o.disabledReason && (
-                  <span className="block text-xs text-muted-foreground">
-                    Balance ${Number(booking.balance_amount ?? 0).toFixed(2)} → ${(Number(booking.balance_amount ?? 0) + delta).toFixed(2)}; the next balance link uses the new amount.
-                  </span>
-                )}
-                {o.disabledReason && <span className="block text-xs text-muted-foreground">{o.disabledReason}</span>}
-              </span>
-            </label>
-          ))}
+          <CheckField check={check} name="decision" className="space-y-3">
+            {options.map((o) => (
+              <label key={o.decision} className={`flex items-start gap-2 rounded border p-2 text-sm ${o.disabledReason ? "opacity-50" : "cursor-pointer"}`}>
+                <input
+                  type="radio"
+                  name="price-decision"
+                  className="mt-1"
+                  disabled={!!o.disabledReason}
+                  checked={decision === o.decision}
+                  onChange={() => setDecision(o.decision)}
+                />
+                <span>
+                  <span className="font-medium">{PRICE_DECISION_LABELS[o.decision]}</span>
+                  {o.decision === "apply_to_balance" && !o.disabledReason && (
+                    <span className="block text-xs text-muted-foreground">
+                      Balance ${Number(booking.balance_amount ?? 0).toFixed(2)} → ${(Number(booking.balance_amount ?? 0) + delta).toFixed(2)}; the next balance link uses the new amount.
+                    </span>
+                  )}
+                  {o.disabledReason && <span className="block text-xs text-muted-foreground">{o.disabledReason}</span>}
+                </span>
+              </label>
+            ))}
+          </CheckField>
           {(decision === "charged_separately" || decision === "refunded_separately") && (
-            <div className="space-y-2">
+            <CheckField check={check} name="reference" className="space-y-2">
               <Label htmlFor="pd-ref">Reference (required)</Label>
               <Input
                 id="pd-ref"
@@ -270,17 +287,17 @@ function PriceDecisionDialog({
                 value={reference}
                 onChange={(e) => setReference(e.target.value)}
               />
-            </div>
+            </CheckField>
           )}
-          <div className="space-y-2">
+          <CheckField check={check} name="note" className="space-y-2">
             <Label htmlFor="pd-note">Reason {decision === "waived" ? "(required)" : "(optional)"}</Label>
             <Textarea id="pd-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
-          </div>
-          {problem && decision && <p className="text-xs text-destructive">{problem}</p>}
+          </CheckField>
         </div>
+        <CheckSummary check={check} />
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
-          <Button onClick={submit} disabled={!!problem || saving}>{saving ? "Saving..." : "Save decision"}</Button>
+          <Button onClick={submit} disabled={saving}>{saving ? "Saving..." : "Save decision"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

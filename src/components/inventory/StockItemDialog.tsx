@@ -24,6 +24,7 @@ import {
   useInventoryProducts,
   useInventoryLocations,
 } from "@/hooks/useInventoryData";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 interface StockItemDialogProps {
   open: boolean;
@@ -45,8 +46,15 @@ export function StockItemDialog({ open, onOpenChange, preselectedLocationId }: S
   const { data: locations } = useInventoryLocations();
   const createStock = useCreateInventoryStock();
 
+  // check feature
+  const check = useCheckFeature([
+    { name: "product", ok: !!productId, label: "product", message: "Please choose a product." },
+    { name: "location", ok: !!locationId, label: "location", message: "Please choose a location." },
+  ]);
+
   useEffect(() => {
     if (open) {
+      check.reset();
       setProductId("");
       setLocationId(preselectedLocationId || "");
       setCurrentLevel(0);
@@ -55,17 +63,17 @@ export function StockItemDialog({ open, onOpenChange, preselectedLocationId }: S
       setNotes("");
       setShowAdvanced(false);
     }
-  }, [open, preselectedLocationId]);
+  }, [open, preselectedLocationId, check.reset]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (createStock.isPending) return;
+    if (!check.run()) return;
     
     if (!productId) {
-      toast({ title: "Please select a product", variant: "destructive" });
       return;
     }
     if (!locationId) {
-      toast({ title: "Please select a location", variant: "destructive" });
       return;
     }
 
@@ -94,9 +102,9 @@ export function StockItemDialog({ open, onOpenChange, preselectedLocationId }: S
             Add a product to track in your inventory. Only the essentials are required.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form noValidate onSubmit={handleSubmit} className="space-y-4">
           {/* Essential Fields */}
-          <div className="space-y-2">
+          <CheckField check={check} name="product" className="space-y-2">
             <Label htmlFor="product">
               Product <span className="text-red-500">*</span>
             </Label>
@@ -112,9 +120,9 @@ export function StockItemDialog({ open, onOpenChange, preselectedLocationId }: S
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </CheckField>
           
-          <div className="space-y-2">
+          <CheckField check={check} name="location" className="space-y-2">
             <Label htmlFor="location">
               Location <span className="text-red-500">*</span>
             </Label>
@@ -130,7 +138,7 @@ export function StockItemDialog({ open, onOpenChange, preselectedLocationId }: S
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </CheckField>
           
           <div className="space-y-2">
             <Label htmlFor="current-level">
@@ -208,6 +216,7 @@ export function StockItemDialog({ open, onOpenChange, preselectedLocationId }: S
             </div>
           )}
 
+          <CheckSummary check={check} />
           <DialogFooter className="gap-2">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel

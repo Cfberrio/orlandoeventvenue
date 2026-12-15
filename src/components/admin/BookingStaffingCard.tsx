@@ -29,6 +29,7 @@ import {
   type StaffRoleKey,
 } from "@/lib/staffingRoles";
 import { payRpcArgs } from "@/lib/payOverride";
+import { CheckField, useCheckFeature } from "@/lib/check-feature";
 
 interface StaffingRow {
   required_staff_roles: string[] | null;
@@ -134,8 +135,20 @@ export default function BookingStaffingCard({ bookingId }: { bookingId: string }
   const [rate, setRate] = useState("");
   const [label, setLabel] = useState("");
   const [payBusy, setPayBusy] = useState(false);
+  const rateProblem = validateHourlyRate(rate, label);
+
+  // check feature
+  const payCheck = useCheckFeature([
+    {
+      name: "hourly-rate",
+      ok: !rateProblem,
+      label: "hourly rate",
+      message: rateProblem ? `${rateProblem.replace(/[.!?]+$/, "")}.` : "Please enter a valid hourly rate.",
+    },
+  ]);
 
   const openPay = (a: StaffAssignment) => {
+    payCheck.reset();
     setEditing(a);
     // Start from the job's own rate, else the person's hourly rate on the Staff
     // page. For per-event staff hourly_rate holds a flat fee, never an hourly rate.
@@ -145,11 +158,12 @@ export default function BookingStaffingCard({ bookingId }: { bookingId: string }
   };
 
   const savePay = async (mode: "hourly" | "computed") => {
+    if (payBusy) return;
+    if (mode === "hourly" && !payCheck.run()) return;
     if (!editing) return;
     if (mode === "hourly") {
       const problem = validateHourlyRate(rate, label);
       if (problem) {
-        toast({ title: problem, variant: "destructive" });
         return;
       }
     }
@@ -275,7 +289,7 @@ export default function BookingStaffingCard({ bookingId }: { bookingId: string }
         )}
       </CardContent>
 
-      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+      <Dialog open={!!editing} onOpenChange={(o) => { if (!o) { setEditing(null); payCheck.reset(); } }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Hourly rate for this job</DialogTitle>
@@ -284,7 +298,7 @@ export default function BookingStaffingCard({ bookingId }: { bookingId: string }
               The person's usual rate is set on the Staff page. You can change it until the pay line is marked paid.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-3">
+          <CheckField check={payCheck} name="hourly-rate" className="space-y-3">
             <div className="space-y-1">
               <Label>Rate ($ per hour) *</Label>
               <Input type="number" min="0" step="0.01" value={rate} onChange={(e) => setRate(e.target.value)} />
@@ -293,7 +307,7 @@ export default function BookingStaffingCard({ bookingId }: { bookingId: string }
               <Label>Label on the pay line</Label>
               <Input value={label} maxLength={80} onChange={(e) => setLabel(e.target.value)} placeholder="Production, Event setup, Bartender…" />
             </div>
-          </div>
+          </CheckField>
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => savePay("computed")} disabled={payBusy}>
               Use staff rate

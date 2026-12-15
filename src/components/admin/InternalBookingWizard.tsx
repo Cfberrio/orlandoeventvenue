@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { format, addMonths, addDays, addWeeks, isSameDay, getDay, parseISO } from "date-fns";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { calculateEndDate, type BlockDuration } from "@/hooks/useAvailabilityBlocks";
 import { useBookedDates, useAvailabilityBlocksForCalendar, useBlackoutDates, isDateFullyBooked, isTimeRangeAvailable } from "@/hooks/useBookedDates";
 import { ADMIN_EVENT_TYPE_OPTIONS } from "@/lib/adminEventTypes";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 interface InternalBookingWizardProps {
   open: boolean;
@@ -73,6 +74,21 @@ export function InternalBookingWizard({ open, onOpenChange }: InternalBookingWiz
   const [clientPhone, setClientPhone] = useState("");
   const [notes, setNotes] = useState("");
 
+  // check feature
+  const check = useCheckFeature([
+    { name: "date", ok: !!date, label: "event date", message: "Please choose an event date." },
+    { name: "startTime", ok: bookingType !== "hourly" || !!startTime, label: "start time", message: "Please choose a start time." },
+    { name: "endTime", ok: bookingType !== "hourly" || !!endTime, label: "end time", message: "Please choose an end time." },
+    { name: "eventType", ok: !!eventType, label: "event type", message: "Please choose an event type." },
+    { name: "clientName", ok: !!clientName.trim(), label: "client name", message: "Please enter the client name." },
+    { name: "clientEmail", ok: !!clientEmail.trim(), label: "client email", message: "Please enter the client email." },
+    { name: "clientPhone", ok: !!clientPhone.trim(), label: "client phone", message: "Please enter the client phone." },
+  ]);
+
+  useEffect(() => {
+    if (open) check.reset();
+  }, [open, check.reset]);
+
   const resetForm = () => {
     setBookingType("daily");
     setDate(undefined);
@@ -99,28 +115,24 @@ export function InternalBookingWizard({ open, onOpenChange }: InternalBookingWiz
   };
 
   const handleSubmit = async () => {
+    if (isSubmitting) return;
+    if (!check.run()) return;
     if (!date) {
-      toast.error("Please select a date");
       return;
     }
     if (!eventType) {
-      toast.error("Please select an event type");
       return;
     }
     if (!clientName.trim()) {
-      toast.error("Please enter client name");
       return;
     }
     if (!clientEmail.trim()) {
-      toast.error("Please enter client email");
       return;
     }
     if (!clientPhone.trim()) {
-      toast.error("Please enter client phone");
       return;
     }
     if (bookingType === "hourly" && (!startTime || !endTime)) {
-      toast.error("Please select start and end times for hourly booking");
       return;
     }
 
@@ -253,7 +265,7 @@ export function InternalBookingWizard({ open, onOpenChange }: InternalBookingWiz
           </div>
 
           {/* Date Selection */}
-          <div className="space-y-2">
+          <CheckField check={check} name="date" className="space-y-2">
             <Label>Event Date</Label>
             <Popover>
               <PopoverTrigger asChild>
@@ -278,7 +290,7 @@ export function InternalBookingWizard({ open, onOpenChange }: InternalBookingWiz
                 />
               </PopoverContent>
             </Popover>
-          </div>
+          </CheckField>
 
           {/* Duration */}
           <div className="space-y-2">
@@ -309,7 +321,7 @@ export function InternalBookingWizard({ open, onOpenChange }: InternalBookingWiz
           {/* Time Selection (only for hourly) */}
           {bookingType === "hourly" && (
             <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
+              <CheckField check={check} name="startTime" className="space-y-2">
                 <Label>Start Time</Label>
                 <Input
                   type="time"
@@ -318,8 +330,8 @@ export function InternalBookingWizard({ open, onOpenChange }: InternalBookingWiz
                   step={60}
                 />
                 <p className="text-xs text-muted-foreground">Type or pick any time (24h format)</p>
-              </div>
-              <div className="space-y-2">
+              </CheckField>
+              <CheckField check={check} name="endTime" className="space-y-2">
                 <Label>End Time</Label>
                 <Input
                   type="time"
@@ -328,12 +340,12 @@ export function InternalBookingWizard({ open, onOpenChange }: InternalBookingWiz
                   step={60}
                 />
                 <p className="text-xs text-muted-foreground">Must be after start time</p>
-              </div>
+              </CheckField>
             </div>
           )}
 
           {/* Event Type */}
-          <div className="space-y-2">
+          <CheckField check={check} name="eventType" className="space-y-2">
             <Label>Event Type</Label>
             <Select value={eventType} onValueChange={setEventType}>
               <SelectTrigger>
@@ -345,7 +357,7 @@ export function InternalBookingWizard({ open, onOpenChange }: InternalBookingWiz
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </CheckField>
 
           {/* Number of Guests */}
           <div className="space-y-2">
@@ -360,16 +372,16 @@ export function InternalBookingWizard({ open, onOpenChange }: InternalBookingWiz
 
           {/* Client Info */}
           <div className="space-y-4">
-            <div className="space-y-2">
+            <CheckField check={check} name="clientName" className="space-y-2">
               <Label>Client Name *</Label>
               <Input
                 value={clientName}
                 onChange={(e) => setClientName(e.target.value)}
                 placeholder="Enter client name"
               />
-            </div>
+            </CheckField>
             <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
+              <CheckField check={check} name="clientEmail" className="space-y-2">
                 <Label>Email *</Label>
                 <Input
                   type="email"
@@ -377,15 +389,15 @@ export function InternalBookingWizard({ open, onOpenChange }: InternalBookingWiz
                   onChange={(e) => setClientEmail(e.target.value)}
                   placeholder="client@example.com"
                 />
-              </div>
-              <div className="space-y-2">
+              </CheckField>
+              <CheckField check={check} name="clientPhone" className="space-y-2">
                 <Label>Phone *</Label>
                 <Input
                   value={clientPhone}
                   onChange={(e) => setClientPhone(e.target.value)}
                   placeholder="(555) 123-4567"
                 />
-              </div>
+              </CheckField>
             </div>
           </div>
 
@@ -402,6 +414,7 @@ export function InternalBookingWizard({ open, onOpenChange }: InternalBookingWiz
         </div>
 
         {/* Actions */}
+        <CheckSummary check={check} />
         <div className="flex justify-end gap-3 pt-4 border-t">
           <Button variant="outline" onClick={handleClose}>
             Cancel

@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Loader2 } from "lucide-react";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 /**
  * One form for every record on the Leases page (tenant, lease, signer,
@@ -57,18 +58,44 @@ export default function RecordDialog({ open, onOpenChange, title, fields, initia
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const checkRules = fields.flatMap((f) => {
+    if (f.type === "switch") return [];
+    if (!f.required && f.type !== "number" && f.type !== "email") return [];
+    const raw = values[f.key];
+    const text = typeof raw === "string" ? raw.trim() : "";
+    const missing = !text;
+    const invalidNumber = f.type === "number" && !missing && (!Number.isFinite(Number(text)) || Number(text) < 0);
+    const invalidEmail = f.type === "email" && !missing && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text);
+    return [{
+      name: f.key,
+      ok: (!f.required || !missing) && !invalidNumber && !invalidEmail,
+      label: f.label.toLowerCase(),
+      message: missing
+        ? `Please enter ${f.label.toLowerCase()}.`
+        : invalidNumber
+          ? `Please enter ${f.label.toLowerCase()} as a number, 0 or more.`
+          : `Please enter a valid ${f.label.toLowerCase()}.`,
+    }];
+  });
+
+  // check feature
+  const check = useCheckFeature(checkRules);
+
   useEffect(() => {
     if (!open) return;
     const next: Record<string, string | boolean> = {};
     for (const f of fields) next[f.key] = toInput(initial[f.key] ?? null, f.type);
     setValues(next);
     setError(null);
+    check.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const set = (key: string, value: string | boolean) => setValues((v) => ({ ...v, [key]: value }));
 
   const handleSubmit = async () => {
+    if (saving) return;
+    if (!check.run()) return;
     const out: RecordValues = {};
     for (const f of fields) {
       const raw = values[f.key];
@@ -79,7 +106,6 @@ export default function RecordDialog({ open, onOpenChange, title, fields, initia
       const text = typeof raw === "string" ? raw.trim() : "";
       if (!text) {
         if (f.required) {
-          setError(`${f.label} is required`);
           return;
         }
         out[f.key] = null;
@@ -88,13 +114,11 @@ export default function RecordDialog({ open, onOpenChange, title, fields, initia
       if (f.type === "number") {
         const n = Number(text);
         if (!Number.isFinite(n) || n < 0) {
-          setError(`${f.label} must be a number, 0 or more`);
           return;
         }
         out[f.key] = n;
       } else if (f.type === "email") {
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text)) {
-          setError(`${f.label} is not an email address`);
           return;
         }
         out[f.key] = text.toLowerCase();
@@ -125,7 +149,7 @@ export default function RecordDialog({ open, onOpenChange, title, fields, initia
             const id = `rec-${f.key}`;
             const value = values[f.key];
             return (
-              <div key={f.key} className={f.half ? "space-y-1.5" : "space-y-1.5 sm:col-span-2"}>
+              <CheckField key={f.key} check={check} name={f.key} className={f.half ? "space-y-1.5" : "space-y-1.5 sm:col-span-2"}>
                 {f.type === "switch" ? (
                   <div className="flex items-center justify-between gap-3 rounded-md border px-3 py-2">
                     <Label htmlFor={id} className="cursor-pointer">
@@ -178,11 +202,12 @@ export default function RecordDialog({ open, onOpenChange, title, fields, initia
                   </>
                 )}
                 {f.hint && <p className="text-xs text-muted-foreground">{f.hint}</p>}
-              </div>
+              </CheckField>
             );
           })}
         </div>
         {error && <p className="text-sm text-destructive">{error}</p>}
+        {checkRules.length > 1 && <CheckSummary check={check} />}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
             Cancel

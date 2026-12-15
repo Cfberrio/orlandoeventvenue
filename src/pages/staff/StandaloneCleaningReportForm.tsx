@@ -19,6 +19,7 @@ import {
   type StandaloneCleaningReport,
 } from "@/hooks/useStandaloneCleaningData";
 import { format, parseISO } from "date-fns";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 // Role gate first, form second: the gate used to return before the form's
 // useState calls, so the hook order depended on the role (rules-of-hooks).
@@ -89,6 +90,24 @@ function StandaloneCleaningReportFormBody() {
 
   const [uploading, setUploading] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // check feature
+  const check = useCheckFeature([
+    { name: "floors", ok: checkFloors, label: "floors checklist", message: "Please confirm the floors are clean." },
+    { name: "bathrooms", ok: checkBathrooms, label: "bathrooms checklist", message: "Please confirm the bathrooms are clean." },
+    { name: "kitchen", ok: checkKitchen, label: "kitchen checklist", message: "Please confirm the kitchen is clean." },
+    { name: "trash", ok: checkTrashRemoved, label: "trash checklist", message: "Please confirm the trash was removed." },
+    { name: "equipment", ok: checkEquipmentStored, label: "equipment checklist", message: "Please confirm the equipment was stored." },
+    { name: "tables", ok: checkTablesChairs, label: "tables and chairs checklist", message: "Please confirm the tables and chairs are arranged." },
+    { name: "lights", ok: checkLightsOff, label: "lights checklist", message: "Please confirm the lights are off." },
+    { name: "office", ok: checkOfficeDoor, label: "office door checklist", message: "Please confirm the office door is locked." },
+    { name: "frontdoor", ok: checkFrontDoor, label: "front door checklist", message: "Please confirm the front door is locked." },
+    { name: "deep", ok: checkDeepCleaning, label: "deep cleaning checklist", message: "Please confirm the deep cleaning item." },
+    { name: "mainAreaMedia", ok: mediaMainArea.length > 0, label: "main area photo", message: "Please upload at least 1 main area photo." },
+    { name: "issuesNotes", ok: !issuesFound || !!issuesNotes.trim(), label: "issue details", message: "Please describe the issues found." },
+    { name: "damageDescription", ok: !damageFound || !!damageDescription.trim(), label: "damage details", message: "Please describe the damage found." },
+    { name: "inventoryItems", ok: !inventoryUpdateNeeded || inventoryItems.length > 0, label: "inventory items", message: "Please add the required inventory items." },
+  ]);
 
   // Load existing data
   useEffect(() => {
@@ -194,13 +213,12 @@ function StandaloneCleaningReportFormBody() {
   };
 
   const handleSubmit = async () => {
+    if (submitting) return;
+    if (!check.run()) return;
     if (!assignmentId || !staffMember) return;
     
     const validationError = validateForm();
-    if (validationError) {
-      toast({ title: validationError, variant: "destructive" });
-      return;
-    }
+    if (validationError) return;
 
     setSubmitting(true);
     try {
@@ -359,66 +377,86 @@ function StandaloneCleaningReportFormBody() {
           <CardDescription>All items must be checked before submitting</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
+          <CheckField check={check} name="floors" className="space-y-2">
           <div className="flex items-center space-x-2">
             <Checkbox id="floors" checked={checkFloors} onCheckedChange={(c) => setCheckFloors(!!c)} />
             <label htmlFor="floors" className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
               Floors swept and mopped
             </label>
           </div>
+          </CheckField>
+          <CheckField check={check} name="bathrooms" className="space-y-2">
           <div className="flex items-center space-x-2">
             <Checkbox id="bathrooms" checked={checkBathrooms} onCheckedChange={(c) => setCheckBathrooms(!!c)} />
             <label htmlFor="bathrooms" className="text-sm font-medium">
               Bathrooms cleaned and sanitized
             </label>
           </div>
+          </CheckField>
+          <CheckField check={check} name="kitchen" className="space-y-2">
           <div className="flex items-center space-x-2">
             <Checkbox id="kitchen" checked={checkKitchen} onCheckedChange={(c) => setCheckKitchen(!!c)} />
             <label htmlFor="kitchen" className="text-sm font-medium">
               Kitchen cleaned
             </label>
           </div>
+          </CheckField>
+          <CheckField check={check} name="trash" className="space-y-2">
           <div className="flex items-center space-x-2">
             <Checkbox id="trash" checked={checkTrashRemoved} onCheckedChange={(c) => setCheckTrashRemoved(!!c)} />
             <label htmlFor="trash" className="text-sm font-medium">
               Trash removed
             </label>
           </div>
+          </CheckField>
+          <CheckField check={check} name="equipment" className="space-y-2">
           <div className="flex items-center space-x-2">
             <Checkbox id="equipment" checked={checkEquipmentStored} onCheckedChange={(c) => setCheckEquipmentStored(!!c)} />
             <label htmlFor="equipment" className="text-sm font-medium">
               Equipment stored properly
             </label>
           </div>
+          </CheckField>
+          <CheckField check={check} name="tables" className="space-y-2">
           <div className="flex items-center space-x-2">
             <Checkbox id="tables" checked={checkTablesChairs} onCheckedChange={(c) => setCheckTablesChairs(!!c)} />
             <label htmlFor="tables" className="text-sm font-medium">
               Tables and chairs arranged
             </label>
           </div>
+          </CheckField>
+          <CheckField check={check} name="lights" className="space-y-2">
           <div className="flex items-center space-x-2">
             <Checkbox id="lights" checked={checkLightsOff} onCheckedChange={(c) => setCheckLightsOff(!!c)} />
             <label htmlFor="lights" className="text-sm font-medium">
               Lights off
             </label>
           </div>
+          </CheckField>
+          <CheckField check={check} name="office" className="space-y-2">
           <div className="flex items-center space-x-2">
             <Checkbox id="office" checked={checkOfficeDoor} onCheckedChange={(c) => setCheckOfficeDoor(!!c)} />
             <label htmlFor="office" className="text-sm font-medium">
               Office door locked
             </label>
           </div>
+          </CheckField>
+          <CheckField check={check} name="frontdoor" className="space-y-2">
           <div className="flex items-center space-x-2">
             <Checkbox id="frontdoor" checked={checkFrontDoor} onCheckedChange={(c) => setCheckFrontDoor(!!c)} />
             <label htmlFor="frontdoor" className="text-sm font-medium">
               Front door locked
             </label>
           </div>
+          </CheckField>
+          <CheckField check={check} name="deep" className="space-y-2">
           <div className="flex items-center space-x-2">
             <Checkbox id="deep" checked={checkDeepCleaning} onCheckedChange={(c) => setCheckDeepCleaning(!!c)} />
             <label htmlFor="deep" className="text-sm font-medium">
               Deep cleaning done (if applicable)
             </label>
           </div>
+          </CheckField>
         </CardContent>
       </Card>
 
@@ -432,6 +470,7 @@ function StandaloneCleaningReportFormBody() {
         </CardHeader>
         <CardContent className="space-y-6">
           {/* Main Area (REQUIRED) */}
+          <CheckField check={check} name="mainAreaMedia">
           <div>
             <Label className="text-base font-semibold">Main Area (REQUIRED) *</Label>
             <p className="text-xs text-muted-foreground mb-2">Minimum 1 photo</p>
@@ -459,6 +498,7 @@ function StandaloneCleaningReportFormBody() {
             />
             {uploading === 'main_area' && <p className="text-xs text-muted-foreground mt-1">Uploading...</p>}
           </div>
+          </CheckField>
 
           {/* Other optional media sections */}
           <div>
@@ -608,12 +648,14 @@ function StandaloneCleaningReportFormBody() {
             </label>
           </div>
           {issuesFound && (
+            <CheckField check={check} name="issuesNotes">
             <Textarea
               placeholder="Describe the issues found..."
               value={issuesNotes}
               onChange={(e) => setIssuesNotes(e.target.value)}
               rows={4}
             />
+            </CheckField>
           )}
         </CardContent>
       </Card>
@@ -631,12 +673,14 @@ function StandaloneCleaningReportFormBody() {
             </label>
           </div>
           {damageFound && (
+            <CheckField check={check} name="damageDescription">
             <Textarea
               placeholder="Describe the damage found..."
               value={damageDescription}
               onChange={(e) => setDamageDescription(e.target.value)}
               rows={4}
             />
+            </CheckField>
           )}
         </CardContent>
       </Card>
@@ -658,7 +702,7 @@ function StandaloneCleaningReportFormBody() {
             </label>
           </div>
           {inventoryUpdateNeeded && (
-            <div className="space-y-2">
+            <CheckField check={check} name="inventoryItems" className="space-y-2">
               {inventoryItems.map((item, idx) => (
                 <div key={idx} className="flex gap-2">
                   <Input
@@ -685,12 +729,13 @@ function StandaloneCleaningReportFormBody() {
               <Button variant="outline" size="sm" onClick={addInventoryItem}>
                 Add Item
               </Button>
-            </div>
+            </CheckField>
           )}
         </CardContent>
       </Card>
 
       {/* Submit Button */}
+      <CheckSummary check={check} />
       <div className="flex justify-end gap-4">
         <Button variant="outline" asChild>
           <Link to="/staff/standalone">Cancel</Link>

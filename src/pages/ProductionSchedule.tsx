@@ -21,10 +21,11 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, EMAIL_REGEX } from "@/lib/utils";
 import MomentCard from "@/components/production/MomentCard";
 import {
   formatClock,
+  isValidLink,
   LIGHTING_META,
   MAX_MOMENTS,
   moveMoment,
@@ -39,6 +40,7 @@ import {
   type ScheduleData,
   type SchedulePayload,
 } from "@/lib/productionSchedule";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -118,10 +120,33 @@ export default function ProductionSchedule() {
   const dataRef = useRef<ScheduleData | null>(null);
   dataRef.current = data;
 
+  // check feature
+  const check = useCheckFeature(
+    data
+      ? [
+          { name: "moments", ok: data.items.length > 0 && data.items.length <= MAX_MOMENTS, label: "moments", message: "Please add at least one moment." },
+          ...data.items.flatMap((moment) => [
+            { name: `moment-${moment.id}-title`, ok: !!moment.title.trim() && moment.title.length <= 200, label: "moment description", message: "Please add a short description." },
+            { name: `moment-${moment.id}-link`, ok: !moment.link || isValidLink(moment.link), label: "moment link", message: "Please enter a link that starts with http:// or https://." },
+          ]),
+          { name: "audio", ok: data.audio_needed !== null, label: "sound choice", message: "Please choose whether you need sound." },
+          { name: "lighting", ok: data.lighting_preset !== "custom" || !!data.lighting_notes.trim(), label: "custom lighting", message: "Please describe the custom lighting you want." },
+        ]
+      : [
+          {
+            name: "lookup",
+            ok: !!reservation.trim() || (!!email.trim() && EMAIL_REGEX.test(email.trim())),
+            label: "reservation number or email",
+            message: email.trim() ? "Please enter a valid email address." : "Please enter your reservation number or email address.",
+          },
+        ],
+  );
+
   const token = payload?.token ?? null;
   const editable = !!payload?.editable;
 
   const loadPayload = (p: SchedulePayload) => {
+    check.reset();
     setPayload(p);
     setData(toData(p));
     dirty.current = false;
@@ -160,6 +185,8 @@ export default function ProductionSchedule() {
 
   const handleLookup = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (opening) return;
+    if (!check.run()) return;
     setLookupError(null);
     if (!reservation.trim() && !email.trim()) {
       setLookupError("Please enter your reservation number or email address.");
@@ -237,6 +264,8 @@ export default function ProductionSchedule() {
   }, [uploadsBusy]);
 
   const handleSubmit = async () => {
+    if (submitting || uploadsBusy > 0) return;
+    if (!check.run()) return;
     if (!token || !data) return;
     const problems = scheduleProblems(data);
     if (problems.length) {
@@ -285,7 +314,8 @@ export default function ProductionSchedule() {
                 <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
               </div>
             ) : (
-              <form onSubmit={handleLookup} className="space-y-4">
+              <form noValidate onSubmit={handleLookup} className="space-y-4">
+                <CheckField check={check} name="lookup" className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="reservation">Reservation Number</Label>
                   <Input
@@ -315,6 +345,7 @@ export default function ProductionSchedule() {
                     disabled={opening}
                   />
                 </div>
+                </CheckField>
                 {lookupError && (
                   <Alert variant="destructive">
                     <AlertDescription>{lookupError}</AlertDescription>
@@ -443,6 +474,7 @@ export default function ProductionSchedule() {
         </div>
 
         {/* 1. Moments */}
+        <CheckField check={check} name="moments" className="space-y-3">
         <section className="space-y-3">
           <div className="flex items-end justify-between gap-3">
             <div>
@@ -478,6 +510,7 @@ export default function ProductionSchedule() {
               onMove={(dir) => updateWith((prev) => ({ ...prev, items: moveMoment(prev.items, prev.items.findIndex((x) => x.id === m.id), dir) }))}
               onRemove={() => updateWith((prev) => ({ ...prev, items: prev.items.filter((x) => x.id !== m.id) }))}
               onUploadingChange={(busy) => setUploadsBusy((n) => Math.max(0, n + (busy ? 1 : -1)))}
+              check={check}
             />
           ))}
 
@@ -492,6 +525,7 @@ export default function ProductionSchedule() {
             </Button>
           )}
         </section>
+        </CheckField>
 
         {/* 2. Room setup */}
         <section className="space-y-3">
@@ -500,7 +534,7 @@ export default function ProductionSchedule() {
             <h2 className="text-xl font-bold">Sound & lighting</h2>
           </div>
           <div className="space-y-6 rounded-2xl border bg-card p-4 sm:p-5">
-            <div className="space-y-2">
+            <CheckField check={check} name="audio" className="space-y-2">
               <Label>Do you need sound through the venue speakers?</Label>
               <p className="text-xs text-muted-foreground">Choose Yes if any video has sound or you want music played.</p>
               <div className="grid grid-cols-2 gap-2">
@@ -524,9 +558,9 @@ export default function ProductionSchedule() {
                   </button>
                 ))}
               </div>
-            </div>
+            </CheckField>
 
-            <div className="space-y-2">
+            <CheckField check={check} name="lighting" className="space-y-2">
               <Label>Room lighting during your event</Label>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {(Object.keys(LIGHTING_META) as LightingPreset[]).map((k) => (
@@ -555,7 +589,7 @@ export default function ProductionSchedule() {
                 maxLength={4000}
                 disabled={!editable}
               />
-            </div>
+            </CheckField>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
@@ -619,6 +653,7 @@ export default function ProductionSchedule() {
                   <AlertDescription>{saveError}</AlertDescription>
                 </Alert>
               )}
+              <CheckSummary check={check} />
               <Button type="button" size="lg" className="w-full" onClick={handleSubmit} disabled={submitting || uploadsBusy > 0}>
                 {submitting ? (
                   <>

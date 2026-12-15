@@ -191,7 +191,7 @@ describe("BookingDetail Staff tab: Add New Assignment roles", () => {
     await user.click(f.getByRole("button", { name: "Cleaning" }));
     await user.click(f.getByRole("button", { name: /Add Staff/ }));
     expect(createMock).not.toHaveBeenCalled();
-    expect(toastMock).toHaveBeenCalledWith(expect.objectContaining({ title: "Cleaning Type required for a Cleaning assignment" }));
+    expect(screen.getByText("Please choose a cleaning type.")).toBeInTheDocument();
     await user.click(f.getByRole("button", { name: /Regular Cleaning/ }));
     await user.click(f.getByRole("button", { name: /Add Staff/ }));
     await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));

@@ -13,6 +13,7 @@ import { useSetProductionReview } from "@/hooks/useStaffData";
 import { errorText } from "@/lib/staffPortal";
 import {
   REVIEW_REASON_MAX,
+  REVIEW_COST_MAX,
   SURVEY_QUESTIONS,
   answerText,
   blankQuestions,
@@ -23,6 +24,7 @@ import {
   type ProductionSurvey,
   type SurveyLang,
 } from "@/lib/productionSurvey";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 const T = {
   title: { en: "Live Workshop production survey", es: "Cuestionario de producción (Live Workshop)" },
@@ -98,17 +100,36 @@ function ReviewForm({
   const [decision, setDecision] = useState<ProductionDecision | "">(initial?.decision ?? "");
   const [cost, setCost] = useState(initial?.cost_per_hour != null ? String(initial.cost_per_hour) : "");
   const [reason, setReason] = useState(initial?.reason ?? "");
-  const [error, setError] = useState<string | null>(null);
   const setReview = useSetProductionReview();
   const { toast } = useToast();
 
+  // check feature
+  const check = useCheckFeature([
+    {
+      name: "decision",
+      ok: decision === "can_do" || decision === "cannot_do",
+      label: tr("reviewTitle", lang),
+      message: lang === "es" ? "Elija si se puede o no se puede." : "Please choose can do or can't do.",
+    },
+    {
+      name: "cost",
+      ok: decision !== "can_do" || (!!cost.trim() && Number.isFinite(Number(cost)) && Number(cost) >= 0 && Number(cost) <= REVIEW_COST_MAX),
+      label: tr("costPerHour", lang),
+      message: lang === "es" ? `Escriba un costo entre 0 y ${REVIEW_COST_MAX}.` : `Please enter a cost from 0 to ${REVIEW_COST_MAX}.`,
+    },
+    {
+      name: "reason",
+      ok: decision !== "cannot_do" || !!reason.trim(),
+      label: tr("reason", lang),
+      message: lang === "es" ? "Escriba por qué no se puede." : "Please say why it can't be done.",
+    },
+  ]);
+
   const submit = async () => {
+    if (setReview.isPending) return;
+    if (!check.run()) return;
     const problem = reviewError({ decision, reason, costPerHour: cost }, lang);
-    if (problem) {
-      setError(problem);
-      return;
-    }
-    setError(null);
+    if (problem) return;
     try {
       await setReview.mutateAsync({
         bookingId,
@@ -125,6 +146,7 @@ function ReviewForm({
 
   return (
     <div className="space-y-3 rounded-md border p-3">
+      <CheckField check={check} name="decision">
       <RadioGroup
         value={decision}
         onValueChange={(v) => setDecision(v as ProductionDecision)}
@@ -140,9 +162,10 @@ function ReviewForm({
           <Label htmlFor={`pr-cannot-${bookingId}`}>{tr("cannotDo", lang)}</Label>
         </div>
       </RadioGroup>
+      </CheckField>
 
       {decision === "can_do" && (
-        <div className="space-y-1">
+        <CheckField check={check} name="cost" className="space-y-1">
           <Label htmlFor={`pr-cost-${bookingId}`}>{tr("costPerHour", lang)}</Label>
           <Input
             id={`pr-cost-${bookingId}`}
@@ -154,11 +177,11 @@ function ReviewForm({
             value={cost}
             onChange={(e) => setCost(e.target.value)}
           />
-        </div>
+        </CheckField>
       )}
 
       {decision !== "" && (
-        <div className="space-y-1">
+        <CheckField check={check} name="reason" className="space-y-1">
           <Label htmlFor={`pr-reason-${bookingId}`}>
             {decision === "cannot_do" ? tr("reason", lang) : tr("notes", lang)}
           </Label>
@@ -169,15 +192,10 @@ function ReviewForm({
             value={reason}
             onChange={(e) => setReason(e.target.value)}
           />
-        </div>
+        </CheckField>
       )}
 
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-
+      <CheckSummary check={check} lang={lang} />
       <div className="flex gap-2">
         <Button type="button" onClick={submit} disabled={setReview.isPending}>
           {tr("save", lang)}

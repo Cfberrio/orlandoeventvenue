@@ -66,6 +66,7 @@ function fillAndSubmit() {
   fireEvent.change(screen.getByLabelText(/email address/i), { target: { value: "Guest@Example.com" } });
   fireEvent.change(screen.getByLabelText(/mobile phone/i), { target: { value: "4075551212" } });
   fireEvent.change(screen.getByLabelText(/what date/i), { target: { value: "2027-03-10" } });
+  fireEvent.click(screen.getByRole("checkbox"));
   const form = screen.getByRole("button", { name: /send my kit/i }).closest("form");
   fireEvent.submit(form as HTMLFormElement);
 }

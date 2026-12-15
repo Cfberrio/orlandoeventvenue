@@ -17,6 +17,7 @@ import {
   useUpdateInventoryProduct,
   InventoryProduct,
 } from "@/hooks/useInventoryData";
+import { CheckField, useCheckFeature } from "@/lib/check-feature";
 
 interface ProductDialogProps {
   open: boolean;
@@ -36,7 +37,13 @@ export function ProductDialog({ open, onOpenChange, product }: ProductDialogProp
 
   const isEditing = !!product;
 
+  // check feature
+  const check = useCheckFeature([
+    { name: "name", ok: !!name.trim(), label: "product name", message: "Please enter a product name." },
+  ]);
+
   useEffect(() => {
+    if (open) check.reset();
     if (product) {
       setName(product.name);
       setUnit(product.unit);
@@ -48,13 +55,14 @@ export function ProductDialog({ open, onOpenChange, product }: ProductDialogProp
       setDefaultMinLevel(1);
       setShowAdvanced(false);
     }
-  }, [product, open]);
+  }, [product, open, check.reset]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (createProduct.isPending || updateProduct.isPending) return;
+    if (!check.run()) return;
     
     if (!name.trim()) {
-      toast({ title: "Product name is required", variant: "destructive" });
       return;
     }
 
@@ -92,9 +100,9 @@ export function ProductDialog({ open, onOpenChange, product }: ProductDialogProp
               : "Add a new product type to track in your inventory. Just give it a name to start."}
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form noValidate onSubmit={handleSubmit} className="space-y-4">
           {/* Essential Field */}
-          <div className="space-y-2">
+          <CheckField check={check} name="name" className="space-y-2">
             <Label htmlFor="name">
               Product Name <span className="text-red-500">*</span>
             </Label>
@@ -106,7 +114,7 @@ export function ProductDialog({ open, onOpenChange, product }: ProductDialogProp
               className="text-lg"
               autoFocus
             />
-          </div>
+          </CheckField>
 
           {/* Advanced Options Toggle */}
           <Button

@@ -23,6 +23,7 @@ import {
   useInventoryLocations, 
   useInventoryStock 
 } from "@/hooks/useInventoryData";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 interface InventoryItem {
   product_id: string;
@@ -76,6 +77,16 @@ export default function CleaningReportForm() {
 
   const [uploading, setUploading] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // check feature
+  const check = useCheckFeature([
+    { name: "frontDoorMedia", ok: mediaFrontDoor.length > 0, label: "front door photo", message: "Please upload front door media." },
+    { name: "mainAreaMedia", ok: mediaMainArea.length > 0, label: "main area photo", message: "Please upload main area media." },
+    { name: "rackMedia", ok: mediaRack.length > 0, label: "tables and chairs photo", message: "Please upload tables and chairs rack media." },
+    { name: "bathroomMedia", ok: mediaBathrooms.length >= 2, label: "bathroom photos", message: "Please upload at least 2 bathroom photos." },
+    { name: "kitchenMedia", ok: mediaKitchen.length > 0, label: "kitchen photo", message: "Please upload kitchen media." },
+    { name: "deepCleaningMedia", ok: !checkDeepCleaning || mediaDeepCleaning.length > 0, label: "deep cleaning photo", message: "Please upload deep cleaning media." },
+  ]);
 
   // Load existing data
   useEffect(() => {
@@ -171,11 +182,10 @@ export default function CleaningReportForm() {
   };
 
   const handleSubmit = async () => {
+    if (submitting) return;
+    if (!check.run()) return;
     const validationError = validateForm();
-    if (validationError) {
-      toast({ title: validationError, variant: "destructive" });
-      return;
-    }
+    if (validationError) return;
 
     setSubmitting(true);
     try {
@@ -351,6 +361,7 @@ export default function CleaningReportForm() {
       </Card>
 
       {/* Media Uploads */}
+      <CheckField check={check} name="frontDoorMedia">
       <MediaUploadSection
         title="Front Door Closed & Locked"
         description="Show the front door closed. The angle must clearly indicate it's locked (deadbolt/bar if visible)."
@@ -362,7 +373,9 @@ export default function CleaningReportForm() {
         onRemove={(i) => removeMedia(setMediaFrontDoor, i)}
         required
       />
+      </CheckField>
 
+      <CheckField check={check} name="mainAreaMedia">
       <MediaUploadSection
         title="Main Event Area: Stage, Screen, All Cleared"
         description="Show the stage and screen. Show the entire main area clean, with no trash, no items on tables, and the floor clean."
@@ -374,7 +387,9 @@ export default function CleaningReportForm() {
         onRemove={(i) => removeMedia(setMediaMainArea, i)}
         required
       />
+      </CheckField>
 
+      <CheckField check={check} name="rackMedia">
       <MediaUploadSection
         title="Tables & Chairs on the Rack"
         description="Show tables and chairs properly stacked on the rack. Include the rack space area clean."
@@ -386,7 +401,9 @@ export default function CleaningReportForm() {
         onRemove={(i) => removeMedia(setMediaRack, i)}
         required
       />
+      </CheckField>
 
+      <CheckField check={check} name="bathroomMedia">
       <MediaUploadSection
         title="Bathrooms (Both): After Cleaning"
         description="Show both bathrooms clean. Show floor, toilet, sink areas clearly."
@@ -399,7 +416,9 @@ export default function CleaningReportForm() {
         required
         minRequired={2}
       />
+      </CheckField>
 
+      <CheckField check={check} name="kitchenMedia">
       <MediaUploadSection
         title="Kitchen: Trash Removed + Cans Set Up"
         description="All trash bags must be gone from the kitchen and event areas. Show the two trash cans with: Current bag installed, One extra bag folded under the current bag."
@@ -411,7 +430,9 @@ export default function CleaningReportForm() {
         onRemove={(i) => removeMedia(setMediaKitchen, i)}
         required
       />
+      </CheckField>
 
+      <CheckField check={check} name="deepCleaningMedia">
       <MediaUploadSection
         title="Deep Cleaning (Only if applicable)"
         description="If deep cleaning was performed, upload additional images of: Frames / wall decor cleaned, Chair rack space cleaned, Table storage clean, Any special detailed areas cleaned"
@@ -423,6 +444,7 @@ export default function CleaningReportForm() {
         onRemove={(i) => removeMedia(setMediaDeepCleaning, i)}
         required={checkDeepCleaning}
       />
+      </CheckField>
 
       {/* Checklist */}
       <Card>
@@ -643,6 +665,7 @@ export default function CleaningReportForm() {
       </Card>
 
       {/* Submit */}
+      <CheckSummary check={check} />
       <div className="flex justify-end gap-4">
         <Button variant="outline" asChild>
           <Link to={`/staff/bookings/${id}`}>Cancel</Link>

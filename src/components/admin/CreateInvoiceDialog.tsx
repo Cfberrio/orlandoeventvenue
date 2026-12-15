@@ -39,6 +39,7 @@ import {
   modeForAchToggle,
   type PaymentMethodMode,
 } from "@/lib/invoicePaymentMethod";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 export interface InvoiceInitialData {
   title: string;
@@ -277,70 +278,79 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
   const totalWithFee = netAmount + processingFee;
   const achFeeAmount = achFee(netAmount);
   const totalWithAch = Math.round((netAmount + achFeeAmount) * 100) / 100;
+  const cc = parseCcInput(ccInput, customerEmail);
+  const chargeIds = validItems.map((i) => i.chargeId).filter((id): id is string => !!id);
+
+  // check feature
+  const check = useCheckFeature([
+    { name: "title", ok: !!title.trim(), label: "invoice title", message: "Please enter an invoice title." },
+    {
+      name: "lineItems",
+      ok: validItems.length > 0 && orphanAmountRows.length === 0 && subtotal > 0,
+      label: "invoice items",
+      message: validItems.length === 0
+        ? "Please add at least one item with a name and amount."
+        : orphanAmountRows.length > 0
+        ? "Please add a name for every item with an amount."
+        : "Please enter an item amount greater than $0.",
+    },
+    { name: "netAmount", ok: netAmount >= MIN_INVOICE_NET, label: "invoice total", message: `Please keep the total after discount at $${MIN_INVOICE_NET.toFixed(2)} or more.` },
+    { name: "customerEmail", ok: !!customerEmail.trim() && customerEmail.includes("@"), label: "customer email", message: "Please enter a valid customer email address." },
+    {
+      name: "cc",
+      ok: cc.invalid.length === 0 && cc.emails.length <= MAX_CC,
+      label: "CC addresses",
+      message: cc.invalid.length > 0 ? "Please enter valid CC email addresses." : `Please enter no more than ${MAX_CC} CC addresses.`,
+    },
+    { name: "recurringCharges", ok: !isRecurring || chargeIds.length === 0, label: "recurring invoice setting", message: "Please remove extra-charge items or turn off recurring invoices." },
+    { name: "frequency", ok: !isRecurring || intervalDays >= 1, label: "recurring frequency", message: "Please enter a recurring frequency of at least 1 day." },
+  ]);
+
+  useEffect(() => {
+    if (open) check.reset();
+  }, [open, check.reset]);
 
   const handleSubmit = async () => {
+    if (loading) return;
+    if (!check.run()) return;
     if (!title.trim()) {
-      toast({ title: "Title is required", variant: "destructive" });
       return;
     }
 
     if (validItems.length === 0) {
-      toast({ title: "Add at least one item with a name and amount", variant: "destructive" });
       return;
     }
 
     if (orphanAmountRows.length > 0) {
-      toast({
-        title: "Every item with an amount needs a name",
-        description: "Unnamed items are not billed and would be dropped from the invoice.",
-        variant: "destructive",
-      });
       return;
     }
 
     if (subtotal <= 0) {
-      toast({ title: "Subtotal must be greater than $0", variant: "destructive" });
       return;
     }
 
     if (netAmount < MIN_INVOICE_NET) {
-      toast({
-        title: `Total after discount must be at least $${MIN_INVOICE_NET.toFixed(2)}`,
-        description: "Stripe cannot charge less than that.",
-        variant: "destructive",
-      });
       return;
     }
 
     if (!customerEmail.trim() || !customerEmail.includes("@")) {
-      toast({ title: "Enter a valid email address", variant: "destructive" });
       return;
     }
 
-    const cc = parseCcInput(ccInput, customerEmail);
     if (cc.invalid.length > 0) {
-      toast({ title: `Not an email address: ${cc.invalid.join(", ")}`, variant: "destructive" });
       return;
     }
     if (cc.emails.length > MAX_CC) {
-      toast({ title: `At most ${MAX_CC} CC addresses`, variant: "destructive" });
       return;
     }
 
     // Each month's invoice copies the parent's lines, so an extra charge on a
     // recurring invoice would be billed again every month.
-    const chargeIds = validItems.map((i) => i.chargeId).filter((id): id is string => !!id);
     if (isRecurring && chargeIds.length > 0) {
-      toast({
-        title: "Extra charges can't go on a recurring invoice",
-        description: "Send them on a one-time invoice, or remove those lines.",
-        variant: "destructive",
-      });
       return;
     }
 
     if (isRecurring && intervalDays < 1) {
-      toast({ title: "Recurring frequency must be at least 1 day", variant: "destructive" });
       return;
     }
 
@@ -428,6 +438,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
           )} at 3:00 PM ET, then on ${sendDayPhrase(sendDay)} of every month.`,
         });
         resetForm();
+        check.reset();
         onSuccess();
         return;
       }
@@ -500,6 +511,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
       });
 
       resetForm();
+      check.reset();
       onSuccess();
     } catch (err: unknown) {
       console.error("Error creating invoice:", err);
@@ -526,7 +538,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
         </DialogHeader>
 
         <div className="space-y-4 py-4">
-          <div className="space-y-2">
+          <CheckField check={check} name="title" className="space-y-2">
             <Label htmlFor="invoice-title">Invoice Title *</Label>
             <Input
               id="invoice-title"
@@ -535,7 +547,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
               onChange={(e) => setTitle(e.target.value)}
               disabled={loading}
             />
-          </div>
+          </CheckField>
 
           <div className="space-y-2">
             <Label htmlFor="invoice-desc">Notes</Label>
@@ -550,10 +562,11 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
           </div>
 
           <div className="space-y-3">
-            <Label>Items *</Label>
-            <div className="space-y-2">
-              {lineItems.map((item, index) => (
-                <div key={index} className="flex items-center gap-2">
+            <CheckField check={check} name="lineItems" className="space-y-3">
+              <Label>Items *</Label>
+              <div className="space-y-2">
+                {lineItems.map((item, index) => (
+                  <div key={index} className="flex items-center gap-2">
                   <Input
                     placeholder="Service name"
                     value={item.label}
@@ -589,10 +602,10 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
                   >
                     <X className="h-4 w-4" />
                   </Button>
-                </div>
-              ))}
-            </div>
-            <div className="flex flex-wrap gap-2">
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 variant="outline"
@@ -616,9 +629,10 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
                   {preset.label} ${preset.amount.toFixed(2)}
                 </Button>
               ))}
-            </div>
+              </div>
+            </CheckField>
 
-            <div className="pt-3 border-t space-y-3">
+            <CheckField check={check} name="netAmount" className="pt-3 border-t space-y-3">
               <div className="flex items-center gap-2">
                 <Label htmlFor="invoice-discount" className="text-sm text-muted-foreground shrink-0">
                   Discount
@@ -736,7 +750,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
                   </div>
                 )}
               </div>
-            </div>
+            </CheckField>
           </div>
 
           <div className="space-y-2">
@@ -761,7 +775,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
             </p>
           </div>
 
-          <div className="space-y-2">
+          <CheckField check={check} name="customerEmail" className="space-y-2">
             <Label htmlFor="invoice-email">Customer Email *</Label>
             <Input
               id="invoice-email"
@@ -771,9 +785,9 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
               onChange={(e) => setCustomerEmail(e.target.value)}
               disabled={loading}
             />
-          </div>
+          </CheckField>
 
-          <div className="space-y-2">
+          <CheckField check={check} name="cc" className="space-y-2">
             <Label htmlFor="invoice-cc">CC</Label>
             <Input
               id="invoice-cc"
@@ -785,7 +799,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
             <p className="text-xs text-muted-foreground">
               Copied on the same email with the same pay link. Up to {MAX_CC}.
             </p>
-          </div>
+          </CheckField>
 
           <div className="space-y-2">
             <Label htmlFor="invoice-name">Customer Name</Label>
@@ -800,6 +814,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
 
           {/* Recurring invoice section */}
           <div className="border-t pt-4 space-y-3">
+            <CheckField check={check} name="recurringCharges">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <RefreshCw className="h-4 w-4 text-muted-foreground" />
@@ -814,6 +829,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
                 disabled={loading}
               />
             </div>
+            </CheckField>
 
             {isRecurring && (
               <div className="space-y-3 pl-6 border-l-2 border-amber-200">
@@ -836,6 +852,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
                 </div>
 
                 {frequencyPreset === "custom" && (
+                  <CheckField check={check} name="frequency">
                   <div className="flex items-center gap-2">
                     <span className="text-sm text-muted-foreground">Every</span>
                     <Input
@@ -850,6 +867,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
                     />
                     <span className="text-sm text-muted-foreground">days</span>
                   </div>
+                  </CheckField>
                 )}
 
                 {isMonthly && (
@@ -904,6 +922,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
           </div>
         </div>
 
+        <CheckSummary check={check} />
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
             Cancel

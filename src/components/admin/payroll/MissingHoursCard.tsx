@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { assignmentRoleLabel } from "@/lib/staffingRoles";
+import { CheckField, useCheckFeature } from "@/lib/check-feature";
 
 interface MissingRow {
   assignment_id: string;
@@ -35,6 +36,72 @@ export function parseHours(raw: string): number | null {
   const n = Number(raw);
   if (raw.trim() === "" || !Number.isFinite(n) || n <= 0 || n > 24) return null;
   return Math.round(n * 100) / 100;
+}
+
+function MissingHoursRow({
+  row,
+  value,
+  saving,
+  onChange,
+  onSave,
+}: {
+  row: MissingRow;
+  value: string;
+  saving: boolean;
+  onChange: (value: string) => void;
+  onSave: () => void;
+}) {
+  // check feature
+  const check = useCheckFeature([
+    {
+      name: "hours",
+      ok: parseHours(value) != null,
+      label: "hours worked",
+      message: "Please enter the hours worked between 0 and 24.",
+    },
+  ]);
+
+  const save = () => {
+    if (saving) return;
+    if (!check.run()) return;
+    onSave();
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-3 border-b pb-3 last:border-0">
+      <div className="min-w-[220px] flex-1 text-sm">
+        <div className="font-medium">
+          {row.staff_name} · {assignmentRoleLabel(row.assignment_role)}
+        </div>
+        <div className="text-muted-foreground">
+          {row.booking_id ? (
+            <Link className="underline" to={`/admin/bookings/${row.booking_id}`}>
+              {row.reservation_number ?? "Booking"}
+            </Link>
+          ) : (
+            "Standalone"
+          )}
+          {row.event_date ? ` · ${row.event_date}` : ""} · ${Number(row.hourly_rate).toFixed(2)}/h
+        </div>
+      </div>
+      <CheckField check={check} name="hours">
+        <Input
+          className="w-24"
+          type="number"
+          min="0"
+          max="24"
+          step="0.25"
+          placeholder="Hours"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </CheckField>
+      <Button size="sm" onClick={save} disabled={saving}>
+        {saving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+        Save hours
+      </Button>
+    </div>
+  );
 }
 
 export default function MissingHoursCard({ onChanged }: { onChanged?: () => void }) {
@@ -69,10 +136,7 @@ export default function MissingHoursCard({ onChanged }: { onChanged?: () => void
 
   const save = async (row: MissingRow) => {
     const h = parseHours(hours[row.assignment_id] ?? "");
-    if (h == null) {
-      toast({ title: "Enter the hours worked (between 0 and 24)", variant: "destructive" });
-      return;
-    }
+    if (h == null) return;
     setSaving(row.assignment_id);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data, error } = await (supabase.rpc as any)("admin_set_assignment_hours", {
@@ -148,37 +212,14 @@ export default function MissingHoursCard({ onChanged }: { onChanged?: () => void
       </CardHeader>
       <CardContent className="space-y-3">
         {rows.map((row) => (
-          <div key={row.assignment_id} className="flex flex-wrap items-center gap-3 border-b pb-3 last:border-0">
-            <div className="min-w-[220px] flex-1 text-sm">
-              <div className="font-medium">
-                {row.staff_name} · {assignmentRoleLabel(row.assignment_role)}
-              </div>
-              <div className="text-muted-foreground">
-                {row.booking_id ? (
-                  <Link className="underline" to={`/admin/bookings/${row.booking_id}`}>
-                    {row.reservation_number ?? "Booking"}
-                  </Link>
-                ) : (
-                  "Standalone"
-                )}
-                {row.event_date ? ` · ${row.event_date}` : ""} · ${Number(row.hourly_rate).toFixed(2)}/h
-              </div>
-            </div>
-            <Input
-              className="w-24"
-              type="number"
-              min="0"
-              max="24"
-              step="0.25"
-              placeholder="Hours"
-              value={hours[row.assignment_id] ?? ""}
-              onChange={(e) => setHours((h) => ({ ...h, [row.assignment_id]: e.target.value }))}
-            />
-            <Button size="sm" onClick={() => save(row)} disabled={saving === row.assignment_id}>
-              {saving === row.assignment_id && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              Save hours
-            </Button>
-          </div>
+          <MissingHoursRow
+            key={row.assignment_id}
+            row={row}
+            value={hours[row.assignment_id] ?? ""}
+            saving={saving === row.assignment_id}
+            onChange={(value) => setHours((h) => ({ ...h, [row.assignment_id]: value }))}
+            onSave={() => save(row)}
+          />
         ))}
       </CardContent>
     </Card>

@@ -15,6 +15,7 @@ import { Loader2 } from "lucide-react";
 import { isServiceOffered, serviceDescription, serviceLabel } from "@/lib/serviceCatalog";
 import ProductionSurveyForm from "@/components/booking/ProductionSurveyForm";
 import { emptyProductionSurvey, isAcknowledged, normalizeProductionSurvey, type ProductionSurvey } from "@/lib/productionSurvey";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 interface AddOnsStepProps {
   data: Partial<BookingFormData>;
@@ -45,7 +46,6 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
   const [survey, setSurvey] = useState<ProductionSurvey>(
     () => normalizeProductionSurvey(data.productionSurvey) ?? emptyProductionSurvey(),
   );
-  const [surveyAckError, setSurveyAckError] = useState(false);
   // Get booking time constraints
   const getTimeConstraints = () => {
     if (data.bookingType === "daily") {
@@ -121,6 +121,7 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
+    shouldFocusError: false,
     defaultValues: {
       package: data.package || "none",
       packageStartTime: data.packageStartTime || "",
@@ -143,15 +144,25 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
   const bartenderEnd = form.watch("bartenderEndTime");
   const bartenderHours = Math.max(0, hoursBetween(bartenderStart, bartenderEnd));
   const offersBarSetup = isServiceOffered(catalog, "bar_setup");
+  const values = form.watch();
+  const parsed = formSchema.safeParse(values);
+  const issueFor = (name: string) => !parsed.success && parsed.error.issues.some((issue) => issue.path[0] === name);
+  const messageFor = (name: string) =>
+    parsed.success ? undefined : parsed.error.issues.find((issue) => issue.path[0] === name)?.message;
+
+  // check feature
+  const check = useCheckFeature([
+    { name: "packageStartTime", ok: selectedPackage === "none" || (!!values.packageStartTime && !issueFor("packageStartTime")), label: "package start time", message: "Please choose a package start time." },
+    { name: "packageEndTime", ok: selectedPackage === "none" || (!!values.packageEndTime && !issueFor("packageEndTime")), label: "package end time", message: values.packageEndTime ? messageFor("packageEndTime") ?? "Please choose valid package hours." : "Please choose a package end time." },
+    { name: "tableclothQuantity", ok: !tableclothsChecked || (Number(values.tableclothQuantity) >= 1 && Number(values.tableclothQuantity) <= 10), label: "tablecloth quantity", message: "Please enter between 1 and 10 tablecloths." },
+    { name: "tableclothColor", ok: !tableclothsChecked || !issueFor("tableclothColor"), label: "tablecloth color", message: "Please choose a tablecloth color." },
+    { name: "bartenderStartTime", ok: !alcoholServed || (!!bartenderStart && !issueFor("bartenderStartTime")), label: "bartender start time", message: messageFor("bartenderStartTime") ?? "Please choose a bartender start time." },
+    { name: "bartenderEndTime", ok: !alcoholServed || (!!bartenderEnd && !issueFor("bartenderEndTime")), label: "bartender end time", message: messageFor("bartenderEndTime") ?? "Please choose a bartender end time." },
+    { name: "surveyAcknowledgement", ok: selectedPackage !== "workshop" || isAcknowledged(survey), label: "production acknowledgement", message: "Please check this box to continue." },
+  ]);
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
     const isWorkshop = values.package === "workshop";
-    if (isWorkshop && !isAcknowledged(survey)) {
-      setSurveyAckError(true);
-      document.getElementById("production-survey-ack")?.scrollIntoView({ behavior: "smooth", block: "center" });
-      document.getElementById("ps-ack")?.focus({ preventScroll: true });
-      return;
-    }
     updateData({
       ...values,
       packageStartTime: values.package === "none" ? "" : values.packageStartTime,
@@ -164,6 +175,12 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
     onNext();
   };
 
+  const handleProceed = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!check.run()) return;
+    void form.handleSubmit(onSubmit)(e);
+  };
+
   if (pricingLoading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -174,7 +191,7 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
+      <form noValidate onSubmit={handleProceed} className="space-y-8">
         <div>
           <h2 className="text-2xl font-bold mb-4">Add-Ons & Packages</h2>
           <p className="text-muted-foreground mb-6">
@@ -235,6 +252,7 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
             </div>
             
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <CheckField check={check} name="packageStartTime">
               <FormField
                 control={form.control}
                 name="packageStartTime"
@@ -244,11 +262,12 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
                     <FormControl>
                       <Input type="time" {...field} />
                     </FormControl>
-                    <FormMessage />
                   </FormItem>
                 )}
               />
+              </CheckField>
               
+              <CheckField check={check} name="packageEndTime">
               <FormField
                 control={form.control}
                 name="packageEndTime"
@@ -258,10 +277,10 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
                     <FormControl>
                       <Input type="time" {...field} />
                     </FormControl>
-                    <FormMessage />
                   </FormItem>
                 )}
               />
+              </CheckField>
             </div>
           </div>
         )}
@@ -271,9 +290,8 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
             value={survey}
             onChange={(patch) => {
               setSurvey((prev) => ({ ...prev, ...patch }));
-              if (patch.acknowledgedAt) setSurveyAckError(false);
             }}
-            ackError={surveyAckError}
+            check={check}
           />
         )}
 
@@ -334,11 +352,12 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
           )}
 
           {offersTablecloths && tableclothsChecked && (
+            <CheckField check={check} name="tableclothQuantity" className="ml-9">
             <FormField
               control={form.control}
               name="tableclothQuantity"
               render={({ field }) => (
-                <FormItem className="ml-9">
+                <FormItem>
                   <FormLabel>Number of Tablecloths (max 10)</FormLabel>
                   <FormControl>
                     <Input
@@ -350,18 +369,19 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
                       {...field}
                     />
                   </FormControl>
-                  <FormMessage />
                 </FormItem>
               )}
             />
+            </CheckField>
           )}
 
           {offersTablecloths && tableclothsChecked && (
+            <CheckField check={check} name="tableclothColor" className="ml-9">
             <FormField
               control={form.control}
               name="tableclothColor"
               render={({ field }) => (
-                <FormItem className="ml-9">
+                <FormItem>
                   <FormLabel>Tablecloth color</FormLabel>
                   <FormControl>
                     <RadioGroup value={field.value} onValueChange={field.onChange} className="flex gap-6">
@@ -375,10 +395,10 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
                       ))}
                     </RadioGroup>
                   </FormControl>
-                  <FormMessage />
                 </FormItem>
               )}
             />
+            </CheckField>
           )}
 
           {/* Bar (2026-12 policy, 1dfqjx6yzpd): bring your own drinks; an OEV
@@ -408,6 +428,7 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
               <div className="border rounded-lg p-4 bg-accent/20 space-y-4">
                 <FormLabel className="font-semibold text-base">Bartender hours</FormLabel>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <CheckField check={check} name="bartenderStartTime">
                   <FormField
                     control={form.control}
                     name="bartenderStartTime"
@@ -417,10 +438,11 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
                         <FormControl>
                           <Input type="time" {...field} />
                         </FormControl>
-                        <FormMessage />
                       </FormItem>
                     )}
                   />
+                  </CheckField>
+                  <CheckField check={check} name="bartenderEndTime">
                   <FormField
                     control={form.control}
                     name="bartenderEndTime"
@@ -430,10 +452,10 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
                         <FormControl>
                           <Input type="time" {...field} />
                         </FormControl>
-                        <FormMessage />
                       </FormItem>
                     )}
                   />
+                  </CheckField>
                 </div>
                 {bartenderHours > 0 && (
                   <div className="text-sm text-muted-foreground">
@@ -470,6 +492,7 @@ const AddOnsStep = ({ data, updateData, onNext, onBack }: AddOnsStepProps) => {
           </div>
         </div>
 
+        <CheckSummary check={check} />
         <div className="flex justify-between pt-4">
           <Button type="button" variant="outline" onClick={onBack}>
             Back

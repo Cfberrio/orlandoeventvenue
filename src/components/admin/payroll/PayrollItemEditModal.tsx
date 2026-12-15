@@ -26,6 +26,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Badge } from "@/components/ui/badge";
 import PayOverridePanel from "./PayOverridePanel";
 import { payModeOf } from "@/lib/payOverride";
+import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 interface PayrollItemEditModalProps {
   isOpen: boolean;
@@ -64,6 +65,20 @@ export default function PayrollItemEditModal({
     amount: "",
     description: "",
   });
+
+  // check feature
+  const bonusCheck = useCheckFeature([
+    { name: "bonus-amount", ok: Number.isFinite(parseFloat(bonusForm.amount)) && parseFloat(bonusForm.amount) > 0, label: "bonus amount", message: "Please enter a bonus amount greater than 0." },
+    { name: "bonus-description", ok: !!bonusForm.description.trim(), label: "bonus description", message: "Please enter a bonus description." },
+  ]);
+
+  // check feature
+  const deductionCheck = useCheckFeature([
+    { name: "deduction-amount", ok: Number.isFinite(parseFloat(deductionForm.amount)) && parseFloat(deductionForm.amount) > 0, label: "deduction amount", message: "Please enter a deduction amount greater than 0." },
+    { name: "deduction-description", ok: !!deductionForm.description.trim(), label: "deduction description", message: "Please enter a deduction description." },
+  ]);
+  const resetBonusCheck = bonusCheck.reset;
+  const resetDeductionCheck = deductionCheck.reset;
 
   // Load full assignment data by assignment_id (exact match, no reverse-lookup)
   useEffect(() => {
@@ -110,7 +125,13 @@ export default function PayrollItemEditModal({
     }
   }, [isOpen, item]);
 
+  useEffect(() => {
+    resetBonusCheck();
+    resetDeductionCheck();
+  }, [isOpen, activeTab, resetBonusCheck, resetDeductionCheck]);
+
   const handleEdit = async () => {
+    if (isSubmitting) return;
     if (!assignmentData) {
       toast({
         title: "Error",
@@ -178,24 +199,16 @@ export default function PayrollItemEditModal({
   };
 
   const handleAddBonus = async () => {
+    if (isSubmitting) return;
+    if (!bonusCheck.run()) return;
     if (!assignmentData) return;
 
     const amount = parseFloat(bonusForm.amount);
-    if (amount <= 0) {
-      toast({
-        title: "Validation Error",
-        description: "Bonus amount must be greater than 0",
-        variant: "destructive",
-      });
+    if (!Number.isFinite(amount) || amount <= 0) {
       return;
     }
 
     if (!bonusForm.description.trim()) {
-      toast({
-        title: "Validation Error",
-        description: "Please provide a description for the bonus",
-        variant: "destructive",
-      });
       return;
     }
 
@@ -222,6 +235,7 @@ export default function PayrollItemEditModal({
       });
 
       setBonusForm({ amount: "", description: "" });
+      bonusCheck.reset();
       onSuccess();
     } catch (error: any) {
       toast({
@@ -235,24 +249,16 @@ export default function PayrollItemEditModal({
   };
 
   const handleAddDeduction = async () => {
+    if (isSubmitting) return;
+    if (!deductionCheck.run()) return;
     if (!assignmentData) return;
 
     const amount = parseFloat(deductionForm.amount);
-    if (amount <= 0) {
-      toast({
-        title: "Validation Error",
-        description: "Deduction amount must be greater than 0",
-        variant: "destructive",
-      });
+    if (!Number.isFinite(amount) || amount <= 0) {
       return;
     }
 
     if (!deductionForm.description.trim()) {
-      toast({
-        title: "Validation Error",
-        description: "Please provide a description for the deduction",
-        variant: "destructive",
-      });
       return;
     }
 
@@ -278,6 +284,7 @@ export default function PayrollItemEditModal({
       });
 
       setDeductionForm({ amount: "", description: "" });
+      deductionCheck.reset();
       onSuccess();
     } catch (error: any) {
       toast({
@@ -397,7 +404,7 @@ export default function PayrollItemEditModal({
 
           {/* Bonus Tab */}
           <TabsContent value="bonus" className="space-y-4">
-            <div className="space-y-2">
+            <CheckField check={bonusCheck} name="bonus-amount" className="space-y-2">
               <Label htmlFor="bonus_amount">Bonus Amount</Label>
               <Input
                 id="bonus_amount"
@@ -408,9 +415,9 @@ export default function PayrollItemEditModal({
                 value={bonusForm.amount}
                 onChange={(e) => setBonusForm({ ...bonusForm, amount: e.target.value })}
               />
-            </div>
+            </CheckField>
 
-            <div className="space-y-2">
+            <CheckField check={bonusCheck} name="bonus-description" className="space-y-2">
               <Label htmlFor="bonus_description">Description</Label>
               <Textarea
                 id="bonus_description"
@@ -419,8 +426,9 @@ export default function PayrollItemEditModal({
                 onChange={(e) => setBonusForm({ ...bonusForm, description: e.target.value })}
                 rows={3}
               />
-            </div>
+            </CheckField>
 
+            <CheckSummary check={bonusCheck} />
             <DialogFooter>
               <Button variant="outline" onClick={onClose} disabled={isSubmitting}>
                 Cancel
@@ -434,7 +442,7 @@ export default function PayrollItemEditModal({
 
           {/* Deduction Tab */}
           <TabsContent value="deduction" className="space-y-4">
-            <div className="space-y-2">
+            <CheckField check={deductionCheck} name="deduction-amount" className="space-y-2">
               <Label htmlFor="deduction_amount">Deduction Amount</Label>
               <Input
                 id="deduction_amount"
@@ -445,9 +453,9 @@ export default function PayrollItemEditModal({
                 value={deductionForm.amount}
                 onChange={(e) => setDeductionForm({ ...deductionForm, amount: e.target.value })}
               />
-            </div>
+            </CheckField>
 
-            <div className="space-y-2">
+            <CheckField check={deductionCheck} name="deduction-description" className="space-y-2">
               <Label htmlFor="deduction_description">Description</Label>
               <Textarea
                 id="deduction_description"
@@ -456,8 +464,9 @@ export default function PayrollItemEditModal({
                 onChange={(e) => setDeductionForm({ ...deductionForm, description: e.target.value })}
                 rows={3}
               />
-            </div>
+            </CheckField>
 
+            <CheckSummary check={deductionCheck} />
             <DialogFooter>
               <Button variant="outline" onClick={onClose} disabled={isSubmitting}>
                 Cancel

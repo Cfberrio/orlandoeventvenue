@@ -12,6 +12,7 @@ import {
   type ProductionSurvey,
   type SurveyQuestion,
 } from "@/lib/productionSurvey";
+import { CheckField, type CheckFeature } from "@/lib/check-feature";
 
 /**
  * Live Workshop production survey, shown in the Add-Ons step only when the
@@ -22,12 +23,12 @@ import {
 export default function ProductionSurveyForm({
   value,
   onChange,
-  ackError,
+  check,
 }: {
   value: ProductionSurvey;
   /** Receives only the changed fields; the parent merges them (functional update, no stale state). */
   onChange: (patch: Partial<ProductionSurvey>) => void;
-  ackError: boolean;
+  check: CheckFeature;
 }) {
   const set = (patch: Partial<ProductionSurvey>) => onChange(patch);
 
@@ -112,29 +113,21 @@ export default function ProductionSurveyForm({
 
       {SURVEY_QUESTIONS.map(renderQuestion)}
 
-      <div
-        id="production-survey-ack"
-        className={`flex items-start gap-3 rounded-md border p-3 ${ackError ? "border-destructive" : ""}`}
-      >
+      <CheckField check={check} name="surveyAcknowledgement">
+      <div className="flex items-start gap-3 rounded-md border p-3">
         <Checkbox
           id="ps-ack"
           checked={!!value.acknowledgedAt}
           onCheckedChange={(c) => set({ acknowledgedAt: c === true ? new Date().toISOString() : null })}
-          aria-invalid={ackError}
-          aria-describedby={ackError ? "ps-ack-error" : undefined}
           className="mt-0.5"
         />
         <div>
           <Label htmlFor="ps-ack" className="cursor-pointer leading-snug">
             {SURVEY_ACK_TEXT}
           </Label>
-          {ackError && (
-            <p id="ps-ack-error" role="alert" className="mt-1 text-sm text-destructive">
-              Please check this box to continue.
-            </p>
-          )}
         </div>
       </div>
+      </CheckField>
     </section>
   );
 }
