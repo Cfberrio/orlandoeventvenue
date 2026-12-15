@@ -271,7 +271,7 @@ const BookingTypeStep = ({ data, updateData, onNext }: BookingTypeStepProps) => 
 
         <div className="flex justify-end pt-4">
           <Button type="submit" size="lg" disabled={timeConflict || isLoadingAvailability}>
-            Continue to Guests & Event
+            {isLoadingAvailability ? "Checking availability..." : "Continue to Guests & Event"}
           </Button>
         </div>
       </form>
