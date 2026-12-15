@@ -113,7 +113,6 @@ const BookingTypeStep = ({ data, updateData, onNext }: BookingTypeStepProps) => 
           </p>
         </div>
 
-        <CheckField check={check} name="date">
         <FormField
           control={form.control}
           name="bookingType"
@@ -155,8 +154,8 @@ const BookingTypeStep = ({ data, updateData, onNext }: BookingTypeStepProps) => 
             </FormItem>
           )}
         />
-        </CheckField>
 
+        <CheckField check={check} name="date">
         <FormField
           control={form.control}
           name="date"
@@ -203,10 +202,10 @@ const BookingTypeStep = ({ data, updateData, onNext }: BookingTypeStepProps) => 
                   )}
                 </PopoverContent>
               </Popover>
-              <FormMessage />
             </FormItem>
           )}
         />
+        </CheckField>
 
         {bookingType === "hourly" && (
           <>
