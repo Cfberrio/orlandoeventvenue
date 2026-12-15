@@ -586,6 +586,7 @@ export default function ProductionSchedule() {
                 ))}
               </div>
               <Textarea
+                data-check-focus=""
                 value={data.lighting_notes}
                 onChange={(e) => update({ ...data, lighting_notes: e.target.value })}
                 placeholder="Colors, accent lights, spotlight on the stage… (optional unless you chose Custom)"

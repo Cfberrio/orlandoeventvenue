@@ -68,6 +68,9 @@ const TYPING =
   'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="range"]):not([type="color"]), textarea, [contenteditable="true"]';
 const CONTROL = `${TYPING}, select, button, input:not([type="hidden"]), canvas, [tabindex]`;
 
+/** Put data-check-focus on the input to fill when a toggle comes before it. */
+const MARKED = "[data-check-focus]";
+
 export function missingRules(rules: readonly CheckRule[]): CheckRule[] {
   return rules.filter((rule) => !rule.ok);
 }
@@ -117,7 +120,8 @@ export function goToItem(item: HTMLElement): void {
   // scrollIntoView (not window.scrollTo) so it also works inside dialogs.
   item.scrollIntoView?.({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
 
-  const controls = [item, ...item.querySelectorAll<HTMLElement>(CONTROL)].filter(
+  const marked = item.querySelector<HTMLElement>(MARKED);
+  const controls = (marked ? [marked] : [item, ...item.querySelectorAll<HTMLElement>(CONTROL)]).filter(
     (el) => el.matches(CONTROL) && usable(el),
   );
   const invalidTyping = controls.find((el) => el.matches(TYPING));
@@ -152,6 +156,22 @@ export function goToItem(item: HTMLElement): void {
   }, 1500);
 }
 
+/**
+ * noValidate turns off the browser's own checks. These two no rule can see: a
+ * half-filled date or a number like "1e" reads as empty, and an optional email
+ * with a typo reads as filled. Returns the first such input of the form.
+ */
+function firstMistyped(items: readonly HTMLElement[]): HTMLInputElement | undefined {
+  const boxes = new Set(items.map((item) => item.closest("form") ?? item));
+  for (const box of boxes) {
+    for (const input of box.querySelectorAll<HTMLInputElement>("input")) {
+      if (input.disabled || input.readOnly || input.getClientRects().length === 0) continue;
+      if (input.validity?.badInput || input.validity?.typeMismatch) return input;
+    }
+  }
+  return undefined;
+}
+
 export function useCheckFeature(rules: readonly CheckRule[]): CheckFeature {
   const scope = useId();
   // Items that failed on the last tap. Only these show a message, so a field
@@ -163,7 +183,17 @@ export function useCheckFeature(rules: readonly CheckRule[]): CheckFeature {
   const run = useCallback(() => {
     const missing = missingRules(latest.current);
     setFlagged(missing.map((rule) => rule.name));
-    if (missing.length === 0) return true;
+    if (missing.length === 0) {
+      const own = [...document.querySelectorAll<HTMLElement>("[data-check-item]")].filter((el) =>
+        el.getAttribute("data-check-item")?.startsWith(scope),
+      );
+      const mistyped = firstMistyped(own);
+      if (!mistyped) return true;
+      goToItem(mistyped);
+      // The browser says what is wrong, in the phone's language.
+      mistyped.reportValidity();
+      return false;
+    }
     const wanted = new Set(missing.map((rule) => `${scope}${rule.name}`));
     // querySelectorAll returns page order, so the first match is the top one.
     // A form drawn twice (phone sheet + desktop column) has a hidden copy: skip it.
@@ -231,7 +261,7 @@ export function CheckField({
   const messageId = check.messageId(name);
   // Tie the message to the control for screen readers.
   useEffect(() => {
-    const control = ref.current?.querySelector<HTMLElement>(CONTROL);
+    const control = ref.current?.querySelector<HTMLElement>(MARKED) ?? ref.current?.querySelector<HTMLElement>(CONTROL);
     if (!control || !error) return;
     const describedBy = control.getAttribute("aria-describedby");
     const invalid = control.getAttribute("aria-invalid");

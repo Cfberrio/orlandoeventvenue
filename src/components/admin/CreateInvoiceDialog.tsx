@@ -665,6 +665,7 @@ export default function CreateInvoiceDialog({ open, onOpenChange, onSuccess, ini
                 </div>
                 <Input
                   id="invoice-discount"
+                  data-check-focus=""
                   type="number"
                   step="0.01"
                   min="0"
