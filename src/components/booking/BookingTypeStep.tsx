@@ -12,7 +12,16 @@ import { CalendarIcon, AlertCircle } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { BookingFormData } from "@/pages/Book";
-import { useBookedDates, isDateFullyBooked, isTimeRangeAvailable } from "@/hooks/useBookedDates";
+import {
+  useBookedDates,
+  useAvailabilityBlocksForCalendar,
+  useBlackoutDates,
+  isDateClosedForType,
+  isTimeRangeAvailable,
+  type AvailabilityBlock,
+  type BlackoutDate,
+  type BookedSlot,
+} from "@/hooks/useBookedDates";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { DAILY_WINDOW_LABEL } from "@/lib/dailyWindow";
@@ -39,6 +48,11 @@ const formSchema = z.object({
   path: ["endTime"],
 });
 
+// Stable empty defaults: a new [] each render would re-run the conflict effect.
+const NO_SLOTS: BookedSlot[] = [];
+const NO_BLOCKS: AvailabilityBlock[] = [];
+const NO_BLACKOUTS: BlackoutDate[] = [];
+
 interface BookingTypeStepProps {
   data: Partial<BookingFormData>;
   updateData: (data: Partial<BookingFormData>) => void;
@@ -46,7 +60,12 @@ interface BookingTypeStepProps {
 }
 
 const BookingTypeStep = ({ data, updateData, onNext }: BookingTypeStepProps) => {
-  const { data: bookedSlots = [], isLoading: isLoadingDates } = useBookedDates();
+  const { data: bookedSlots = NO_SLOTS, isLoading: isLoadingDates } = useBookedDates();
+  // Lease hours (D&R, FCG) and blackouts live outside bookings. Without them
+  // the guest only learned the date was taken at the payment step.
+  const { data: blocks = NO_BLOCKS, isLoading: isLoadingBlocks } = useAvailabilityBlocksForCalendar();
+  const { data: blackoutDates = NO_BLACKOUTS, isLoading: isLoadingBlackouts } = useBlackoutDates();
+  const isLoadingAvailability = isLoadingDates || isLoadingBlocks || isLoadingBlackouts;
   const { pricing: p } = usePricing();
   const [timeConflict, setTimeConflict] = useState(false);
   
@@ -68,8 +87,9 @@ const BookingTypeStep = ({ data, updateData, onNext }: BookingTypeStepProps) => 
   const issueFor = (name: string) => !parsed.success && parsed.error.issues.some((issue) => issue.path[0] === name);
 
   // check feature
+  const dayTaken = bookingType === "daily" && timeConflict;
   const check = useCheckFeature([
-    { name: "date", ok: !!selectedDate && !issueFor("date"), label: "event date", message: "Please choose an event date." },
+    { name: "date", ok: !!selectedDate && !issueFor("date") && !dayTaken, label: "event date", message: dayTaken ? "Please choose another date. This one is not available for a full day." : "Please choose an event date." },
     { name: "startTime", ok: bookingType !== "hourly" || (!!startTime && !issueFor("startTime")), label: "start time", message: "Please choose a start time." },
     { name: "endTime", ok: bookingType !== "hourly" || (!!endTime && !issueFor("endTime") && !timeConflict), label: "end time", message: timeConflict ? "Please choose an available time range." : "Please choose an end time at least 4 hours after the start time." },
   ]);
@@ -77,22 +97,30 @@ const BookingTypeStep = ({ data, updateData, onNext }: BookingTypeStepProps) => 
   // Check time availability when date or times change (for hourly bookings)
   useEffect(() => {
     if (bookingType === "hourly" && selectedDate && startTime && endTime) {
-      const isAvailable = isTimeRangeAvailable(selectedDate, startTime, endTime, bookedSlots);
+      const isAvailable = isTimeRangeAvailable(selectedDate, startTime, endTime, bookedSlots, blocks, blackoutDates);
       setTimeConflict(!isAvailable);
+    } else if (bookingType === "daily" && selectedDate) {
+      // The date may have been picked while "hourly" was selected.
+      setTimeConflict(isDateClosedForType(selectedDate, "daily", bookedSlots, blocks, blackoutDates));
     } else {
       setTimeConflict(false);
     }
-  }, [selectedDate, startTime, endTime, bookingType, bookedSlots]);
+  }, [selectedDate, startTime, endTime, bookingType, bookedSlots, blocks, blackoutDates]);
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
     // For hourly bookings, check time availability before proceeding
     if (values.bookingType === "hourly" && values.date && values.startTime && values.endTime) {
-      if (!isTimeRangeAvailable(values.date, values.startTime, values.endTime, bookedSlots)) {
+      if (!isTimeRangeAvailable(values.date, values.startTime, values.endTime, bookedSlots, blocks, blackoutDates)) {
         toast.error("Selected time range conflicts with an existing booking. Please choose different times.");
         return;
       }
     }
     
+    if (values.bookingType === "daily" && isDateClosedForType(values.date, "daily", bookedSlots, blocks, blackoutDates)) {
+      toast.error("This date is not available for a full day. Please choose another date.");
+      return;
+    }
+
     updateData(values);
     onNext();
   };
@@ -191,13 +219,12 @@ const BookingTypeStep = ({ data, updateData, onNext }: BookingTypeStepProps) => 
                       if (date < new Date(new Date().setHours(0, 0, 0, 0))) {
                         return true;
                       }
-                      // Disable dates with daily bookings (fully booked)
-                      return isDateFullyBooked(date, bookedSlots);
+                      return isDateClosedForType(date, bookingType, bookedSlots, blocks, blackoutDates);
                     }}
                     initialFocus
                     className="pointer-events-auto"
                   />
-                  {isLoadingDates && (
+                  {isLoadingAvailability && (
                     <p className="text-xs text-muted-foreground p-2">Loading availability...</p>
                   )}
                 </PopoverContent>
@@ -252,11 +279,20 @@ const BookingTypeStep = ({ data, updateData, onNext }: BookingTypeStepProps) => 
           </>
         )}
 
+        {bookingType === "daily" && timeConflict && (
+          <div className="flex items-center gap-2 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive">
+            <AlertCircle className="h-4 w-4 flex-shrink-0" />
+            <p className="text-sm">
+              This date is not available for a full day. Please choose another date.
+            </p>
+          </div>
+        )}
+
         <div className="flex justify-end pt-4">
           <div className="w-full sm:w-auto">
           <CheckSummary check={check} />
-          <Button type="submit" size="lg">
-            Continue to Guests & Event
+          <Button type="submit" size="lg" disabled={isLoadingAvailability}>
+            {isLoadingAvailability ? "Checking availability..." : "Continue to Guests & Event"}
           </Button>
           </div>
         </div>
