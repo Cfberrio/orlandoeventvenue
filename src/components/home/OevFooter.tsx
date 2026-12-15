@@ -1,6 +1,6 @@
 import { MapPin, Phone } from "lucide-react";
 import { Link } from "react-router-dom";
-import oevLogoFull from "@/assets/oev-logo-full.png";
+import oevLogoFull from "@/assets/oev-logo-full.webp";
 
 const OevFooter = () => (
   <footer className="oev-footer">
