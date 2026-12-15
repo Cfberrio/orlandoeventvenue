@@ -160,6 +160,31 @@ export const isDateFullyBooked = (
 };
 
 /**
+ * Whether a date can't be picked at all for this booking type on /book.
+ * Same rule create-checkout and useCreateBooking enforce:
+ * - hourly: only a full-day booking, a daily block or a blackout closes the
+ *   date. Hourly blocks (lease evenings, Sunday mornings) close just their
+ *   hours, checked by isTimeRangeAvailable().
+ * - daily: any booking or block that day closes it.
+ */
+export const isDateClosedForType = (
+  date: Date,
+  bookingType: "hourly" | "daily",
+  bookedSlots: BookedSlot[],
+  blocks: AvailabilityBlock[] = [],
+  blackoutDates: BlackoutDate[] = []
+): boolean => {
+  if (bookingType === "daily") {
+    return (
+      isDateFullyBooked(date, bookedSlots, blocks, blackoutDates) ||
+      bookedSlots.some((slot) => isSameDay(parseISO(slot.event_date), date))
+    );
+  }
+  const dailyBlocks = blocks.filter((b) => b.block_type === "daily");
+  return isDateFullyBooked(date, bookedSlots, dailyBlocks, blackoutDates);
+};
+
+/**
  * Get booked time ranges for a specific date (for hourly bookings)
  */
 export const getBookedTimesForDate = (
