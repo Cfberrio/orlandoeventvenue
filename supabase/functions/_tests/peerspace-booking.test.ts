@@ -114,6 +114,13 @@ describe("guest replies", () => {
       ["a@b.co, +57 300 555 0142", "a@b.co", "+57 300 555 0142"],
     ]) expect(extractContact(t as string), t as string).toEqual({ email, phone });
   });
+  it("does not take a date for a phone, nor swallow what follows it", () => {
+    expect(extractContact("Event is 03-22-2027 12pm, a@b.co")).toEqual({ email: "a@b.co", phone: null });
+    expect(extractContact("10-22-2027 1030 a@b.co").phone).toBeNull();
+    expect(extractContact("call 407-555-0142 50 guests a@b.co").phone).toBe("407-555-0142");
+    expect(extractContact("407-555-0142 or (407) 555 0142").phone).toBe("(407) 555 0142"); // same number twice
+    expect(extractContact("407-555-0142 or 321-555-0199").phone).toBeNull();
+  });
   it("does not guess", () => {
     expect(extractContact("We are 50 people on 3/22/2027 from 5:00 to 10:30, $426.80")).toEqual({ email: null, phone: null });
     expect(extractContact("a@b.co or c@d.co")).toEqual({ email: null, phone: null });
@@ -159,6 +166,8 @@ describe("what is due", () => {
     expect(dueMessage(row({ ps01ClaimedAt: ago(1) }), NOW)).toBeNull();
     expect(dueMessage(row({ ...welcomed(30), guestRepliedAt: ago(2) }), NOW)).toBeNull();
     expect(dueMessage(row({ ...welcomed(30), bookingId: "b1" }), NOW)).toBeNull();
+    expect(dueMessage(row({ guestRepliedAt: ago(1) }), NOW)).toBe("ps01"); // wrote before the welcome
+    expect(dueMessage(row({ ...welcomed(30), guestRepliedAt: ago(31) }), NOW)).toBe("ps02");
     expect(dueMessage(row({ cancelledAt: ago(1) }), NOW)).toBeNull();
     expect(dueMessage(row(), Date.parse("2027-03-22T21:00:00Z"))).toBeNull(); // 5 PM EDT, started
   });

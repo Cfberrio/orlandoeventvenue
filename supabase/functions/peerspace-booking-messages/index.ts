@@ -52,7 +52,9 @@ const corsHeaders = {
 const COMPOSIO_BASE = "https://backend.composio.dev/api/v3";
 const LOOKBACK_MS = 3 * 24 * 60 * 60 * 1000;
 const MAX_EMAILS_PER_RUN = 10;
-const MAX_EMAIL_ATTEMPTS = 5;
+// 5, 10, 20... minutes, up to 2 h apart: covers a Gmail outage of most of a day.
+const MAX_EMAIL_ATTEMPTS = 12;
+const retryDelayMs = (attempts: number) => Math.min(2 * 60, 5 * 2 ** (attempts - 1)) * 60 * 1000 - 60 * 1000;
 const MAX_SEND_ATTEMPTS = 3;
 const STALE_CLAIM_MS = 15 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 15_000;
@@ -99,6 +101,12 @@ async function composioRead(tool: "GMAIL_FETCH_EMAILS" | "GMAIL_FETCH_MESSAGE_BY
 }
 
 class SmtpTimeout extends Error {}
+
+/** Failures that can only happen before Gmail takes the message (no connection,
+ * login refused). Any other error may hide a delivery, so it is not resent. */
+const notDelivered = (e: unknown) =>
+  !(e instanceof SmtpTimeout) &&
+  /credentials not configured|connection refused|ECONNREFUSED|dns error|failed to lookup|\b(421|454|530|534|535)\b/i.test(errText(e));
 
 type Mail =
   | { to: string; subject: string; plain: string }
@@ -243,6 +251,16 @@ async function handleEmail(db: Db, c: Candidate): Promise<string> {
   if (c.kind === "message") {
     const who = nameKey(/^(.+?) sent you a new message$/i.exec(c.subject.trim())?.[1] ?? "");
     matches = (await openRows(db)).filter((r) => nameKey(r.guest_name) === who);
+    if (who && matches.length === 0) {
+      // Its booking email may still be waiting for a retry: do not lose this one.
+      const pending = must<Db[]>(
+        await db.from("peerspace_emails").select("subject").eq("kind", "booked").in("status", ["processing", "retry"]),
+        "check pending bookings",
+      );
+      if (pending.some((p) => nameKey((p.subject ?? "").split(" booked your space on ")[0]) === who)) {
+        throw new Error("waiting for this guest's booking email");
+      }
+    }
     if (!who || matches.length === 0) return "no open booking for this guest";
   }
 
@@ -265,6 +283,10 @@ async function handleEmail(db: Db, c: Candidate): Promise<string> {
       activity: b.activity, event_date: b.eventDate, start_time: b.startTime, end_time: b.endTime,
       guests: b.guests, payout: b.payout, reply_to: b.replyTo, booked_at: m?.messageTimestamp ?? nowIso(),
     });
+    if (error?.code === "23505" && error.message.includes("one_open_idx")) {
+      await sendOffice(buildReviewEmail(subject, "this guest already has a booking for the same date and time"));
+      return "office told: same booking twice";
+    }
     if (error?.code === "23505") return "booking already recorded";
     if (error) throw new Error(`save booking: ${error.message}`);
     return "booking recorded";
@@ -284,7 +306,7 @@ async function handleEmail(db: Db, c: Candidate): Promise<string> {
     const contact = extractContact(msg.text);
     must(
       await db.from("peerspace_bookings").update({
-        guest_replied_at: row.guest_replied_at ?? m?.messageTimestamp ?? nowIso(),
+        guest_replied_at: m?.messageTimestamp ?? nowIso(),
         contact_email: row.contact_email ?? contact.email,
         contact_phone: row.contact_phone ?? contact.phone,
       }).eq("id", row.id).select("id").single(),
@@ -308,7 +330,7 @@ async function handleEmail(db: Db, c: Candidate): Promise<string> {
     }
     await sendOffice(buildReviewEmail(
       subject,
-      `It is about a cancellation.${hit.length === 1 ? " Automatic messages to this guest are stopped." : ""} If the booking is in OEV, cancel it there too.`,
+      `It is about a cancellation.${hit.length === 1 ? " Automatic messages to this guest are stopped." : " We could not match it to a guest, so automatic messages are still on. Forward this to Cristian to stop them."} If the booking is in OEV, cancel it there too.`,
     ));
     return hit.length === 1 ? "cancelled, office told" : "office told: cancellation";
   }
@@ -329,7 +351,8 @@ async function ingest(db: Db) {
     const p = byId.get(c.id);
     if (!p) return true;
     const stale = p.status === "processing" && Date.now() - Date.parse(p.claimed_at) > STALE_CLAIM_MS;
-    return p.attempts < MAX_EMAIL_ATTEMPTS && (p.status === "retry" || stale);
+    const ready = p.status === "retry" && Date.now() - Date.parse(p.claimed_at) >= retryDelayMs(p.attempts);
+    return p.attempts < MAX_EMAIL_ATTEMPTS && (ready || stale);
   }).slice(0, MAX_EMAILS_PER_RUN);
 
   let read = 0;
@@ -405,9 +428,8 @@ async function sendToGuest(db: Db, row: Db, code: MessageCode): Promise<boolean>
     });
   } catch (e) {
     console.error(`[peerspace] ${code} for ${row.id} failed:`, errText(e));
-    // A timeout may still have been delivered: keep the claim, and the office
-    // is asked to check the thread. Anything else is retried a few times.
-    if (!(e instanceof SmtpTimeout) && row.send_attempts < MAX_SEND_ATTEMPTS) {
+    // In doubt, keep the claim: the office is asked to check the thread.
+    if (notDelivered(e) && row.send_attempts < MAX_SEND_ATTEMPTS) {
       must(await db.from("peerspace_bookings").update({ [claimed]: null }).eq("id", row.id).select("id"), `release ${code}`);
       row[claimed] = null;
     }
@@ -438,6 +460,7 @@ async function alertOffice(db: Db, row: Db): Promise<boolean> {
     return true;
   } catch (e) {
     console.error(`[peerspace] office alert for ${row.id} failed:`, errText(e));
+    if (e instanceof SmtpTimeout) return false; // may have arrived; tomorrow's reminder covers it
     must(
       await db.from("peerspace_bookings").update({ last_alert_at: row.last_alert_at, last_alert_reason: row.last_alert_reason })
         .eq("id", row.id).select("id"),

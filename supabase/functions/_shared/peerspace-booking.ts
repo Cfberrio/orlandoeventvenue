@@ -205,14 +205,12 @@ export function extractContact(text: string): { email: string | null; phone: str
   )].filter((e) => !/@(?:[a-z0-9-]+\.)*peerspace\.com$/.test(e));
   // We ask for "1. Best email / 2. Cell phone number", so drop those markers.
   const rest = text.replace(/\S+@\S+/g, " ").replace(/(?<!\S)[12][.)]\s*/g, " ");
-  const phones = [...new Set(
-    (rest.match(/(?<![\d$/])\+?\(?\d[\d().\- ]{7,18}\d(?![\d/])/g) ?? [])
-      .map((p) => p.trim())
-      .filter((p) => {
-        const d = p.replace(/\D/g, "");
-        return p.startsWith("+") ? d.length >= 8 && d.length <= 15 : d.length === 10 || (d.length === 11 && d[0] === "1");
-      }),
-  )];
+  // A US number by its real shape (area code and exchange start 2-9), so a date
+  // followed by an hour never passes; a foreign number only with its "+".
+  const US = /(?<![\d+])(?:\+?1[ .-]?)?\(?[2-9]\d{2}\)?[ .-]*[2-9]\d{2}[ .-]*\d{4}(?!\d)/g;
+  const FOREIGN = /\+(?!1)\d[\d().\- ]{6,18}\d/g;
+  const raw = [...(rest.match(FOREIGN) ?? []), ...(rest.replace(FOREIGN, " ").match(US) ?? [])];
+  const phones = [...new Map(raw.map((p) => [p.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, ""), p.trim()])).values()];
   // Two different emails or numbers: a person picks, we do not guess.
   return { email: emails.length === 1 ? emails[0] : null, phone: phones.length === 1 ? phones[0] : null };
 }
@@ -300,13 +298,18 @@ export function venueMs(date: string, hhmm: string): number {
   return guess + (guess - Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:00Z`));
 }
 
+/** The guest wrote back after the welcome (a question sent before it is not an answer to it). */
+function answered(r: ThreadRow): boolean {
+  return !!r.guestRepliedAt && !!r.ps01SentAt && Date.parse(r.guestRepliedAt) > Date.parse(r.ps01SentAt);
+}
+
 /** The guest message due now, if any. A claimed message is never sent again. */
 export function dueMessage(r: ThreadRow, nowMs: number): MessageCode | null {
   if (r.cancelledAt || venueMs(r.eventDate, r.startTime) <= nowMs) return null;
   if (r.contactEmail && r.contactPhone) return r.ps03ClaimedAt ? null : "ps03";
   if (r.bookingId) return null; // already in OEV: we have the contact
-  if (!r.ps01ClaimedAt) return r.guestRepliedAt ? null : "ps01";
-  if (r.ps01SentAt && !r.ps02ClaimedAt && !r.guestRepliedAt && nowMs - Date.parse(r.ps01SentAt) >= NO_REPLY_AFTER_MS) {
+  if (!r.ps01ClaimedAt) return "ps01";
+  if (r.ps01SentAt && !r.ps02ClaimedAt && !answered(r) && nowMs - Date.parse(r.ps01SentAt) >= NO_REPLY_AFTER_MS) {
     return "ps02";
   }
   return null;
@@ -322,7 +325,7 @@ export function officeReason(r: ThreadRow, nowMs: number): AlertReason | null {
   const STUCK_MS = 15 * 60 * 1000;
   const stuck = (claimed: string | null, sent: string | null) => !!claimed && !sent && nowMs - Date.parse(claimed) > STUCK_MS;
   if (stuck(r.ps01ClaimedAt, r.ps01SentAt) || stuck(r.ps02ClaimedAt, r.ps02SentAt)) return "send_failed";
-  if (r.guestRepliedAt) return "needs_reply";
+  if (answered(r)) return "needs_reply";
   if (r.ps02SentAt && nowMs - Date.parse(r.ps02SentAt) >= NO_REPLY_AFTER_MS) return "no_contact";
   // Booked less than a day ahead: the 24 h reminder would come too late.
   if (venueMs(r.eventDate, r.startTime) - nowMs < NO_REPLY_AFTER_MS) return "no_contact";
