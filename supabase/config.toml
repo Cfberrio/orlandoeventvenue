@@ -181,6 +181,10 @@ verify_jwt = false
 [functions.alert-sms-failures]
 verify_jwt = false
 
+# pg_cron every 5 min (job "peerspace-booking-messages"); caller-auth gate inside.
+[functions.peerspace-booking-messages]
+verify_jwt = false
+
 [functions.production-media-upload]
 verify_jwt = false
 
