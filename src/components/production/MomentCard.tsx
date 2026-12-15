@@ -129,7 +129,7 @@ export default function MomentCard({ index, total, moment, token, disabled, onCh
 
       <div className="space-y-5 px-4 py-4 sm:px-5">
         {/* Kind */}
-        <CheckField check={check} name={`moment-${moment.id}-title`} className="space-y-2">
+        <div className="space-y-2">
           <Label>What is it?</Label>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
             {KIND_ORDER.map((k) => {
@@ -155,10 +155,10 @@ export default function MomentCard({ index, total, moment, token, disabled, onCh
             })}
           </div>
           <p className="text-xs text-muted-foreground">{meta.hint}</p>
-        </CheckField>
+        </div>
 
         {/* Description */}
-        <div className="space-y-2">
+        <CheckField check={check} name={`moment-${moment.id}-title`} className="space-y-2">
           <Label htmlFor={`title-${moment.id}`}>Description</Label>
           <Input
             id={`title-${moment.id}`}
@@ -168,7 +168,7 @@ export default function MomentCard({ index, total, moment, token, disabled, onCh
             maxLength={200}
             disabled={disabled}
           />
-        </div>
+        </CheckField>
 
         {/* When */}
         <div className="space-y-2">

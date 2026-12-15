@@ -135,9 +135,15 @@ export default function ProductionSchedule() {
       : [
           {
             name: "lookup",
-            ok: !!reservation.trim() || (!!email.trim() && EMAIL_REGEX.test(email.trim())),
+            ok: !!reservation.trim() || !!email.trim(),
             label: "reservation number or email",
-            message: email.trim() ? "Please enter a valid email address." : "Please enter your reservation number or email address.",
+            message: "Please enter your reservation number or email address.",
+          },
+          {
+            name: "lookup-email",
+            ok: !email.trim() || EMAIL_REGEX.test(email.trim()),
+            label: "email",
+            message: "Please enter a valid email address.",
           },
         ],
   );
@@ -315,8 +321,7 @@ export default function ProductionSchedule() {
               </div>
             ) : (
               <form noValidate onSubmit={handleLookup} className="space-y-4">
-                <CheckField check={check} name="lookup" className="space-y-4">
-                <div className="space-y-2">
+                <CheckField check={check} name="lookup" className="space-y-2">
                   <Label htmlFor="reservation">Reservation Number</Label>
                   <Input
                     id="reservation"
@@ -327,13 +332,13 @@ export default function ProductionSchedule() {
                     autoComplete="off"
                     disabled={opening}
                   />
-                </div>
+                </CheckField>
                 <div className="flex items-center gap-3 text-xs text-muted-foreground">
                   <div className="flex-1 border-t" />
                   <span>or</span>
                   <div className="flex-1 border-t" />
                 </div>
-                <div className="space-y-2">
+                <CheckField check={check} name="lookup-email" className="space-y-2">
                   <Label htmlFor="email">Email Address</Label>
                   <Input
                     id="email"
@@ -344,7 +349,6 @@ export default function ProductionSchedule() {
                     autoComplete="email"
                     disabled={opening}
                   />
-                </div>
                 </CheckField>
                 {lookupError && (
                   <Alert variant="destructive">

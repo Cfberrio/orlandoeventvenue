@@ -226,9 +226,15 @@ const AccessCode = () => {
   const check = useCheckFeature([
     {
       name: "lookup",
-      ok: !!reservation.trim() || (!!email.trim() && EMAIL_REGEX.test(email.trim())),
+      ok: !!reservation.trim() || !!email.trim(),
       label: "reservation number or email",
-      message: email.trim() ? "Please enter a valid email address." : "Please enter your reservation number or email address.",
+      message: "Please enter your reservation number or email address.",
+    },
+    {
+      name: "lookup-email",
+      ok: !email.trim() || EMAIL_REGEX.test(email.trim()),
+      label: "email",
+      message: "Please enter a valid email address.",
     },
   ]);
 
@@ -692,8 +698,7 @@ const AccessCode = () => {
 
         <CardContent className="space-y-4">
           <form noValidate onSubmit={handleLookup} className="space-y-4">
-            <CheckField check={check} name="lookup" className="space-y-4">
-            <div className="space-y-2">
+            <CheckField check={check} name="lookup" className="space-y-2">
               <Label htmlFor="reservation">Reservation Number</Label>
               <Input
                 id="reservation"
@@ -705,7 +710,7 @@ const AccessCode = () => {
                 autoComplete="off"
                 disabled={loading}
               />
-            </div>
+            </CheckField>
 
             <div className="flex items-center gap-3 text-xs text-muted-foreground">
               <div className="flex-1 border-t" />
@@ -713,7 +718,7 @@ const AccessCode = () => {
               <div className="flex-1 border-t" />
             </div>
 
-            <div className="space-y-2">
+            <CheckField check={check} name="lookup-email" className="space-y-2">
               <Label htmlFor="email">Email Address</Label>
               <Input
                 id="email"
@@ -727,7 +732,6 @@ const AccessCode = () => {
               <p className="text-xs text-muted-foreground">
                 Use the email address associated with your booking.
               </p>
-            </div>
             </CheckField>
 
             {error && (

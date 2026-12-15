@@ -143,6 +143,22 @@ describe("AccessCode — landing form", () => {
     expect(
       await screen.findByText(/Please enter your reservation number or email address/i),
     ).toBeInTheDocument();
+    expect(screen.getByLabelText(/Reservation Number/i)).toHaveFocus();
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
+  it("stops on a malformed email and focuses it, with or without a reservation number", async () => {
+    const user = userEvent.setup();
+    renderAt("/accesscode");
+    await user.type(screen.getByLabelText(/Email Address/i), "maria@");
+    await user.click(screen.getByRole("button", { name: /ENTER/i }));
+    expect(await screen.findByText("Please enter a valid email address.")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Email Address/i)).toHaveFocus();
+
+    await user.type(screen.getByLabelText(/Reservation Number/i), "OEV-TEST01");
+    await user.click(screen.getByRole("button", { name: /ENTER/i }));
+    expect(screen.getByLabelText(/Email Address/i)).toHaveFocus();
+    expect(rpcMock).not.toHaveBeenCalled();
   });
 });
 
