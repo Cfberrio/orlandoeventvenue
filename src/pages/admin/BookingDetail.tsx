@@ -1046,23 +1046,23 @@ export default function BookingDetail() {
       </div>
 
       <Tabs defaultValue={initialTab} className="space-y-4">
-        {/* Five tabs are wider than a phone: scroll them sideways there. */}
+        {/* Phones: short labels so all five fit; narrower ones scroll sideways. */}
         <div className="-mx-4 overflow-x-auto px-4 lg:mx-0 lg:px-0">
-        <TabsList className="bg-muted/50 p-1 w-max">
-          <TabsTrigger value="review" className="data-[state=active]:bg-background">
-            📋 Review
+        <TabsList className="bg-muted/50 p-1 w-max max-md:min-w-full max-md:justify-between">
+          <TabsTrigger value="review" className="max-md:px-2 data-[state=active]:bg-background">
+            <span className="max-md:hidden">📋&nbsp;</span>Review
           </TabsTrigger>
-          <TabsTrigger value="checklist" className="data-[state=active]:bg-background">
-            ✅ Checklist
+          <TabsTrigger value="checklist" className="max-md:px-2 data-[state=active]:bg-background">
+            <span className="max-md:hidden">✅&nbsp;</span>Checklist
           </TabsTrigger>
-          <TabsTrigger value="staff" className="data-[state=active]:bg-background">
-            👥 Staff
+          <TabsTrigger value="staff" className="max-md:px-2 data-[state=active]:bg-background">
+            <span className="max-md:hidden">👥&nbsp;</span>Staff
           </TabsTrigger>
-          <TabsTrigger value="reports" className="data-[state=active]:bg-background">
-            📝 Reports
+          <TabsTrigger value="reports" className="max-md:px-2 data-[state=active]:bg-background">
+            <span className="max-md:hidden">📝&nbsp;</span>Reports
           </TabsTrigger>
-          <TabsTrigger value="license" className="data-[state=active]:bg-background">
-            🪪 Driver's License
+          <TabsTrigger value="license" className="max-md:px-2 data-[state=active]:bg-background">
+            <span className="max-md:hidden">🪪 Driver's&nbsp;</span>License
           </TabsTrigger>
         </TabsList>
         </div>
@@ -1514,7 +1514,7 @@ export default function BookingDetail() {
             {/* Add-On Invoices */}
             <Card className="border-l-4 border-l-purple-500">
               <CardHeader className="pb-3">
-                <CardTitle className="flex items-center justify-between text-lg">
+                <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-lg">
                   <div className="flex items-center gap-2">
                     <FileText className="h-5 w-5 text-purple-500" />
                     Add-On Invoices
@@ -1697,7 +1697,7 @@ export default function BookingDetail() {
           <BookingStaffingCard bookingId={booking.id} />
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center justify-between">
+              <CardTitle className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Users className="h-5 w-5" />
                   👥 Staff Assignments
@@ -1718,7 +1718,7 @@ export default function BookingDetail() {
                   <p className="text-sm text-muted-foreground">Use the form below to assign staff</p>
                 </div>
               ) : (
-                <Table>
+                <Table className="table-stack">
                   <TableHeader>
                     <TableRow>
                       <TableHead>Staff Member</TableHead>
@@ -1745,14 +1745,14 @@ export default function BookingDetail() {
 
                       return (
                         <TableRow key={assignment.id} className={h.source === "package" ? "bg-purple-50 dark:bg-purple-950/20" : ""}>
-                          <TableCell className="font-medium">{assignment.staff_member?.full_name}</TableCell>
-                          <TableCell>
+                          <TableCell data-label="Staff Member" className="font-medium">{assignment.staff_member?.full_name}</TableCell>
+                          <TableCell data-label="Staff Role">
                             <Badge variant="secondary">{assignment.staff_member?.role}</Badge>
                           </TableCell>
-                          <TableCell>
+                          <TableCell data-label="Assignment">
                             <Badge variant="outline">{assignmentRoleLabel(assignment.assignment_role, assignment.assignment_type)}</Badge>
                           </TableCell>
-                          <TableCell>
+                          <TableCell data-label="Response">
                             {assignment.response_status === "accepted" ? (
                               <Badge className="bg-green-100 text-green-800 border-green-300 dark:bg-green-950/40 dark:text-green-400 dark:border-green-700">✓ Accepted</Badge>
                             ) : assignment.response_status === "rejected" ? (
@@ -1802,7 +1802,7 @@ export default function BookingDetail() {
                               </div>
                             )}
                           </TableCell>
-                          <TableCell>
+                          <TableCell data-label="Working Hours">
                             <div className="flex items-center gap-2">
                               {h.source === "package" ? (
                                 <Badge className="bg-purple-600 text-white flex items-center gap-1 w-fit">
@@ -1828,7 +1828,7 @@ export default function BookingDetail() {
                               </Button>
                             </div>
                           </TableCell>
-                          <TableCell>
+                          <TableCell data-label="Cleaning Details">
                             {assignment.staff_member?.role === 'Assistant' && assignment.tasks && assignment.tasks.length > 0 ? (
                               <div className="flex flex-wrap gap-1">
                                 {(assignment.tasks as Array<{ id: string; name: string; completed: boolean }>).map((task) => (

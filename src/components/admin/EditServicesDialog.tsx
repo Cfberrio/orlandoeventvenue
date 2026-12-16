@@ -150,7 +150,7 @@ export function EditServicesCard({ booking }: { booking: Booking }) {
     <>
       <Card className="border-l-4 border-l-orange-500">
         <CardHeader className="pb-2">
-          <CardTitle className="flex items-center justify-between gap-2 text-base">
+          <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-base">
             <span>Services & bar after booking</span>
             {!blockReason && (
               <Button variant="ghost" size="sm" onClick={() => setOpen(true)} disabled={!!review}>

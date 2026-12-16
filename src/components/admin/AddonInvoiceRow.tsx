@@ -57,7 +57,7 @@ export default function AddonInvoiceRow({
 
   return (
     <TableRow>
-      <TableCell className="font-mono text-xs">
+      <TableCell data-label="Invoice #" className="font-mono text-xs">
         <Link className="underline" to={`/admin/bookings/${row.booking_id}`}>
           {res}
         </Link>
@@ -67,7 +67,7 @@ export default function AddonInvoiceRow({
           </Badge>
         </div>
       </TableCell>
-      <TableCell className="max-w-[200px]">
+      <TableCell data-label="Title" className="max-w-[200px]">
         <div className="font-medium">{items.length > 0 ? items.join(" + ") : "Add-on invoice"}</div>
         <div className="text-xs text-muted-foreground">
           Add-on invoice
@@ -75,11 +75,11 @@ export default function AddonInvoiceRow({
           {row.bookings?.status === "cancelled" ? " · booking cancelled" : ""}
         </div>
       </TableCell>
-      <TableCell>
+      <TableCell data-label="Customer">
         <div className="text-sm">{row.bookings?.email ?? "—"}</div>
         {row.bookings?.full_name && <div className="text-xs text-muted-foreground">{row.bookings.full_name}</div>}
       </TableCell>
-      <TableCell className="text-right font-medium">
+      <TableCell data-label="Amount" className="text-right font-medium">
         <div>${total.toFixed(2)}</div>
         {fee > 0 && (
           <div className="text-xs text-muted-foreground">
@@ -87,7 +87,7 @@ export default function AddonInvoiceRow({
           </div>
         )}
       </TableCell>
-      <TableCell>
+      <TableCell data-label="Status">
         <Badge variant={status.variant}>{status.label}</Badge>
         {duplicate && (
           <Badge variant="destructive" className="ml-1">
@@ -100,7 +100,7 @@ export default function AddonInvoiceRow({
           </div>
         )}
       </TableCell>
-      <TableCell className="text-sm text-muted-foreground">
+      <TableCell data-label="Created" className="text-sm text-muted-foreground">
         {format(new Date(row.created_at), "MMM d, yyyy")}
         {row.paid_at && <div className="text-xs text-green-600">Paid {format(new Date(row.paid_at), "MMM d")}</div>}
       </TableCell>

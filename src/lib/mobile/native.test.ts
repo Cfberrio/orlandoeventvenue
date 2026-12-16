@@ -64,4 +64,10 @@ describe("mobile build wiring", () => {
     expect(indexHtml).not.toContain("viewport-fit=cover");
     expect(vite).toContain("viewport-fit=cover");
   });
+
+  it("only the mobile build blocks page zoom (focused fields, pinch)", () => {
+    expect(indexHtml).not.toContain("maximum-scale");
+    expect(indexHtml).not.toContain("user-scalable");
+    expect(vite).toContain("maximum-scale=1.0, user-scalable=no");
+  });
 });

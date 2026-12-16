@@ -21,12 +21,15 @@ export default defineConfig(({ mode }) => ({
     mode === "development" && componentTagger(),
     // The app draws under the status bar (contentInset handles the top); the
     // public site keeps its viewport, so its safe-area CSS stays at 0.
+    // maximum-scale/user-scalable: iOS zooms into any focused field under 16px
+    // and never zooms back out, and Capacitor cuts a pinch off halfway; both
+    // left the page stuck at an odd scale. WKWebView honors these, Safari does not.
     isMobileBuild && {
       name: "oev-mobile-viewport",
       transformIndexHtml: (html: string) =>
         html.replace(
           'content="width=device-width, initial-scale=1.0"',
-          'content="width=device-width, initial-scale=1.0, viewport-fit=cover"',
+          'content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"',
         ),
     },
   ].filter(Boolean),

@@ -193,7 +193,7 @@ export default function BookingsList() {
 
   const renderRecurringInvoicesTable = (invoicesList: RecurringInvoice[]) => (
     <div className="overflow-x-auto">
-      <Table>
+      <Table className="table-stack">
         <TableHeader>
           <TableRow>
             <TableHead>Invoice #</TableHead>
@@ -208,17 +208,17 @@ export default function BookingsList() {
         <TableBody>
           {invoicesList.map((invoice) => (
             <TableRow key={invoice.id} className="group">
-              <TableCell>
+              <TableCell data-label="Invoice #">
                 <div className="text-sm font-medium">{invoice.invoice_number}</div>
                 <div className="text-xs text-muted-foreground">
                   {format(new Date(invoice.created_at), "MM/dd/yyyy")}
                 </div>
               </TableCell>
-              <TableCell>
+              <TableCell data-label="Customer">
                 <div className="font-medium">{invoice.customer_name || "—"}</div>
                 <div className="text-xs text-muted-foreground">{invoice.customer_email}</div>
               </TableCell>
-              <TableCell>
+              <TableCell data-label="Title">
                 <div className="text-sm">{invoice.title}</div>
                 {invoice.description && (
                   <div className="text-xs text-muted-foreground truncate max-w-[180px]">
@@ -226,16 +226,16 @@ export default function BookingsList() {
                   </div>
                 )}
               </TableCell>
-              <TableCell className="text-right font-medium">
+              <TableCell data-label="Amount" className="text-right font-medium">
                 ${Number(invoice.amount).toLocaleString()}
               </TableCell>
-              <TableCell>
+              <TableCell data-label="Frequency">
                 <Badge className="text-xs bg-violet-100 text-violet-800 dark:bg-violet-900/30 dark:text-violet-400">
                   <RefreshCw className="h-3 w-3 mr-1" />
                   {frequencyLabel(invoice.recurring_interval_days)}
                 </Badge>
               </TableCell>
-              <TableCell>
+              <TableCell data-label="Next Send">
                 <div className="text-sm">
                   {invoice.recurring_next_send_at
                     ? format(new Date(invoice.recurring_next_send_at), "MM/dd/yyyy")
@@ -243,7 +243,7 @@ export default function BookingsList() {
                   }
                 </div>
               </TableCell>
-              <TableCell>
+              <TableCell data-label="Status">
                 <Badge className={cn(
                   "text-xs",
                   invoice.recurring_active
@@ -288,7 +288,7 @@ export default function BookingsList() {
 
   const renderBookingsTable = (bookingsList: NonNullable<typeof bookings>, isLeadGroup: boolean) => (
     <div className="overflow-x-auto">
-      <Table>
+      <Table className="table-stack">
         <TableHeader>
           <TableRow>
             <TableHead>Booked On</TableHead>
@@ -313,7 +313,7 @@ export default function BookingsList() {
             
             return (
               <TableRow key={booking.id} className={cn("group", isLeadGroup && "bg-red-50/50 dark:bg-red-950/10")}>
-                <TableCell>
+                <TableCell data-label="Booked On">
                   <div className="text-sm font-medium">
                     {format(new Date(booking.created_at), "MM/dd/yyyy")}
                   </div>
@@ -321,10 +321,10 @@ export default function BookingsList() {
                     {format(new Date(booking.created_at), "h:mm a")}
                   </div>
                 </TableCell>
-                <TableCell className="font-mono text-xs whitespace-nowrap">
+                <TableCell data-label="Res #" className="font-mono text-xs whitespace-nowrap">
                   {booking.reservation_number?.replace(/^OEV-/, "") || "-"}
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Event Date">
                   <div className="font-medium">
                     {format(new Date(booking.event_date + 'T00:00:00'), "MM/dd/yyyy")}
                   </div>
@@ -332,16 +332,16 @@ export default function BookingsList() {
                     {booking.start_time?.slice(0, 5) || "All day"}
                   </div>
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Client">
                   <div className="font-medium">{booking.full_name}</div>
                   <div className="text-xs text-muted-foreground">{booking.email}</div>
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Event">
                   <div>{eventTypeLabel(booking.event_type, booking.event_type_other)}</div>
                   <div className="text-xs text-muted-foreground">{bookingTypeLabel(booking.booking_type)}</div>
                 </TableCell>
-                <TableCell>{booking.number_of_guests}</TableCell>
-                <TableCell>
+                <TableCell data-label="Guests" className="max-md:hidden">{booking.number_of_guests}</TableCell>
+                <TableCell data-label="Payment">
                   <div className="flex flex-col gap-1">
                     <Badge className={cn("text-xs", payment.color)}>
                       {payment.label}
@@ -368,7 +368,7 @@ export default function BookingsList() {
                     })()}
                   </div>
                 </TableCell>
-                <TableCell className="text-right font-medium">
+                <TableCell data-label="Total" className="text-right font-medium">
                   ${(Number(booking.total_amount) + (paidAddonsByBooking?.[booking.id] ?? 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   {(paidAddonsByBooking?.[booking.id] ?? 0) > 0 && (
                     <div className="text-xs font-normal text-muted-foreground">
@@ -376,7 +376,7 @@ export default function BookingsList() {
                     </div>
                   )}
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Deposit Paid" className="max-md:hidden">
                   <div className="text-sm">
                     {booking.deposit_paid_at 
                       ? format(new Date(booking.deposit_paid_at), "MM/dd/yyyy")
@@ -384,7 +384,7 @@ export default function BookingsList() {
                     }
                   </div>
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Balance Paid" className="max-md:hidden">
                   <div className="text-sm">
                     {booking.balance_paid_at 
                       ? format(new Date(booking.balance_paid_at), "MM/dd/yyyy")
@@ -393,8 +393,13 @@ export default function BookingsList() {
                   </div>
                 </TableCell>
                 <TableCell>
-                  <Link to={`/admin/bookings/${booking.id}`}>
-                    <Button variant="ghost" size="sm" className="h-7">
+                  {/* On phones the whole card opens the booking. */}
+                  <Link
+                    to={`/admin/bookings/${booking.id}`}
+                    aria-label={`Open ${booking.reservation_number ?? "booking"}`}
+                    className="max-md:after:absolute max-md:after:inset-0"
+                  >
+                    <Button variant="ghost" size="sm" className="h-7 max-md:hidden">
                       <Eye className="h-4 w-4" />
                     </Button>
                   </Link>
@@ -576,7 +581,7 @@ export default function BookingsList() {
           ) : bookings?.length === 0 ? (
             <div className="p-8 text-center text-muted-foreground">No bookings found</div>
           ) : (
-            <div className="space-y-6 p-6">
+            <div className="space-y-6 p-4 md:p-6">
               {lifecycleStatuses.map((status) => {
                 const statusBookings = groupedBookings[status] || [];
                 const statusConfig = lifecycleConfig[status];

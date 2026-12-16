@@ -14,7 +14,7 @@ const ORIGIN_BADGE: Record<NonNullable<ScheduleEvent["bookingOrigin"]>, { label:
 
 function typeBadge(event: ScheduleEvent): { label: string; className: string } | null {
   if (event.type === "booking") return event.bookingOrigin ? ORIGIN_BADGE[event.bookingOrigin] : null;
-  if (event.type === "cleaning") return { label: "CLEAN", className: "bg-chart-5" };
+  if (event.type === "cleaning") return { label: "CLEAN", className: "bg-teal-600" };
   return { label: "BLOCK", className: "bg-slate-500" };
 }
 

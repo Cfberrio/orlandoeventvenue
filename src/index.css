@@ -201,3 +201,57 @@ All colors MUST be HSL.
     margin: 0;
   }
 }
+
+/* Phones: a table marked .table-stack reads as a list of cards, one
+   "label  value" line per cell (the label comes from data-label). */
+@media (max-width: 767px) {
+  .table-stack,
+  .table-stack > tbody {
+    display: block;
+  }
+  .table-stack > thead {
+    display: none;
+  }
+  .table-stack > tbody > tr {
+    position: relative;
+    display: block;
+    margin-bottom: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid hsl(var(--border)) !important; /* TableBody drops the last row's */
+    border-radius: var(--radius);
+  }
+  .table-stack > tbody > tr:last-child {
+    margin-bottom: 0;
+  }
+  .table-stack > tbody > tr > td:not(.max-md\:hidden) {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr);
+    justify-items: start;
+    max-width: none;
+    padding: 0.375rem 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .table-stack > tbody > tr > td::before {
+    content: attr(data-label);
+    grid-column: 1;
+    grid-row: 1;
+    font-family: theme('fontFamily.sans');
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: hsl(var(--muted-foreground));
+  }
+  .table-stack > tbody > tr > td > * {
+    grid-column: 2;
+    max-width: 100%;
+  }
+  .table-stack > tbody > tr > td:not([data-label]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .table-stack > tbody > tr > td:not([data-label])::before {
+    content: none;
+  }
+  .table-stack > tbody > tr > td:not([data-label]) > * {
+    grid-column: 1;
+  }
+}

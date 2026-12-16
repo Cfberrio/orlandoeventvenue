@@ -330,7 +330,7 @@ export default function Discounts() {
   const deleteUsed = deleteTarget ? usedCount(deleteTarget.code) : 0;
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="md:p-6 space-y-6">
       <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-3xl font-bold">Discount Coupons</h1>
@@ -505,7 +505,7 @@ export default function Discounts() {
           ) : !coupons || coupons.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">No coupons yet. Click "Create Coupon" to add one.</div>
           ) : (
-            <Table>
+            <Table className="table-stack">
               <TableHeader>
                 <TableRow>
                   <TableHead>Code</TableHead>
@@ -526,15 +526,15 @@ export default function Discounts() {
                     (coupon.discount_type === "fixed_amount" && value >= 300);
                   return (
                     <TableRow key={coupon.id}>
-                      <TableCell><Badge>{coupon.code}</Badge></TableCell>
-                      <TableCell className="font-medium">
+                      <TableCell data-label="Code"><Badge>{coupon.code}</Badge></TableCell>
+                      <TableCell data-label="Discount" className="font-medium">
                         <span className={extreme ? "text-red-700 dark:text-red-400" : ""}>
                           {describeDiscount(coupon.discount_type, value, target)}
                         </span>
                         {extreme && <AlertTriangle className="inline h-3.5 w-3.5 ml-1 text-red-600" />}
                       </TableCell>
-                      <TableCell>{formatAppliesTo(coupon.applies_to_hourly, coupon.applies_to_daily)}</TableCell>
-                      <TableCell className="text-right tabular-nums">
+                      <TableCell data-label="Applies To">{formatAppliesTo(coupon.applies_to_hourly, coupon.applies_to_daily)}</TableCell>
+                      <TableCell data-label="Used" className="text-right tabular-nums">
                         {usedCount(coupon.code)}
                         {coupon.max_uses ? ` / ${coupon.max_uses}` : ""}
                         {coupon.expires_at && (
@@ -544,12 +544,12 @@ export default function Discounts() {
                           </div>
                         )}
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-label="Status">
                         <Button variant={coupon.is_active ? "default" : "secondary"} size="sm" onClick={() => handleToggleActive(coupon)}>
                           {coupon.is_active ? "Active" : "Inactive"}
                         </Button>
                       </TableCell>
-                      <TableCell className="text-muted-foreground">{format(new Date(coupon.created_at), "MM/dd/yyyy")}</TableCell>
+                      <TableCell data-label="Created" className="text-muted-foreground">{format(new Date(coupon.created_at), "MM/dd/yyyy")}</TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-2">
                           <Button variant="outline" size="sm" onClick={() => handleEdit(coupon)} aria-label={`Edit ${coupon.code}`}>

@@ -391,7 +391,7 @@ export default function Invoices() {
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <Table>
+              <Table className="table-stack">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Invoice #</TableHead>
@@ -431,10 +431,10 @@ export default function Invoices() {
                       inv.subtotal != null;
                     return (
                       <TableRow key={inv.id}>
-                        <TableCell className="font-mono text-xs">
+                        <TableCell data-label="Invoice #" className="font-mono text-xs">
                           {inv.invoice_number}
                         </TableCell>
-                        <TableCell className="max-w-[200px]">
+                        <TableCell data-label="Title" className="max-w-[200px]">
                           <div className="font-medium truncate">{inv.title}</div>
                           {inv.line_items && inv.line_items.length > 0 && (
                             <div className="text-xs text-muted-foreground">
@@ -480,7 +480,7 @@ export default function Invoices() {
                             </div>
                           )}
                         </TableCell>
-                        <TableCell>
+                        <TableCell data-label="Customer">
                           <div className="text-sm">{inv.customer_email}</div>
                           {inv.customer_name && (
                             <div className="text-xs text-muted-foreground">
@@ -488,7 +488,7 @@ export default function Invoices() {
                             </div>
                           )}
                         </TableCell>
-                        <TableCell className="text-right font-medium">
+                        <TableCell data-label="Amount" className="text-right font-medium">
                           <div>${Number(inv.total_charged ?? inv.amount).toFixed(2)}</div>
                           {hasDiscount && (
                             <div className="text-xs text-green-600">
@@ -507,7 +507,7 @@ export default function Invoices() {
                             </div>
                           )}
                         </TableCell>
-                        <TableCell>
+                        <TableCell data-label="Status">
                           <Badge variant={status.variant}>{status.label}</Badge>
                           {inv.payment_status === "void" && inv.void_reason && (
                             <div className="text-[10px] text-muted-foreground max-w-[160px] truncate" title={inv.void_reason}>
@@ -572,7 +572,7 @@ export default function Invoices() {
                             </div>
                           )}
                         </TableCell>
-                        <TableCell className="text-sm text-muted-foreground">
+                        <TableCell data-label="Created" className="text-sm text-muted-foreground">
                           {format(new Date(inv.created_at), "MMM d, yyyy")}
                           {inv.paid_at && (
                             <div className="text-xs text-green-600">

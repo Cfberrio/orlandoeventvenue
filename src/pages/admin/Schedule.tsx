@@ -167,7 +167,7 @@ export default function Schedule() {
             title: `Cleaning${c.guestName ? ` - ${c.guestName}` : ""}${c.staffName ? ` (${c.staffName})` : ""}`,
             subtitle: c.cleaningType ? cleaningTypeLabel(c.cleaningType) : "Cleaning",
             time: c.startTime ? c.startTime.slice(0, 5) : "Clean",
-            color: "bg-chart-5",
+            color: "bg-teal-600",
             linkTo: c.bookingId ? `/admin/bookings/${c.bookingId}` : isNativePlatform() ? "/admin/schedule" : "/admin/payroll",
           });
         });
@@ -493,7 +493,7 @@ export default function Schedule() {
                 </div>
               ))}
               <div className="flex items-center gap-1">
-                <div className="w-3 h-3 rounded bg-chart-5" />
+                <div className="w-3 h-3 rounded bg-teal-600" />
                 <span className="text-xs">Cleaning</span>
               </div>
               <div className="flex items-center gap-1">

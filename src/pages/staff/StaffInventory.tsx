@@ -243,7 +243,7 @@ export default function StaffInventory() {
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <Table>
+                  <Table className="table-stack">
                     <TableHeader>
                       <TableRow>
                         <TableHead>Product</TableHead>
@@ -272,14 +272,14 @@ export default function StaffInventory() {
                         
                         return (
                           <TableRow key={item.id} className={rowClasses}>
-                            <TableCell className="font-medium">
+                            <TableCell data-label="Product" className="font-medium">
                               {item.product.name}
                             </TableCell>
                             {viewMode === "detailed" && (
-                              <TableCell className="text-muted-foreground">{item.product.unit}</TableCell>
+                              <TableCell data-label="Unit" className="text-muted-foreground">{item.product.unit}</TableCell>
                             )}
                             {viewMode === "detailed" && (
-                              <TableCell>
+                              <TableCell data-label="Min Level">
                                 <Input
                                   type="number"
                                   min={0}
@@ -297,7 +297,7 @@ export default function StaffInventory() {
                                 />
                               </TableCell>
                             )}
-                            <TableCell>
+                            <TableCell data-label="Current Level">
                               <div className="flex items-center gap-2">
                                 <Button
                                   size="icon"
@@ -337,7 +337,7 @@ export default function StaffInventory() {
                                 )}
                               </div>
                             </TableCell>
-                            <TableCell>
+                            <TableCell data-label="Status">
                               <Badge 
                                 className={cn(
                                   config.color,
@@ -350,7 +350,7 @@ export default function StaffInventory() {
                               </Badge>
                             </TableCell>
                             {viewMode === "detailed" && (
-                              <TableCell>
+                              <TableCell data-label="Shelf Label">
                                 <Input
                                   className="w-32 h-8"
                                   placeholder="e.g. Rack 2"
@@ -360,7 +360,7 @@ export default function StaffInventory() {
                               </TableCell>
                             )}
                             {viewMode === "detailed" && (
-                              <TableCell>
+                              <TableCell data-label="Notes">
                                 <Input
                                   className="w-40 h-8"
                                   placeholder="Notes..."
@@ -426,7 +426,7 @@ export default function StaffInventory() {
           <h1 className="text-2xl font-bold text-foreground">Inventory & Storage</h1>
           <p className="text-muted-foreground">Manage venue supplies and stock levels</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline">
