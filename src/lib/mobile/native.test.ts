@@ -81,12 +81,14 @@ describe("mobile build wiring", () => {
     expect(vite).toMatch(/isMobileBuild && \{\s*name: "oev-mobile-viewport"/);
   });
 
-  it("the app stylesheet never waits for Google Fonts; the site keeps its @imports", () => {
-    const pattern = /^@import url\("(https:\/\/fonts\.googleapis\.com\/[^"]+)"\);\n?/gm;
-    expect(vite).toContain(String(pattern));
-    expect(indexCss.match(pattern)?.length).toBe(3);
-    // A fourth import written another way would slip past the pattern.
-    expect(indexCss.replace(pattern, "")).not.toMatch(/@import/);
-    expect(vite).toMatch(/isMobileBuild && \{\s*name: "oev-mobile-fonts"/);
+  it("no stylesheet waits for Google Fonts, in the app or the site", () => {
+    // A stalled font server left the iPhone app on a blank screen. index.html
+    // loads the fonts on the side for both builds.
+    expect(indexCss).not.toMatch(/@import/);
+    const outsideNoscript = indexHtml.replace(/<noscript>[\s\S]*?<\/noscript>/g, "");
+    const fontLinks = outsideNoscript.match(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com[^>]*>/g) ?? [];
+    expect(fontLinks).toHaveLength(1);
+    expect(fontLinks[0]).toContain('media="print"');
+    expect(fontLinks[0]).toContain("onload=\"this.media='all'\"");
   });
 });
