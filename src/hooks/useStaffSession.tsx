@@ -81,10 +81,16 @@ export function StaffSessionProvider({ children }: { children: ReactNode }) {
     // OEV Ops app: retire this phone's push token while the session still
     // exists. No-op on the website.
     await oevPush.retirePushForSignOut();
-    setStaffMember(null);
-    // local: end this device's session only (default "global" would also
-    // sign the account out on every other device).
-    await supabase.auth.signOut({ scope: "local" });
+    // Session first, staff member second: clearing the member sends the portal
+    // to the sign-in page, which would find the session still alive and start
+    // signing the same account back in ("Connection error" on the way out).
+    try {
+      // local: end this device's session only (default "global" would also
+      // sign the account out on every other device).
+      await supabase.auth.signOut({ scope: "local" });
+    } finally {
+      setStaffMember(null);
+    }
   }, []);
 
   useEffect(() => {

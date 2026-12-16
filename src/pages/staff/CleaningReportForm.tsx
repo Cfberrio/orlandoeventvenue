@@ -771,15 +771,13 @@ function ChecklistItem({
   label: string;
 }) {
   return (
-    <div className="flex items-start space-x-3">
+    <label className="flex items-start space-x-3 cursor-pointer">
       <Checkbox
         checked={checked}
         onCheckedChange={onCheckedChange}
         className="mt-1"
       />
-      <div className="space-y-1">
-        <p className="text-sm">{label}</p>
-      </div>
-    </div>
+      <span className="text-sm">{label}</span>
+    </label>
   );
 }
