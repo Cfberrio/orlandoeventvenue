@@ -112,9 +112,14 @@ export function EventPageView({ page, rates }: Props) {
                 value={usd(page.exampleHours * rates.hourly_rate + rates.cleaning_fee)}
               />
             </dl>
-          ) : null}
+          ) : (
+            <p className="ev-fine">
+              See current prices in the <a href="/#pricing">pricing section</a>. You get the full total before you pay.
+            </p>
+          )}
           <p className="ev-fine">
-            Pay 50% to lock your date. A card processing fee applies. If alcohol is served, an OEV bartender is required.
+            {rates ? `Pay ${rates.deposit_percentage}% to lock your date.` : "A deposit locks your date."} A card processing fee
+            applies. If alcohol is served, an OEV bartender is required.
           </p>
           <div className="hero-cta-row">
             <a className="btn btn-primary btn-lg" href="/book">
