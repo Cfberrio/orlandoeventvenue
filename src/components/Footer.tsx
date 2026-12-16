@@ -1,6 +1,6 @@
 import { MapPin, Phone } from "lucide-react";
 import { Link } from "react-router-dom";
-import oevLogoFull from "@/assets/oev-logo-full.webp";
+import oevWordmark from "@/assets/oev-wordmark-dark.svg";
 import { openConsentManager } from "@/lib/tracking/consent";
 const Footer = () => {
   return <footer className="bg-black text-white py-12">
@@ -8,7 +8,7 @@ const Footer = () => {
         <div className="max-w-6xl mx-auto">
           <div className="grid md:grid-cols-3 gap-8 mb-8">
             <div>
-              <img src={oevLogoFull} alt="Orlando Event Venue" className="h-20 mb-4" />
+              <img src={oevWordmark} alt="Orlando Event Venue" width={153} height={40} className="h-10 w-auto mb-4" />
               <p className="text-sm opacity-90">
                 Modern venue for corporate events, celebrations, and presentations.
               </p>

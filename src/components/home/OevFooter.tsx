@@ -1,6 +1,6 @@
 import { MapPin, Phone } from "lucide-react";
 import { Link } from "react-router-dom";
-import oevLogoFull from "@/assets/oev-logo-full.webp";
+import oevWordmark from "@/assets/oev-wordmark-dark.svg";
 import { EVENT_PAGES } from "@/lib/eventPages";
 
 const OevFooter = () => (
@@ -8,7 +8,7 @@ const OevFooter = () => (
     <div className="wrap">
       <div className="f-grid">
         <div>
-          <img src={oevLogoFull} alt="Orlando Event Venue" />
+          <img src={oevWordmark} alt="Orlando Event Venue" width={153} height={40} />
           <p>Modern venue for corporate events, celebrations, and presentations.</p>
         </div>
         <div>
