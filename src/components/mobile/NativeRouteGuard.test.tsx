@@ -1,5 +1,5 @@
 import { act, render } from "@testing-library/react";
-import { MemoryRouter, useNavigate } from "react-router-dom";
+import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const platform = vi.hoisted(() => ({ native: true }));
@@ -8,13 +8,15 @@ vi.mock("@/lib/mobile/platform", () => ({ isNativePlatform: () => platform.nativ
 import { NativeRouteGuard } from "./NativeRouteGuard";
 
 let go: ReturnType<typeof useNavigate>;
+let path = "";
 function Nav() {
+  path = useLocation().pathname;
   go = useNavigate();
   return null;
 }
-const mount = () =>
+const mount = (at = "/staff") =>
   render(
-    <MemoryRouter initialEntries={["/staff"]}>
+    <MemoryRouter initialEntries={[at]}>
       <NativeRouteGuard />
       <Nav />
     </MemoryRouter>,
@@ -54,5 +56,17 @@ describe("NativeRouteGuard scroll", () => {
     mount();
     act(() => go("/staff/schedule"));
     expect(scrollTo).not.toHaveBeenCalled();
+  });
+});
+
+describe("NativeRouteGuard launch cover", () => {
+  it("stays until the redirect away from the public home is done", () => {
+    const seen: string[] = [];
+    vi.stubGlobal("requestAnimationFrame", (run: () => void) => (run(), 0));
+    const oevReady = { postMessage: () => void seen.push(path) };
+    vi.stubGlobal("webkit", { messageHandlers: { oevReady, oevScrollTop: { postMessage: () => {} } } });
+    mount("/");
+    expect(seen).toEqual(["/app"]);
+    vi.unstubAllGlobals();
   });
 });

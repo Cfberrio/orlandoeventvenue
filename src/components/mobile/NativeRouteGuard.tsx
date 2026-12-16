@@ -14,14 +14,17 @@ export function NativeRouteGuard() {
   const { pathname, search } = useLocation();
   const navigationType = useNavigationType();
 
+  const allowed = isAllowedNativePath(pathname);
+
   useEffect(() => {
-    if (!native) return;
+    // Not while "/" is being redirected: the public home would show for a moment.
+    if (!native || !allowed) return;
     // The shell paints html blue at document start (no white flash). Drop it
     // on every load, including full reloads after the launch cover is gone.
     document.getElementById("oev-boot-canvas")?.remove();
-    // First route rendered: lift the shell's launch cover.
+    // First app route rendered: lift the shell's launch cover.
     requestAnimationFrame(() => notifyNativeReady());
-  }, [native]);
+  }, [native, allowed]);
 
   // A new screen starts at its top. The page scroll carries over between routes:
   // after sign-in (iOS scrolls to the focused code field) the first screen
@@ -30,7 +33,7 @@ export function NativeRouteGuard() {
     if (native && navigationType !== "POP") scrollNativeToTop();
   }, [native, pathname, navigationType]);
 
-  if (!native || isAllowedNativePath(pathname)) return null;
+  if (!native || allowed) return null;
   // Keep ?token_hash= if an email link was ever opened in the app.
   const params = new URLSearchParams(search);
   const keep = params.get("token_hash") ? `?token_hash=${encodeURIComponent(params.get("token_hash")!)}` : "";
