@@ -114,7 +114,7 @@ export function EventPageView({ page, rates }: Props) {
             </dl>
           ) : (
             <p className="ev-fine">
-              See current prices in the <a href="/#pricing">pricing section</a>. You get the full total before you pay.
+              See current prices on the <a href="/book">booking page</a>. You get the full total before you pay.
             </p>
           )}
           <p className="ev-fine">
