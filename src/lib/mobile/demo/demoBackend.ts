@@ -627,7 +627,7 @@ export function createDemoBackend(now: () => Date = () => new Date()) {
  * allowed by the database. Only the sign-in code request passes. The next real
  * account's token lifts this.
  */
-export function createDemoAwareFetch(realFetch: typeof fetch = (...args) => fetch(...args)): typeof fetch {
+export function createDemoAwareFetch(realFetch: typeof fetch = (input, init) => fetch(input, init)): typeof fetch {
   let backend: ReturnType<typeof createDemoBackend> | undefined;
   let lastWasDemo = false;
   return async (input, init) => {

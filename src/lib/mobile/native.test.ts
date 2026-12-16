@@ -3,7 +3,6 @@ import vite from "../../../vite.config.ts?raw";
 import nativeClient from "../../integrations/supabase/native-client.ts?raw";
 import cap from "../../../capacitor.config.ts?raw";
 import infoPlist from "../../../ios/App/App/Info.plist?raw";
-// @ts-expect-error the app tsconfig has no node types
 import { readFileSync } from "fs";
 import indexHtml from "../../../index.html?raw";
 import { isAllowedNativePath } from "./nativeRoutes";
