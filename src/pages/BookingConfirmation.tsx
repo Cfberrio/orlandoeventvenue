@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { publicRpc } from "@/lib/publicRpc";
 import Navigation from "@/components/Navigation";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,6 @@ interface BookingDetails {
   deposit_amount: number;
   balance_amount: number;
   total_amount: number;
-  full_name: string;
   email: string;
   payment_status: string;
   balance_total_charged: number | null;
@@ -65,11 +64,12 @@ const BookingConfirmation = () => {
       // a matching server-written session + paid timestamp proves Purchase.
       for (let attempt = 0; attempt < 6; attempt += 1) {
         if (attempt > 0) await new Promise(resolve => setTimeout(resolve, 2000));
-        const result = await supabase
-          .from("bookings")
-          .select("id, reservation_number, event_date, start_time, end_time, booking_type, number_of_guests, event_type, event_type_other, deposit_amount, balance_amount, total_amount, full_name, email, payment_status, balance_total_charged, deposit_total_charged, deposit_paid_at, stripe_session_id")
-          .eq("id", bookingId)
-          .maybeSingle();
+        // One booking by id. The server returns stripe_session_id only when it
+        // equals the session in this URL, so the checks below stay the same.
+        const result = await publicRpc<BookingDetails>("get_booking_confirmation", {
+          p_booking_id: bookingId,
+          p_session_id: sessionId,
+        });
         data = result.data;
         fetchError = result.error;
 

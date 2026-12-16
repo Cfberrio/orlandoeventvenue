@@ -1,5 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { publicRpc } from "@/lib/publicRpc";
+import type { BookedSlot } from "@/hooks/useBookedDates";
 import type { Json } from "@/integrations/supabase/types";
 import { BookingFormData } from "@/pages/Book";
 import { format, parseISO, isWithinInterval } from "date-fns";
@@ -76,29 +78,15 @@ export const useCreateBooking = () => {
       });
       if (bartenderProblem) throw new Error(bartenderProblem.message);
 
-      // Get the WEBSITE_FULL_FLOW policy for website bookings
-      const { data: policyData, error: policyError } = await supabase
-        .from("booking_policies")
-        .select("id")
-        .eq("policy_name", "WEBSITE_FULL_FLOW")
-        .single();
-
-      if (policyError || !policyData) {
-        console.error("Error fetching website policy:", policyError);
-        throw new Error("Failed to fetch booking policy");
-      }
-
       const eventDateStr = format(formData.date, "yyyy-MM-dd");
       const bookingType = formData.bookingType as "hourly" | "daily";
 
       // Validate availability
       // 1. Check existing paid bookings
-      const { data: existingBookings, error: bookingsError } = await supabase
-        .from("bookings")
-        .select("event_date, booking_type, start_time, end_time")
-        .in("payment_status", ["deposit_paid", "fully_paid", "invoiced"])
-        .neq("status", "cancelled")
-        .eq("event_date", eventDateStr);
+      const { data: existingBookings, error: bookingsError } = await publicRpc<BookedSlot[]>(
+        "get_public_booked_slots",
+        { p_from: eventDateStr, p_to: eventDateStr },
+      );
 
       if (bookingsError) {
         console.error("Error checking bookings:", bookingsError);
@@ -197,19 +185,6 @@ export const useCreateBooking = () => {
         }
       }
 
-      // Check for existing pending booking with same email + event_date to prevent duplicates
-      const { data: existingPendingBookings } = await supabase
-        .from("bookings")
-        .select("id, reservation_number")
-        .eq("email", formData.email!)
-        .eq("event_date", eventDateStr)
-        .eq("payment_status", "pending")
-        .neq("status", "cancelled")
-        .order("created_at", { ascending: false })
-        .limit(1);
-
-      const existingPendingBooking = existingPendingBookings?.[0] || null;
-
       // Map form data to database columns
       // Daily bookings cover the whole event day, 12:01 AM - 11:59 PM (Luis 2026-12-03)
       const bookingFields = {
@@ -261,93 +236,30 @@ export const useCreateBooking = () => {
         signature_date: format(new Date(), "yyyy-MM-dd"),
         license_front_path: formData.licenseFrontPath || null,
         license_back_path: formData.licenseBackPath || null,
-        policy_id: policyData.id,
         // Live Workshop production survey (1dfqjx6y5d8). NULL for every other
         // package, which also clears it if a pending booking switched away.
         production_survey: surveyForBooking(formData.package, formData.productionSurvey) as unknown as Json | null,
       };
 
-      // If a pending booking already exists for this email+date, update it instead of creating a duplicate
-      if (existingPendingBooking) {
-        console.log("Found existing pending booking, updating instead of creating duplicate:", existingPendingBooking.id);
-
-        const { data: updatedData, error: updateError } = await supabase
-          .from("bookings")
-          .update(bookingFields)
-          .eq("id", existingPendingBooking.id)
-          .select("id, reservation_number")
-          .single();
-
-        if (updateError) {
-          console.error("Error updating existing booking:", updateError);
-          throw new Error(updateError.message);
-        }
-
-        if (!updatedData) {
-          throw new Error("No data returned from booking update");
-        }
-
-        console.log("Existing booking updated successfully:", updatedData.id, updatedData.reservation_number);
-
-        // Mark matching popup leads as converted to stop drip emails
-        supabase
-          .from("popup_leads" as any)
-          .update({ is_converted: true })
-          .eq("email", formData.email.trim().toLowerCase())
-          .eq("is_converted", false)
-          .then(({ error: conversionError }) => {
-            if (conversionError) console.error("Error marking popup lead as converted:", conversionError);
-          });
-
-        return { bookingId: updatedData.id, reservationNumber: updatedData.reservation_number || existingPendingBooking.reservation_number || "" };
-      }
-
-      // No existing pending booking found — create a new one
-      const reservationNumber = generateReservationNumber();
-
-      const newBookingData = {
-        ...bookingFields,
-        status: "pending_review" as const,
-        payment_status: "pending" as const,
-        lifecycle_status: "pending",
-        lead_source: "direct_site",
-        reservation_number: reservationNumber,
-        booking_origin: "website" as const,
-      };
-
-      console.log("Creating booking with data:", { 
-        ...newBookingData, 
-        signature: "[SIGNATURE_DATA]"
-      });
-
-      const { data, error } = await supabase
-        .from("bookings")
-        .insert(newBookingData)
-        .select("id, reservation_number")
-        .single();
+      // The server creates the pending booking, or refreshes the one this guest
+      // already started for the same email and date. It sets the status, policy
+      // and reservation number itself: the browser has no access to the table
+      // (S-10, ClickUp 1dfqjx6wk8w).
+      const { data, error } = await publicRpc<{ id: string; reservation_number: string | null }>(
+        "create_public_booking",
+        { p_booking: bookingFields },
+      );
 
       if (error) {
         console.error("Error creating booking:", error);
         throw new Error(error.message);
       }
 
-      if (!data) {
+      if (!data?.id) {
         throw new Error("No data returned from booking creation");
       }
 
-      console.log("Booking created successfully:", data.id, data.reservation_number);
-
-      // Mark matching popup leads as converted to stop drip emails
-      supabase
-        .from("popup_leads" as any)
-        .update({ is_converted: true })
-        .eq("email", formData.email.trim().toLowerCase())
-        .eq("is_converted", false)
-        .then(({ error: conversionError }) => {
-          if (conversionError) console.error("Error marking popup lead as converted:", conversionError);
-        });
-
-      return { bookingId: data.id, reservationNumber: data.reservation_number || reservationNumber };
+      return { bookingId: data.id, reservationNumber: data.reservation_number ?? "" };
     },
   });
 };

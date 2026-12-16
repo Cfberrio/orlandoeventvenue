@@ -426,6 +426,14 @@ export function createDemoBackend(now: () => Date = () => new Date()) {
         Object.assign(a, { pay_override_mode: args.p_mode === "computed" ? null : args.p_mode, pay_hourly_rate: args.p_rate, pay_label: args.p_label });
         return json({ ok: true });
       }
+      case "get_public_booked_slots":
+        return json(
+          table("bookings")
+            .filter((b) => ["deposit_paid", "fully_paid", "invoiced"].includes(String(b.payment_status)) && b.status !== "cancelled")
+            .filter((b) => !args.p_from || String(b.event_date) >= String(args.p_from))
+            .filter((b) => !args.p_to || String(b.event_date) <= String(args.p_to))
+            .map(({ event_date, booking_type, start_time, end_time }) => ({ event_date, booking_type, start_time, end_time })),
+        );
       case "has_role":
         return json(role === "admin" && args._role === "admin");
       case "is_admin_or_staff":

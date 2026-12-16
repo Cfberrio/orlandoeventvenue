@@ -4,15 +4,14 @@ import { MemoryRouter } from "react-router-dom";
 
 // --- capture layers -------------------------------------------------------
 let currentBooking: Record<string, unknown> | null = null;
-const maybeSingleMock = vi.fn(async () => ({ data: currentBooking, error: null }));
+const rpcMock = vi.fn(async (_fn: string, _args: Record<string, unknown>) => ({ data: currentBooking, error: null }));
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
-    from: () => ({
-      select: () => ({
-        eq: () => ({ maybeSingle: maybeSingleMock }),
-      }),
-    }),
+    rpc: (fn: string, args: Record<string, unknown>) => rpcMock(fn, args),
+    from: () => {
+      throw new Error("the confirmation page must not read tables");
+    },
   },
 }));
 
@@ -136,9 +135,16 @@ describe("deposit flow (no type param) is unchanged", () => {
     );
   });
 
+  it("asks for this booking with the session from the URL", async () => {
+    renderAt("?session_id=cs_live_x&booking_id=b1");
+    await settle();
+
+    expect(rpcMock).toHaveBeenCalledWith("get_booking_confirmation", { p_booking_id: "b1", p_session_id: "cs_live_x" });
+  });
+
   it("polls for the webhook before firing Purchase", async () => {
     const unpaid = { ...baseBooking, deposit_paid_at: null, stripe_session_id: null };
-    maybeSingleMock
+    rpcMock
       .mockResolvedValueOnce({ data: unpaid, error: null })
       .mockResolvedValueOnce({ data: unpaid, error: null })
       .mockResolvedValueOnce({ data: { ...baseBooking, payment_status: "deposit_paid" }, error: null });
