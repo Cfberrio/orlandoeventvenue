@@ -47,8 +47,8 @@ DECLARE
     'bar_setup', 'bar_setup_cost',
     'initials', 'signer_name', 'signature', 'signature_date',
     'license_front_path', 'license_back_path', 'production_survey',
-    -- Added by the SMS consent release (20261209190000). Ignored until those
-    -- columns exist.
+    -- Added by the SMS consent release (20261209190000). Sending them before
+    -- those columns exist is an error, see below.
     'sms_transactional_consent', 'sms_marketing_consent', 'sms_consent_version'
   ];
   v_chars constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -90,6 +90,20 @@ BEGIN
     AND a.attnum > 0 AND NOT a.attisdropped
     AND a.attname::text = ANY (v_allowed)
     AND p_booking ? a.attname::text;
+
+  -- Never drop an accepted answer in silence (SMS consent above all): if the
+  -- site sends a field this table does not have yet, a migration is missing.
+  SELECT k INTO v_key
+  FROM unnest(v_allowed) AS k
+  WHERE p_booking ? k
+    AND NOT EXISTS (
+      SELECT 1 FROM pg_attribute a
+      WHERE a.attrelid = 'public.bookings'::regclass AND a.attnum > 0 AND NOT a.attisdropped AND a.attname::text = k
+    )
+  LIMIT 1;
+  IF FOUND THEN
+    RAISE EXCEPTION 'Booking field % is not available yet', v_key USING ERRCODE = '42703';
+  END IF;
 
   -- A double click must not create two bookings.
   PERFORM pg_advisory_xact_lock(hashtext('oev_public_booking:' || lower(btrim(v_email)) || ':' || v_date::text));

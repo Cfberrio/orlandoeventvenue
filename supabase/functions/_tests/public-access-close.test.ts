@@ -51,6 +51,10 @@ describe("public booking functions", () => {
     expect(keys.filter((k) => !rpcs.includes(`'${k}'`))).toEqual([]);
   });
 
+  it("a field the table lacks is an error, never dropped (SMS consent)", () => {
+    expect(rpcs).toMatch(/RAISE EXCEPTION 'Booking field % is not available yet'/);
+  });
+
   it("busy times carry no guest data", () => {
     expect(rpcs).toMatch(/RETURNS TABLE \(event_date date, booking_type text, start_time time, end_time time\)/);
   });

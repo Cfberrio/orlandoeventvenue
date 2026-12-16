@@ -3,7 +3,8 @@
 -- DO NOT APPLY until orlandoeventvenue.org is published with the front that
 -- uses get_public_booked_slots, create_public_booking and
 -- get_booking_confirmation. Applied earlier, it stops web bookings.
--- Check first: the live bundle must contain "create_public_booking".
+-- Check first: the live assets/Book-*.js chunk must contain
+-- "create_public_booking".
 --
 -- After this, the public key reads 0 rows of bookings, assignments, cleaning
 -- reports and staff. Rollback: docs/app/CIERRE-ACCESO-PUBLICO.md.
