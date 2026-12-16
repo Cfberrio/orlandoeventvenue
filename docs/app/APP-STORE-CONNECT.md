@@ -44,7 +44,7 @@ Office
 - Send payment links and invoices
 - Manage discount codes
 
-Notifications tell staff about new assignments and tomorrow's events, and the office about new bookings.
+Notifications remind staff about tomorrow's event, and tell the office about new bookings, paid balances and tomorrow's events.
 
 Planning an event? Book at orlandoeventvenue.org.
 ```
@@ -88,7 +88,7 @@ Accounts are created by the venue for its team. There is no sign-up in the app, 
 4. EXTERNAL SERVICES
 - Supabase: sign-in, database and file storage
 - Stripe: payment links and invoices for venue rentals, which are real-world services used in person (guideline 3.1.3(e)). Guests pay on the web; nothing is sold in the app.
-- Apple Push Notification service: assignment and booking alerts
+- Apple Push Notification service: event reminders and booking alerts
 - HighLevel and Google: calendar and email on the server side
 No advertising, analytics or tracking SDKs.
 
