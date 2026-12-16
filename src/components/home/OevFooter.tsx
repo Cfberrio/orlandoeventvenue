@@ -1,6 +1,7 @@
 import { MapPin, Phone } from "lucide-react";
 import { Link } from "react-router-dom";
 import oevLogoFull from "@/assets/oev-logo-full.webp";
+import { EVENT_PAGES } from "@/lib/eventPages";
 
 const OevFooter = () => (
   <footer className="oev-footer">
@@ -20,6 +21,17 @@ const OevFooter = () => (
               Orlando, FL 32803
             </span>
           </p>
+        </div>
+        <div>
+          <h3>Events</h3>
+          {EVENT_PAGES.map((p) => (
+            <p key={p.path}>
+              {/* Full page load on purpose: each page has its own title and canonical in its HTML. */}
+              <a className="f-event" href={p.path}>
+                {p.label}
+              </a>
+            </p>
+          ))}
         </div>
         <div>
           <h3>Contact</h3>

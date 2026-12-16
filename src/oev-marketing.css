@@ -29,7 +29,7 @@
 
   background: #fff;
   color: var(--g700);
-  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+  font-family: "Inter", "Inter Fallback", ui-sans-serif, system-ui, sans-serif;
   font-size: 16px;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
@@ -1239,8 +1239,15 @@
 }
 .oev .oev-footer .f-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: 1.2fr 1fr 1fr 1.2fr;
   gap: 32px;
+}
+.oev .oev-footer .f-event {
+  display: inline-block;
+  padding: 5px 0;
+}
+.oev .oev-footer .f-event:hover {
+  text-decoration: underline;
 }
 .oev .oev-footer img {
   height: 72px;

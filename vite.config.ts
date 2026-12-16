@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
+import { staticPages } from "./scripts/static-pages-plugin";
 
 // OEV Ops iOS build (phase 5): `bun run mobile:build` sets
 // OEV_BUILD_TARGET=mobile. Output goes to dist-mobile/ (Capacitor's webDir) and
@@ -19,6 +20,8 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     mode === "development" && componentTagger(),
+    // HTML for the event pages, website only: the iOS app has no marketing pages.
+    !isMobileBuild && staticPages(),
     // The app draws under the status bar (contentInset handles the top); the
     // public site keeps its viewport, so its safe-area CSS stays at 0.
     // maximum-scale/user-scalable: iOS zooms into any focused field under 16px

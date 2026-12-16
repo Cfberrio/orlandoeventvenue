@@ -8,8 +8,18 @@ import "./PhotoBand.css";
  *   a — wide from the entrance: stage, wall display, the full floor
  *   b — the stage/brick side of the same room, looking back
  * Both are washed with a white veil so ink text keeps its contrast. */
-import photoA from "@/assets/venue/hero-stage-screen-2048.webp";
 import photoB from "@/assets/venue/included-stage-brick-2048.webp";
+
+
+/* Photo A lives in /public at a fixed address: index.html paints it before the
+ * app loads. The phone hero uses a portrait crop of the same photo (47 KB
+ * instead of 140 KB). */
+const photoA = "/venue/hero.webp";
+export const HERO_PHOTO_MOBILE = "/venue/hero-mobile.webp";
+const isPhone = () =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(max-width: 480px)")?.matches === true;
 
 export type Photo = "a" | "b";
 export const PHOTO_SRC: Record<Photo, string> = { a: photoA, b: photoB };
@@ -32,6 +42,7 @@ interface BackdropProps {
  * veil must stay put or its white edges would slide off the section. */
 export function PhotoBackdrop({ photo, variant = "band", position }: BackdropProps) {
   const scope = useRef<HTMLDivElement>(null);
+  const src = variant === "hero" && photo === "a" && isPhone() ? HERO_PHOTO_MOBILE : PHOTO_SRC[photo];
 
   useGSAP(
     () => {
@@ -75,7 +86,7 @@ export function PhotoBackdrop({ photo, variant = "band", position }: BackdropPro
         className="photo-band-bg"
         aria-hidden="true"
         style={{
-          backgroundImage: `url(${PHOTO_SRC[photo]})`,
+          backgroundImage: `url(${src})`,
           ...(position ? { backgroundPosition: position } : null),
         }}
       />

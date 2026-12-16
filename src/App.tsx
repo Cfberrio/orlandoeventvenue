@@ -8,6 +8,9 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/hooks/useAuth";
 import { StaffSessionProvider } from "@/hooks/useStaffSession";
 import Index from "./pages/Index";
+// Not lazy: its HTML is already on screen, and a lazy chunk would flash the spinner over it.
+import EventLanding from "./pages/EventLanding";
+import { EVENT_PAGES } from "./lib/eventPages";
 const Book = lazy(() => import("./pages/Book"));
 const BookingConfirmation = lazy(() => import("./pages/BookingConfirmation"));
 const InvoicePayment = lazy(() => import("./pages/InvoicePayment"));
@@ -96,6 +99,9 @@ const App = () => (
             <Suspense fallback={<RouteLoading />}>
             <Routes>
               <Route path="/" element={<Index />} />
+              {EVENT_PAGES.map((page) => (
+                <Route key={page.path} path={page.path} element={<EventLanding page={page} />} />
+              ))}
               <Route path="/book" element={<Book />} />
               <Route path="/booking-confirmation" element={<BookingConfirmation />} />
               <Route path="/invoice-paid" element={<InvoicePayment />} />

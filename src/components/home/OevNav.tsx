@@ -12,7 +12,8 @@ const NAV_ITEMS = [
   { href: "#contact", label: "Contact" },
 ];
 
-const OevNav = () => {
+/** `home`: "" on the homepage (scrolls to the section), "/" on any other page. */
+const OevNav = ({ home = "" }: { home?: "" | "/" }) => {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
@@ -26,14 +27,14 @@ const OevNav = () => {
   return (
     <nav className={`oev-nav${scrolled ? " scrolled" : ""}`}>
       <div className="wrap oev-nav-in">
-        <a href="#top" className="brand" aria-label="Orlando Event Venue, top">
+        <a href={home || "#top"} className="brand" aria-label={home ? "Orlando Event Venue, home" : "Orlando Event Venue, top"}>
           <img src={oevLogoIcon} alt="" />
           <span>Orlando Event Venue</span>
         </a>
 
         <div className="nav-links" aria-label="Section navigation">
           {NAV_ITEMS.map((item) => (
-            <a key={item.href} href={item.href} onClick={() => setOpen(false)}>
+            <a key={item.href} href={`${home}${item.href}`} onClick={() => setOpen(false)}>
               {item.label}
             </a>
           ))}
@@ -55,7 +56,7 @@ const OevNav = () => {
       {open && (
         <div className="nav-mobile">
           {NAV_ITEMS.map((item) => (
-            <a key={item.href} href={item.href} onClick={() => setOpen(false)}>
+            <a key={item.href} href={`${home}${item.href}`} onClick={() => setOpen(false)}>
               {item.label}
             </a>
           ))}

@@ -37,6 +37,25 @@
     <link rel="manifest" href="/site.webmanifest?v=2" />
     <meta name="theme-color" content="#0284c7" />
 
+    <!-- Homepage only: start the hero photo before the CSS and the app ask for it. -->
+    <script>
+      if (/^\/(index\.html)?$/.test(location.pathname) && location.protocol !== 'capacitor:') {
+        var heroPreload = document.createElement('link');
+        heroPreload.rel = 'preload';
+        heroPreload.as = 'image';
+        heroPreload.setAttribute('fetchpriority', 'high');
+        heroPreload.href = window.matchMedia('(max-width: 480px)').matches ? '/venue/hero-mobile.webp' : '/venue/hero.webp';
+        document.head.appendChild(heroPreload);
+      }
+    </script>
+
+    <!-- Fonts load without blocking the first paint (they were three chained
+         @imports in index.css and cost about 1 s on a phone, SEO 1dfqjx6yvnb). -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Lora:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Lora:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" /></noscript>
+
     <!-- Local business data for Google (SEO 1dfqjx6yvnb, 12/10). -->
     <script type="application/ld+json">
     {
@@ -82,7 +101,29 @@
 </head>
 
   <body>
-    <div id="root"></div>
+    <!--home-shell-->
+    <!-- The hero photo paints before the app downloads, so a phone does not wait
+         for all the JavaScript (it was the LCP, SEO 1dfqjx6yvnb). React replaces
+         this on start. index.html also serves every other route and the iOS app,
+         so the script below removes it anywhere but the website homepage.
+         Heights follow .oev .hero; photos are the ones in PhotoBand.tsx. -->
+    <style>
+      .home-shell { height: 906px; border-top: 73px solid #fff; background: #fff; overflow: hidden; }
+      .home-shell .photo-band-bg { background-image: url("/venue/hero.webp"); }
+      @media (max-width: 960px) { .home-shell { height: 769px; } }
+      @media (max-width: 480px) {
+        .home-shell { height: 930px; }
+        .home-shell .photo-band-bg { background-image: url("/venue/hero-mobile.webp"); }
+      }
+    </style>
+    <div id="root"><div class="home-shell photo-band" data-home-shell aria-hidden="true"><div class="photo-backdrop photo-backdrop-hero"><div class="photo-band-bg"></div><div class="photo-band-veil"></div></div></div></div>
+    <script>
+      if (!/^\/(index\.html)?$/.test(location.pathname) || location.protocol === 'capacitor:' ||
+          (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) {
+        document.getElementById('root').textContent = '';
+      }
+    </script>
+    <!--/home-shell-->
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Homepage only: every route serves index.html with the homepage canonical.
-     Add a page here once it ships its own canonical (SEO 1dfqjx6yvnb). -->
+<!-- Only pages that ship their own canonical (SEO 1dfqjx6yvnb). Every other
+     route serves index.html with the homepage canonical. -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://orlandoeventvenue.org/</loc><lastmod>2026-12-10</lastmod><priority>1.0</priority></url>
+  <url><loc>https://orlandoeventvenue.org/birthday-party-venue-orlando</loc><lastmod>2026-12-16</lastmod><priority>0.8</priority></url>
+  <url><loc>https://orlandoeventvenue.org/meeting-space-orlando</loc><lastmod>2026-12-16</lastmod><priority>0.8</priority></url>
+  <url><loc>https://orlandoeventvenue.org/baby-shower-venue-orlando</loc><lastmod>2026-12-16</lastmod><priority>0.8</priority></url>
 </urlset>
