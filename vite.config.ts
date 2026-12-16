@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
+import { readFileSync } from "fs";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
 
@@ -9,6 +10,7 @@ import { componentTagger } from "lovable-tagger";
 // sessions live in app storage. The website build (what Lovable publishes) is
 // unchanged: no target, no extra alias, default outDir.
 const isMobileBuild = process.env.OEV_BUILD_TARGET === "mobile";
+const GOOGLE_FONT_IMPORT = /^@import url\("(https:\/\/fonts\.googleapis\.com\/[^"]+)"\);\n?/gm;
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
@@ -31,6 +33,22 @@ export default defineConfig(({ mode }) => ({
           'content="width=device-width, initial-scale=1.0"',
           'content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"',
         ),
+    },
+    // src/index.css @imports Google Fonts, and a stylesheet waits for its
+    // imports: on a slow or dead connection the app showed raw, unstyled pages
+    // wider than the phone. The app ships its CSS without them and loads the
+    // same fonts on the side; until they arrive the system font is used.
+    isMobileBuild && {
+      name: "oev-mobile-fonts",
+      enforce: "pre" as const,
+      transform: (code: string, id: string) =>
+        id.split("?")[0].endsWith("/src/index.css") ? { code: code.replace(GOOGLE_FONT_IMPORT, ""), map: null } : undefined,
+      transformIndexHtml: () =>
+        [...readFileSync(path.resolve(__dirname, "./src/index.css"), "utf8").matchAll(GOOGLE_FONT_IMPORT)].map(([, href]) => ({
+          tag: "link",
+          attrs: { rel: "stylesheet", href, media: "print", onload: "this.media='all'" },
+          injectTo: "head" as const,
+        })),
     },
   ].filter(Boolean),
   resolve: {

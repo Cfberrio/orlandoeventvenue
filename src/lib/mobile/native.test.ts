@@ -3,9 +3,14 @@ import vite from "../../../vite.config.ts?raw";
 import nativeClient from "../../integrations/supabase/native-client.ts?raw";
 import cap from "../../../capacitor.config.ts?raw";
 import infoPlist from "../../../ios/App/App/Info.plist?raw";
+// @ts-expect-error the app tsconfig has no node types
+import { readFileSync } from "fs";
 import indexHtml from "../../../index.html?raw";
 import { isAllowedNativePath } from "./nativeRoutes";
 import { apnsEnvironment, notifyNativeReady } from "./native-shell";
+
+// Vitest blanks .css imports, ?raw included.
+const indexCss = readFileSync("src/index.css", "utf8");
 
 describe("native route guard (OEV Ops app)", () => {
   it("allows the team side only", () => {
@@ -74,5 +79,14 @@ describe("mobile build wiring", () => {
     expect(target).toBeTruthy();
     expect(indexHtml).toContain(target);
     expect(vite).toMatch(/isMobileBuild && \{\s*name: "oev-mobile-viewport"/);
+  });
+
+  it("the app stylesheet never waits for Google Fonts; the site keeps its @imports", () => {
+    const pattern = /^@import url\("(https:\/\/fonts\.googleapis\.com\/[^"]+)"\);\n?/gm;
+    expect(vite).toContain(String(pattern));
+    expect(indexCss.match(pattern)?.length).toBe(3);
+    // A fourth import written another way would slip past the pattern.
+    expect(indexCss.replace(pattern, "")).not.toMatch(/@import/);
+    expect(vite).toMatch(/isMobileBuild && \{\s*name: "oev-mobile-fonts"/);
   });
 });

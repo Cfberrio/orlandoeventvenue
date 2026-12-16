@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Navigate, useLocation } from "react-router-dom";
+import { Navigate, useLocation, useNavigationType } from "react-router-dom";
 import { isNativePlatform } from "@/lib/mobile/platform";
 import { notifyNativeReady } from "@/lib/mobile/native-shell";
 import { isAllowedNativePath } from "@/lib/mobile/nativeRoutes";
@@ -12,6 +12,7 @@ import { isAllowedNativePath } from "@/lib/mobile/nativeRoutes";
 export function NativeRouteGuard() {
   const native = isNativePlatform();
   const { pathname, search } = useLocation();
+  const navigationType = useNavigationType();
 
   useEffect(() => {
     if (!native) return;
@@ -21,6 +22,13 @@ export function NativeRouteGuard() {
     // First route rendered: lift the shell's launch cover.
     requestAnimationFrame(() => notifyNativeReady());
   }, [native]);
+
+  // A new screen starts at its top. The page scroll carries over between routes:
+  // after sign-in (iOS scrolls to the focused code field) the first screen
+  // opened with its menu out of sight. Going back keeps the browser's position.
+  useEffect(() => {
+    if (native && navigationType !== "POP") window.scrollTo(0, 0);
+  }, [native, pathname, navigationType]);
 
   if (!native || isAllowedNativePath(pathname)) return null;
   // Keep ?token_hash= if an email link was ever opened in the app.

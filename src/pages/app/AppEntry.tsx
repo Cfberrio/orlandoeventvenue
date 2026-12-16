@@ -15,9 +15,11 @@ export default function AppEntry() {
   const [step, setStep] = useState<"email" | "code">("email");
   const { exchanging, finishSignIn, user, isLoading, routeFailed, retry, signOut } = useRoleSignIn(APP_HOMES);
 
-  // Only until the session is known; a signed-in account is routed by
-  // useRoleSignIn, and on a connection error the form stays usable.
-  if (isLoading && !user) {
+  // Until the session is known and, for an account already signed in, until
+  // useRoleSignIn sends it to its side: showing the form there looked like a
+  // sign-out on every launch. step "code" is a sign-in in progress (the form
+  // stays), and after a failed lookup the retry panel shows.
+  if (user ? step === "email" && !routeFailed : isLoading) {
     return (
       <div className="min-h-[100dvh] flex items-center justify-center bg-background">
         <Loader2 className="h-8 w-8 animate-spin text-primary" aria-label="Loading" />
