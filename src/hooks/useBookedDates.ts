@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { publicRpc } from "@/lib/publicRpc";
 import { format, isSameDay, parseISO, isWithinInterval } from "date-fns";
 
 export interface BookedSlot {
@@ -31,19 +32,14 @@ export const useBookedDates = () => {
       const today = format(new Date(), "yyyy-MM-dd");
       
       // Only fetch bookings that have been paid (deposit_paid or fully_paid) or invoiced (for internal)
-      const { data, error } = await supabase
-        .from("bookings")
-        .select("event_date, booking_type, start_time, end_time")
-        .in("payment_status", ["deposit_paid", "fully_paid", "invoiced"])
-        .neq("status", "cancelled")
-        .gte("event_date", today);
+      const { data, error } = await publicRpc<BookedSlot[]>("get_public_booked_slots", { p_from: today });
 
       if (error) {
         console.error("Error fetching booked dates:", error);
         throw error;
       }
 
-      return (data || []) as BookedSlot[];
+      return data ?? [];
     },
     staleTime: 1000 * 60 * 5,
   });
