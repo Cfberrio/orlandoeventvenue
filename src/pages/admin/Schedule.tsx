@@ -1,3 +1,4 @@
+import { isNativePlatform } from "@/lib/mobile/platform";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -167,7 +168,7 @@ export default function Schedule() {
             subtitle: c.cleaningType ? cleaningTypeLabel(c.cleaningType) : "Cleaning",
             time: c.startTime ? c.startTime.slice(0, 5) : "Clean",
             color: "bg-chart-5",
-            linkTo: c.bookingId ? `/admin/bookings/${c.bookingId}` : "/admin/payroll",
+            linkTo: c.bookingId ? `/admin/bookings/${c.bookingId}` : isNativePlatform() ? "/admin/schedule" : "/admin/payroll",
           });
         });
     }

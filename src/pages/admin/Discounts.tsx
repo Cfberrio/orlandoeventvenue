@@ -331,7 +331,7 @@ export default function Discounts() {
 
   return (
     <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-3xl font-bold">Discount Coupons</h1>
           <p className="text-muted-foreground mt-1">
@@ -340,7 +340,7 @@ export default function Discounts() {
         </div>
         <Dialog open={isAddOpen || editingCoupon !== null} onOpenChange={(open) => { if (!open) closeForm(); }}>
           <DialogTrigger asChild>
-            <Button onClick={() => { check.reset(); confirmCheck.reset(); setIsAddOpen(true); }}>
+            <Button className="shrink-0" onClick={() => { check.reset(); confirmCheck.reset(); setIsAddOpen(true); }}>
               <Plus className="h-4 w-4 mr-2" />
               Create Coupon
             </Button>

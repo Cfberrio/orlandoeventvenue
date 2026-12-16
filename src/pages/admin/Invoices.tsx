@@ -287,14 +287,14 @@ export default function Invoices() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Invoices</h1>
           <p className="text-muted-foreground">
             Standalone invoices and the add-on invoices sent from each booking
           </p>
         </div>
-        <Button onClick={() => setDialogOpen(true)}>
+        <Button className="shrink-0" onClick={() => setDialogOpen(true)}>
           <Plus className="h-4 w-4 mr-2" />
           Create New Invoice
         </Button>

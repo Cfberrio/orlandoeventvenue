@@ -174,7 +174,7 @@ export default function Pipeline() {
           {query ? "No bookings match your search." : tab === "attention" ? "Nothing needs attention." : "No bookings here."}
         </p>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {visible.map((row) => (
             <PipelineCard key={row.booking.id} row={row} />
           ))}

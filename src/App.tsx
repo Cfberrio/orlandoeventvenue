@@ -54,6 +54,7 @@ const StaffLogin = lazy(() => import("./pages/staff/StaffLogin"));
 const AppEntry = lazy(() => import("./pages/app/AppEntry"));
 import { NativeRouteGuard } from "./components/mobile/NativeRouteGuard";
 import { NativePush } from "./components/mobile/NativePush";
+import { AccountCacheReset } from "./components/auth/AccountCacheReset";
 const StaffBookingsList = lazy(() => import("./pages/staff/StaffBookingsList"));
 const StaffBookingDetail = lazy(() => import("./pages/staff/StaffBookingDetail"));
 const StaffSchedule = lazy(() => import("./pages/staff/StaffSchedule"));
@@ -88,6 +89,7 @@ const App = () => (
             <TrackingRoot />
             <NativeRouteGuard />
             <NativePush />
+            <AccountCacheReset />
             {/* Every route but the homepage loads on demand, so the public
                 homepage no longer ships the admin and staff dashboards in its
                 first bundle (mobile LCP was 9.2 s on 12/10, SEO 1dfqjx6yvnb). */}

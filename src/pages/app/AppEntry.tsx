@@ -29,7 +29,7 @@ export default function AppEntry() {
     <div className="min-h-[100dvh] flex flex-col bg-gradient-to-br from-primary via-primary to-primary/70 px-5 pb-[max(env(safe-area-inset-bottom),1.25rem)] pt-[max(env(safe-area-inset-top),1.25rem)]">
       <div className="flex-1 flex flex-col justify-center w-full max-w-sm mx-auto">
         <div className="text-center mb-8 text-primary-foreground">
-          <img src={oevLogoIcon} alt="" className="h-20 w-auto mx-auto mb-4" />
+          <img src={oevLogoIcon} alt="" className="h-20 w-auto mx-auto mb-4 brightness-0 invert" />
           <h1 className="text-3xl font-semibold tracking-tight">OEV Ops</h1>
           <p className="mt-2 text-sm opacity-80">
             {step === "email"

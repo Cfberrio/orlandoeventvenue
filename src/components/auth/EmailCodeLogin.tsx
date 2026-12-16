@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { EMAIL_REGEX } from "@/lib/utils";
 import { CheckField, useCheckFeature } from "@/lib/check-feature";
+import { isDemoLogin } from "@/lib/mobile/demo/demoLogin";
 
 // Email → 8-digit code sign-in, shared by /staff/login and /auth (2026-11-30).
 // staff-login-code mails the code: to the staff member, or, for the admin
@@ -73,6 +74,8 @@ export default function EmailCodeLogin({
   }, [resendIn]);
 
   const requestCode = async (target: string) => {
+    // App Review accounts use a fixed code; there is no email to send.
+    if (isDemoLogin(target)) return true;
     const { error } = await supabase.functions.invoke("staff-login-code", { body: { email: target } });
     if (!error) return true;
 
@@ -118,7 +121,9 @@ export default function EmailCodeLogin({
     if (value.length !== CODE_LENGTH || disabled) return;
     setLoading(true);
     try {
-      const { error } = await supabase.auth.verifyOtp({ email, token: value, type: "email" });
+      const { error } = isDemoLogin(email)
+        ? await supabase.auth.signInWithPassword({ email, password: value })
+        : await supabase.auth.verifyOtp({ email, token: value, type: "email" });
       if (error) {
         toast({
           title: "Wrong or expired code",

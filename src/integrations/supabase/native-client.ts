@@ -14,6 +14,7 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "./types";
 import { authStorage } from "@/lib/mobile/session-storage";
+import { createDemoAwareFetch, demoSignedUrl, demoUploadUrl } from "@/lib/mobile/demo/demoBackend";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL ?? "https://vsvsgesgqjtwutadcshi.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY =
@@ -28,4 +29,26 @@ export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABL
     // Code and password sign-in only; no auth redirects land in the app.
     detectSessionInUrl: false,
   },
+  // The two App Review accounts have no access in the database; their requests
+  // are answered from a fictional data set on the phone. Every other account's
+  // requests go to the server untouched.
+  global: { fetch: createDemoAwareFetch() },
 });
+
+// A photo picked in a demo session is never uploaded; show the local copy.
+// Demo files have no server URL either: their paths exist only in the demo set.
+const storageFrom = supabase.storage.from.bind(supabase.storage);
+supabase.storage.from = (bucket) => {
+  const api = storageFrom(bucket);
+  const publicUrl = api.getPublicUrl.bind(api);
+  api.getPublicUrl = (path, options) => {
+    const local = demoUploadUrl(bucket, path);
+    return local ? { data: { publicUrl: local } } : publicUrl(path, options);
+  };
+  const signedUrl = api.createSignedUrl.bind(api);
+  api.createSignedUrl = async (path, expiresIn, options) => {
+    const local = demoSignedUrl(bucket, path);
+    return local ? { data: { signedUrl: local }, error: null } : signedUrl(path, expiresIn, options);
+  };
+  return api;
+};

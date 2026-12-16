@@ -25,6 +25,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
+import { isNativePlatform } from "@/lib/mobile/platform";
 
 const navItems = [
   { to: "/admin/dashboard", icon: LayoutDashboard, label: "Dashboard" },
@@ -45,8 +46,14 @@ const navItems = [
   { to: "/admin/driver-licenses", icon: IdCard, label: "Driver's Licenses" },
 ];
 
+// OEV Ops app v1 (decided 2026-11-30): the phone carries the daily work; the
+// rest of the dashboard is for the web.
+const APP_NAV = ["/admin/pipeline", "/admin/bookings", "/admin/schedule", "/admin/invoices", "/admin/discounts"];
+
 export default function AdminLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const native = isNativePlatform();
+  const items = native ? navItems.filter((item) => APP_NAV.includes(item.to)) : navItems;
   const { signOut, user } = useAuth();
 
   const handleSignOut = async () => {
@@ -89,7 +96,7 @@ export default function AdminLayout() {
           </Button>
         </div>
         <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-1">
-          {navItems.map((item) => (
+          {items.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -105,6 +112,11 @@ export default function AdminLayout() {
               {item.label}
             </NavLink>
           ))}
+          {native && (
+            <p className="px-3 pt-4 text-xs text-muted-foreground">
+              Reports, payroll, staff and pricing are in the web dashboard.
+            </p>
+          )}
         </nav>
       </aside>
 
@@ -124,9 +136,12 @@ export default function AdminLayout() {
           <span className="text-sm text-muted-foreground hidden sm:inline">
             {user?.email}
           </span>
-          <NavLink to="/" className="text-sm text-muted-foreground hover:text-foreground">
-            View Site →
-          </NavLink>
+          {/* The app has no public site; "/" would only bounce back here. */}
+          {!native && (
+            <NavLink to="/" className="text-sm text-muted-foreground hover:text-foreground">
+              View Site →
+            </NavLink>
+          )}
           <Button variant="ghost" size="sm" onClick={handleSignOut}>
             <LogOut className="h-4 w-4 mr-2" />
             Sign Out
