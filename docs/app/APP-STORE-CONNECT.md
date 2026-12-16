@@ -8,12 +8,14 @@ The fixed review code is not in this file: replace `XXXXXXXX` when pasting.
 - **Subtitle (30 max):** `Venue schedule and bookings`
 - **Primary category:** Business. **Secondary:** Productivity.
 - **Content rights:** no third-party content.
-- **Age rating:** every question "No" / "None".
+- **Age rating:** every question "No" / "None", except **Alcohol, Tobacco, or Drug Use or References: Infrequent** (the booking detail says whether alcohol is served and the bartender hours).
 - **Privacy Policy URL:** https://orlandoeventvenue.org/privacy-policy
 
 ## Pricing and availability
 
-- Free. Exclude the European Union (trader status not declared).
+- Free. 147 countries: exclude the 27 European Union countries (trader status not declared) and China mainland (needs a security assessment).
+- iPhone only: Mac and Vision Pro availability off.
+- Screenshots: the required size is 6.3" (1206 × 2622); 6.9" (1320 × 2868) is optional. Both sets are uploaded.
 - Distribution: **Unlisted** (Apple's request form, sent together with the submission).
 
 ## Version 1.0

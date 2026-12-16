@@ -361,7 +361,7 @@ export default function BookingsList() {
                           ? `Week balance $${series.openBalance.toFixed(2)} · ${series.days.length} days`
                           : `Week · balance on ${series.firstDay.reservation_number?.replace(/^OEV-/, "")}`;
                       return (
-                        <Badge variant="outline" className="text-xs whitespace-nowrap" data-testid="series-row-badge">
+                        <Badge variant="outline" className="text-xs md:whitespace-nowrap" data-testid="series-row-badge">
                           {label}
                         </Badge>
                       );
@@ -376,7 +376,7 @@ export default function BookingsList() {
                     </div>
                   )}
                 </TableCell>
-                <TableCell data-label="Deposit Paid" className="max-md:hidden">
+                <TableCell data-label="Deposit Paid" className={booking.deposit_paid_at ? undefined : "max-md:hidden"}>
                   <div className="text-sm">
                     {booking.deposit_paid_at 
                       ? format(new Date(booking.deposit_paid_at), "MM/dd/yyyy")
@@ -384,7 +384,7 @@ export default function BookingsList() {
                     }
                   </div>
                 </TableCell>
-                <TableCell data-label="Balance Paid" className="max-md:hidden">
+                <TableCell data-label="Balance Paid" className={booking.balance_paid_at ? undefined : "max-md:hidden"}>
                   <div className="text-sm">
                     {booking.balance_paid_at 
                       ? format(new Date(booking.balance_paid_at), "MM/dd/yyyy")
@@ -397,7 +397,7 @@ export default function BookingsList() {
                   <Link
                     to={`/admin/bookings/${booking.id}`}
                     aria-label={`Open ${booking.reservation_number ?? "booking"}`}
-                    className="max-md:after:absolute max-md:after:inset-0"
+                    className="max-md:after:absolute max-md:after:inset-0 max-md:after:rounded-lg max-md:focus-visible:outline-none max-md:focus-visible:after:ring-2 max-md:focus-visible:after:ring-ring"
                   >
                     <Button variant="ghost" size="sm" className="h-7 max-md:hidden">
                       <Eye className="h-4 w-4" />

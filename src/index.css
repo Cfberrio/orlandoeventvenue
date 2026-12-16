@@ -217,8 +217,11 @@ All colors MUST be HSL.
     display: block;
     margin-bottom: 0.75rem;
     padding: 0.5rem 0.75rem;
-    border: 1px solid hsl(var(--border)) !important; /* TableBody drops the last row's */
+    border-width: 1px !important; /* TableBody drops the last row's */
     border-radius: var(--radius);
+  }
+  .table-stack > tbody > tr.border-l-4 {
+    border-left-width: 4px !important; /* status stripe */
   }
   .table-stack > tbody > tr:last-child {
     margin-bottom: 0;

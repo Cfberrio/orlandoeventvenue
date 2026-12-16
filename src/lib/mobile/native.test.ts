@@ -69,5 +69,10 @@ describe("mobile build wiring", () => {
     expect(indexHtml).not.toContain("maximum-scale");
     expect(indexHtml).not.toContain("user-scalable");
     expect(vite).toContain("maximum-scale=1.0, user-scalable=no");
+    // html.replace does nothing if the tag it looks for is reworded.
+    const target = vite.match(/html\.replace\(\s*'([^']+)'/)?.[1];
+    expect(target).toBeTruthy();
+    expect(indexHtml).toContain(target);
+    expect(vite).toMatch(/isMobileBuild && \{\s*name: "oev-mobile-viewport"/);
   });
 });
