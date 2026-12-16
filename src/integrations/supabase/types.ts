@@ -3330,6 +3330,156 @@ export type Database = {
         }
         Relationships: []
       }
+      peerspace_bookings: {
+        Row: {
+          activity: string
+          booked_at: string
+          booking_id: string | null
+          booking_message_id: string
+          cancelled_at: string | null
+          contact_email: string | null
+          contact_phone: string | null
+          created_at: string
+          end_time: string
+          event_date: string
+          first_name: string
+          guest_name: string
+          guest_replied_at: string | null
+          guests: number | null
+          id: string
+          last_alert_at: string | null
+          last_alert_reason: string | null
+          name_key: string
+          payout: number | null
+          ps01_claimed_at: string | null
+          ps01_sent_at: string | null
+          ps02_claimed_at: string | null
+          ps02_sent_at: string | null
+          ps03_claimed_at: string | null
+          ps03_sent_at: string | null
+          reply_to: string
+          send_attempts: number
+          start_time: string
+        }
+        ComputedFields: never
+        Insert: {
+          activity: string
+          booked_at: string
+          booking_id?: string | null
+          booking_message_id: string
+          cancelled_at?: string | null
+          contact_email?: string | null
+          contact_phone?: string | null
+          created_at?: string
+          end_time: string
+          event_date: string
+          first_name: string
+          guest_name: string
+          guest_replied_at?: string | null
+          guests?: number | null
+          id?: string
+          last_alert_at?: string | null
+          last_alert_reason?: string | null
+          name_key: string
+          payout?: number | null
+          ps01_claimed_at?: string | null
+          ps01_sent_at?: string | null
+          ps02_claimed_at?: string | null
+          ps02_sent_at?: string | null
+          ps03_claimed_at?: string | null
+          ps03_sent_at?: string | null
+          reply_to: string
+          send_attempts?: number
+          start_time: string
+        }
+        Update: {
+          activity?: string
+          booked_at?: string
+          booking_id?: string | null
+          booking_message_id?: string
+          cancelled_at?: string | null
+          contact_email?: string | null
+          contact_phone?: string | null
+          created_at?: string
+          end_time?: string
+          event_date?: string
+          first_name?: string
+          guest_name?: string
+          guest_replied_at?: string | null
+          guests?: number | null
+          id?: string
+          last_alert_at?: string | null
+          last_alert_reason?: string | null
+          name_key?: string
+          payout?: number | null
+          ps01_claimed_at?: string | null
+          ps01_sent_at?: string | null
+          ps02_claimed_at?: string | null
+          ps02_sent_at?: string | null
+          ps03_claimed_at?: string | null
+          ps03_sent_at?: string | null
+          reply_to?: string
+          send_attempts?: number
+          start_time?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "peerspace_bookings_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "peerspace_bookings_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "v_bar_service_bookings"
+            referencedColumns: ["booking_id"]
+          },
+          {
+            foreignKeyName: "peerspace_bookings_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "v_paid_booking_attribution"
+            referencedColumns: ["booking_id"]
+          },
+        ]
+      }
+      peerspace_emails: {
+        Row: {
+          attempts: number
+          claimed_at: string
+          detail: string | null
+          done_at: string | null
+          kind: string
+          message_id: string
+          status: string
+          subject: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          claimed_at?: string
+          detail?: string | null
+          done_at?: string | null
+          kind: string
+          message_id: string
+          status?: string
+          subject?: string | null
+        }
+        Update: {
+          attempts?: number
+          claimed_at?: string
+          detail?: string | null
+          done_at?: string | null
+          kind?: string
+          message_id?: string
+          status?: string
+          subject?: string | null
+        }
+        Relationships: []
+      }
       popup_leads: {
         Row: {
           consent_given: boolean
