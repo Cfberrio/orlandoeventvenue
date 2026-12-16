@@ -5,7 +5,7 @@
 // here is a no-op.
 
 type IosPort = {
-  webkit?: { messageHandlers?: { oevReady?: { postMessage(message: unknown): void } } };
+  webkit?: { messageHandlers?: Partial<Record<"oevReady" | "oevScrollTop", { postMessage(message: unknown): void }>> };
 };
 
 /** What the shell publishes as `window.OEVNative`. */
@@ -14,6 +14,18 @@ type NativeInfo = { apnsEnvironment?: unknown };
 /** A real route has rendered: the shell lifts its launch cover. */
 export function notifyNativeReady(g: unknown = globalThis): void {
   (g as IosPort).webkit?.messageHandlers?.oevReady?.postMessage(true);
+}
+
+/**
+ * Show the top of the page, clear of the status bar. The shell insets the web
+ * view's scroll view (contentInset "always"), so the top sits at a negative
+ * offset that window.scrollTo cannot reach: (0, 0) hides the menu behind the
+ * clock. The shell scrolls; a shell without the handler gets the old behavior.
+ */
+export function scrollNativeToTop(g: unknown = globalThis): void {
+  const shell = (g as IosPort).webkit?.messageHandlers?.oevScrollTop;
+  if (shell) shell.postMessage(true);
+  else window.scrollTo(0, 0);
 }
 
 /**

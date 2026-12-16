@@ -36,6 +36,7 @@ class SafeAreaBridgeViewController: CAPBridgeViewController {
     private var publishedTop: Int?
     private var pageColorObservation: NSKeyValueObservation?
     private var launchCover: UIView?
+    private var scrollTopRequest = 0
 
     /// OEV blue #0284C7 (--primary, BRAND.accent in the email layout), the launch screen background.
     private static let brandBlue = UIColor(red: 2 / 255, green: 132 / 255, blue: 199 / 255, alpha: 1)
@@ -94,6 +95,7 @@ class SafeAreaBridgeViewController: CAPBridgeViewController {
         contentController.addUserScript(
             WKUserScript(source: native, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         contentController.add(ReadyMessageProxy(self), name: "oevReady")
+        contentController.add(ReadyMessageProxy(self), name: "oevScrollTop")
         pageColorObservation = webView.observe(\.underPageBackgroundColor, options: [.new]) {
             [weak self] webView, _ in
             self?.apply(webView.underPageBackgroundColor, to: webView)
@@ -125,6 +127,28 @@ class SafeAreaBridgeViewController: CAPBridgeViewController {
         }
     }
 
+    /// The page's top, below the status bar. Page scripts cannot scroll into the inset.
+    /// Repeated while the new screen loads: WebKit puts the offset back to 0 when the page's
+    /// height changes. Stops as soon as the person scrolls.
+    fileprivate func scrollToTop() {
+        scrollTopRequest += 1
+        let request = scrollTopRequest
+        for delay in [0, 0.1, 0.3, 0.7, 1.5] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, request == self.scrollTopRequest,
+                      let scrollView = self.webView?.scrollView else { return }
+                if scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating {
+                    self.scrollTopRequest += 1
+                    return
+                }
+                let top = -scrollView.adjustedContentInset.top
+                // Later passes only undo the drift to 0, never a scroll made by the page.
+                guard delay == 0 || (scrollView.contentOffset.y > top && scrollView.contentOffset.y <= 0) else { return }
+                scrollView.setContentOffset(CGPoint(x: 0, y: top), animated: false)
+            }
+        }
+    }
+
     private func apply(_ color: UIColor, to webView: WKWebView) {
         webView.backgroundColor = color
         webView.scrollView.backgroundColor = color
@@ -153,7 +177,7 @@ class SafeAreaBridgeViewController: CAPBridgeViewController {
     }
 }
 
-/// Receives `window.webkit.messageHandlers.oevReady.postMessage(…)` without the content controller
+/// Receives the page's `oevReady` and `oevScrollTop` messages without the content controller
 /// retaining the view controller (it holds its message handlers strongly).
 private final class ReadyMessageProxy: NSObject, WKScriptMessageHandler {
     private weak var target: SafeAreaBridgeViewController?
@@ -163,6 +187,10 @@ private final class ReadyMessageProxy: NSObject, WKScriptMessageHandler {
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        target?.revealPage()
+        if message.name == "oevScrollTop" {
+            target?.scrollToTop()
+        } else {
+            target?.revealPage()
+        }
     }
 }

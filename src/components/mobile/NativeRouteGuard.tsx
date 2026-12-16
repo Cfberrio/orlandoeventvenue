@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Navigate, useLocation, useNavigationType } from "react-router-dom";
 import { isNativePlatform } from "@/lib/mobile/platform";
-import { notifyNativeReady } from "@/lib/mobile/native-shell";
+import { notifyNativeReady, scrollNativeToTop } from "@/lib/mobile/native-shell";
 import { isAllowedNativePath } from "@/lib/mobile/nativeRoutes";
 
 // Inside the iOS app (OEV Ops), only the team side exists: /app (sign-in),
@@ -27,7 +27,7 @@ export function NativeRouteGuard() {
   // after sign-in (iOS scrolls to the focused code field) the first screen
   // opened with its menu out of sight. Going back keeps the browser's position.
   useEffect(() => {
-    if (native && navigationType !== "POP") window.scrollTo(0, 0);
+    if (native && navigationType !== "POP") scrollNativeToTop();
   }, [native, pathname, navigationType]);
 
   if (!native || isAllowedNativePath(pathname)) return null;

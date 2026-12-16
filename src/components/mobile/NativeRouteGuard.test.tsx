@@ -39,6 +39,16 @@ describe("NativeRouteGuard scroll", () => {
     expect(scrollTo).toHaveBeenCalledTimes(1);
   });
 
+  it("asks the iOS shell, which can scroll clear of the status bar", () => {
+    const postMessage = vi.fn();
+    vi.stubGlobal("webkit", { messageHandlers: { oevScrollTop: { postMessage } } });
+    mount();
+    act(() => go("/staff/schedule"));
+    expect(postMessage).toHaveBeenCalledTimes(1);
+    expect(scrollTo).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it("does nothing on the website", () => {
     platform.native = false;
     mount();
