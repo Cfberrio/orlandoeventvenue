@@ -10,9 +10,10 @@ import { Check, Copy, Link2, Loader2, X } from "lucide-react";
 import { formatSocialDate, formatSocialTime, hashSocialToken, newSocialToken, socialLinkUrl } from "@/lib/leaseSocial";
 
 // Socials tab of a lease tenant (ClickUp 1dfqjx70rt4): the tenant's private
-// request link and the requests that came through it. Approve keeps the held
-// hours; decline or cancel frees them. Both go through
-// decide_lease_social_request so status and calendar never drift.
+// request link and the requests that came through it. A pending request is on
+// no calendar; approve puts it on the calendar, decline or cancel keeps or takes
+// it off. Every change goes through decide_lease_social_request so status and
+// calendar never drift; then lease-social-decision-email tells the tenant.
 
 interface SocialRow {
   id: string;
@@ -28,6 +29,8 @@ interface SocialRow {
   status: "pending" | "approved" | "declined" | "cancelled";
   created_at: string;
   decided_at: string | null;
+  decision_note: string | null;
+  decision_email_sent_at: string | null;
 }
 
 interface LinkRow {
@@ -92,15 +95,53 @@ export default function SocialsTab({ tenantId }: { tenantId: string }) {
 
   const decide = async (row: SocialRow, decision: "approved" | "declined" | "cancelled") => {
     const verb = decision === "approved" ? "Approve" : decision === "declined" ? "Decline" : "Cancel";
-    if (decision !== "approved" && !window.confirm(`${verb} "${row.event_name}"? The held hours go back on sale.`)) return;
+    let note: string | null = null;
+    if (decision !== "approved") {
+      const answer = window.prompt(
+        `${verb} "${row.event_name}"? The tenant gets an email. Optional note for them (leave empty for none):`,
+        "",
+      );
+      if (answer === null) return;
+      note = answer.trim() || null;
+    }
     setBusy(row.id);
-    const { error } = await db.rpc("decide_lease_social_request", { p_id: row.id, p_decision: decision });
-    setBusy(null);
+    const { error } = await db.rpc("decide_lease_social_request", { p_id: row.id, p_decision: decision, p_note: note });
     if (error) {
+      setBusy(null);
       toast({ title: `Could not ${verb.toLowerCase()}`, description: error.message, variant: "destructive" });
       return;
     }
-    toast({ title: `${verb}d`, description: "Tell the tenant in the group." });
+    // The decision is saved; the email is a separate step that can be retried.
+    const { data: sent, error: mailError } = await supabase.functions.invoke("lease-social-decision-email", {
+      body: { request_id: row.id },
+    });
+    setBusy(null);
+    if (mailError || !sent?.ok) {
+      toast({
+        title: `${verb}d, but the email did not go out`,
+        description: "Use Resend email on this request, or tell the tenant in the group.",
+        variant: "destructive",
+      });
+    } else {
+      toast({
+        title: `${verb}d`,
+        description: decision === "approved" ? "On the calendar. The tenant got an email." : "The tenant got an email.",
+      });
+    }
+    await reload();
+  };
+
+  const resendEmail = async (row: SocialRow) => {
+    setBusy(row.id);
+    const { data: sent, error } = await supabase.functions.invoke("lease-social-decision-email", {
+      body: { request_id: row.id },
+    });
+    setBusy(null);
+    if (error || !sent?.ok) {
+      toast({ title: "Email not sent", description: error?.message ?? sent?.error ?? "", variant: "destructive" });
+    } else {
+      toast({ title: sent.skipped ? "Already sent" : "Email sent" });
+    }
     await reload();
   };
 
@@ -130,8 +171,9 @@ export default function SocialsTab({ tenantId }: { tenantId: string }) {
         <CardContent className="space-y-3 text-sm">
           <p className="text-muted-foreground">
             The tenant requests socials here. The page refuses dates under 14 days, Sundays before 7 PM, third
-            Thursdays 7 to 9 PM and anything already booked. Each request holds the hours as PENDING and emails
-            orlandoeventvenue@gmail.com.
+            Thursdays 7 to 9 PM and anything already booked. A request is PENDING: it is on no calendar and blocks
+            nothing. You get an email at orlandoeventvenue@gmail.com. Approve puts it on the calendar; the tenant gets
+            an email when you approve or decline.
           </p>
           {newLink ? (
             <div className="space-y-2">
@@ -183,6 +225,17 @@ export default function SocialsTab({ tenantId }: { tenantId: string }) {
                     {` · requested ${new Date(r.created_at).toLocaleDateString("en-US")}`}
                   </div>
                   {r.notes && <div className="whitespace-pre-wrap">{r.notes}</div>}
+                  {r.status === "pending" && (
+                    <div className="text-muted-foreground">Not on the calendar until you approve it.</div>
+                  )}
+                  {r.status !== "pending" && (
+                    <div className="text-muted-foreground">
+                      {r.decision_email_sent_at
+                        ? `Tenant emailed ${new Date(r.decision_email_sent_at).toLocaleString("en-US")}`
+                        : "Tenant not emailed yet"}
+                      {r.decision_note ? ` · Note: ${r.decision_note}` : ""}
+                    </div>
+                  )}
                   <div className="flex gap-2 pt-1">
                     {r.status === "pending" && (
                       <>
@@ -197,6 +250,11 @@ export default function SocialsTab({ tenantId }: { tenantId: string }) {
                     {r.status === "approved" && (
                       <Button size="sm" variant="outline" onClick={() => decide(r, "cancelled")} disabled={busy === r.id}>
                         <X className="h-4 w-4 mr-1" /> Cancel
+                      </Button>
+                    )}
+                    {r.status !== "pending" && !r.decision_email_sent_at && (
+                      <Button size="sm" variant="outline" onClick={() => resendEmail(r)} disabled={busy === r.id}>
+                        Resend email
                       </Button>
                     )}
                   </div>

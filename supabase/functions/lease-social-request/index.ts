@@ -3,7 +3,7 @@
 // orlandoeventvenue.org/social/<token> calls this. Actions:
 //   info   -> tenant name, earliest date allowed, their upcoming requests
 //   check  -> would this date and time be accepted? (no write)
-//   submit -> stores a pending request and holds the hours on the calendar,
+//   submit -> stores a pending request (not on any calendar, blocks nothing),
 //             then emails the venue so Luis can approve or decline it.
 //
 // Public on purpose (verify_jwt = false): the tenant has no login. The token is
@@ -61,12 +61,12 @@ async function notifyVenue(details: {
     ["Notes", details.notes ?? "None"],
   ];
   const html = `<div style="font-family:Arial,sans-serif;font-size:15px;color:#111">
-<p><strong>New social request. The hours are held on the calendar as PENDING until you decide.</strong></p>
+<p><strong>New social request. It is NOT on the calendar and blocks nothing until you approve it.</strong></p>
 <table cellpadding="6" style="border-collapse:collapse">${rows
     .map(([k, v]) => `<tr><td style="color:#555">${escapeHtml(k)}</td><td>${escapeHtml(v)}</td></tr>`)
     .join("")}</table>
 <p><a href="${escapeHtml(adminUrl)}">Approve or decline on the Leases page (Socials tab)</a></p>
-<p style="color:#555">Nothing is sent to the tenant automatically. Tell them your answer in the group.</p></div>`;
+<p style="color:#555">When you approve or decline, the tenant gets an email automatically.</p></div>`;
 
   const client = new SMTPClient({
     connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: gmailUser, password: gmailPassword } },
@@ -130,7 +130,7 @@ serve(async (req) => {
 
   const result = data as Record<string, unknown>;
   if (input.action === "submit" && result.state === "submitted") {
-    // The request is already stored and the hours held: a failed email is
+    // The request is already stored: a failed email is
     // logged, never turned into an error the tenant would retry.
     try {
       await notifyVenue({

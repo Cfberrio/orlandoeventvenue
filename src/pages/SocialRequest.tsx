@@ -46,8 +46,7 @@ const RULES = [
   "Sundays: the earliest start is 7:00 PM.",
   "Third Thursday of every month: 7:00 to 9:00 PM is reserved.",
   "Socials start between 9:00 AM and midnight, and end by 4:00 AM if they run past midnight.",
-  "Weekday socials: your team sweeps and mops the whole venue after, with your own supplies.",
-  "A request holds the hours. It is confirmed only when Orlando Event Venue approves it.",
+  "A request is only a request. It goes on the calendar when Orlando Event Venue approves it, and you get an email either way.",
 ];
 
 async function callSocial(body: Record<string, unknown>): Promise<SocialResponse> {
@@ -173,8 +172,8 @@ export default function SocialRequest() {
                   <h2 className="text-xl font-semibold">Request sent</h2>
                 </div>
                 <p>
-                  The hours are held for you. Orlando Event Venue will confirm in the group. It is not approved until
-                  then.
+                  Your request is pending. It is not on the calendar yet. You will get an email when Orlando Event
+                  Venue approves or declines it.
                 </p>
                 <Button
                   variant="outline"

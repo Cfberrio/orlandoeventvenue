@@ -1,0 +1,117 @@
+// Tells a lease tenant that Luis approved, declined or cancelled their social
+// (ClickUp 1dfqjx70rt4, Luis 2026-12-17). The Socials tab calls it right after
+// decide_lease_social_request succeeds.
+//
+// Admin only (JWT required at the gateway, admin role checked here). Sent once
+// per decision: decision_email_sent_at is claimed atomically before sending and
+// released if the send fails, so a retry can try again. A new decision
+// (approved -> cancelled) clears the column in the database.
+import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
+import { authorizeAdminOrService, supabaseAdminAuthDeps } from "../_shared/admin-auth.ts";
+import { sanitizeForSmtp } from "../_shared/email-layout.ts";
+import { buildSocialDecisionEmail, type SocialDecision } from "../_shared/lease-social-email.ts";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const json = (body: Record<string, unknown>, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DECISIONS: SocialDecision[] = ["approved", "declined", "cancelled"];
+
+serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method !== "POST") return json({ ok: false, error: "POST only" }, 405);
+
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const supabase = createClient(Deno.env.get("SUPABASE_URL")!, serviceKey);
+
+  const auth = await authorizeAdminOrService(req.headers.get("Authorization"), serviceKey, supabaseAdminAuthDeps(supabase));
+  if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+
+  let requestId = "";
+  try {
+    requestId = String((await req.json())?.request_id ?? "");
+  } catch {
+    // fall through
+  }
+  if (!UUID.test(requestId)) return json({ ok: false, error: "request_id is required" }, 400);
+
+  // Claim the send. Only a decided request that has not been emailed yet.
+  const { data: claimed, error: claimError } = await supabase
+    .from("lease_social_requests")
+    .update({ decision_email_sent_at: new Date().toISOString() })
+    .eq("id", requestId)
+    .in("status", DECISIONS)
+    .is("decision_email_sent_at", null)
+    .select("id, tenant_id, status, event_date, start_time, end_time, ends_next_day, event_name, expected_guests, decision_note")
+    .maybeSingle();
+  if (claimError) {
+    console.error("[lease-social-decision-email] claim failed:", claimError);
+    return json({ ok: false, error: "Could not read the request" }, 500);
+  }
+  if (!claimed) return json({ ok: true, skipped: true, reason: "not_decided_or_already_sent" });
+
+  const release = async () => {
+    const { error } = await supabase
+      .from("lease_social_requests")
+      .update({ decision_email_sent_at: null })
+      .eq("id", requestId);
+    if (error) console.error(`[lease-social-decision-email] release failed for ${requestId}:`, error);
+  };
+
+  const { data: contacts, error: contactsError } = await supabase
+    .from("lease_contacts")
+    .select("name, email")
+    .eq("tenant_id", claimed.tenant_id)
+    .not("email", "is", null);
+  if (contactsError) {
+    console.error("[lease-social-decision-email] contacts failed:", contactsError);
+    await release();
+    return json({ ok: false, error: "Could not read the tenant contacts" }, 500);
+  }
+  const recipients = (contacts ?? []).filter((c) => c.email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email));
+  if (recipients.length === 0) {
+    await release();
+    return json({ ok: false, error: "The tenant has no contact email on the Leases page" }, 422);
+  }
+
+  const gmailUser = Deno.env.get("GMAIL_USER");
+  const gmailPassword = Deno.env.get("GMAIL_APP_PASSWORD");
+  if (!gmailUser || !gmailPassword) {
+    await release();
+    return json({ ok: false, error: "Email service not configured" }, 500);
+  }
+
+  const email = buildSocialDecisionEmail(claimed.status as SocialDecision, claimed, recipients.map((c) => c.name));
+  const client = new SMTPClient({
+    connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: gmailUser, password: gmailPassword } },
+  });
+  try {
+    await client.send({
+      from: gmailUser,
+      to: recipients.map((c) => c.email as string),
+      subject: email.subject,
+      content: email.text,
+      html: sanitizeForSmtp(email.html),
+    });
+  } catch (e) {
+    console.error(`[lease-social-decision-email] send failed for ${requestId}:`, e);
+    await release();
+    return json({ ok: false, error: "The email could not be sent" }, 502);
+  } finally {
+    try {
+      await client.close();
+    } catch (e) {
+      console.error("[lease-social-decision-email] SMTP close failed:", e);
+    }
+  }
+
+  return json({ ok: true, sent_to: recipients.length, status: claimed.status });
+});

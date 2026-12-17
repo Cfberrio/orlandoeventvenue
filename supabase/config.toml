@@ -194,3 +194,6 @@ verify_jwt = false
 # Tenant social request link (1dfqjx70rt4): public, token checked in the function.
 [functions.lease-social-request]
 verify_jwt = false
+
+[functions.lease-social-decision-email]
+verify_jwt = true
