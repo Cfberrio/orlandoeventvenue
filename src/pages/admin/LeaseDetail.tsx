@@ -50,6 +50,7 @@ import {
 } from "@/lib/leases";
 import RecordDialog, { type FieldDef, type RecordValues } from "@/components/admin/leases/RecordDialog";
 import SignedBadge from "@/components/admin/leases/SignedBadge";
+import SocialsTab from "@/components/admin/leases/SocialsTab";
 import {
   CHARGE_FIELDS,
   CONTACT_FIELDS,
@@ -384,8 +385,13 @@ export default function LeaseDetail() {
             <TabsTrigger value="invoices">Invoices ({invoices.length})</TabsTrigger>
             <TabsTrigger value="charges">Extra charges{unbilled.length ? ` (${unbilled.length})` : ""}</TabsTrigger>
             <TabsTrigger value="items">Open items ({openCount})</TabsTrigger>
+            <TabsTrigger value="socials">Socials</TabsTrigger>
           </TabsList>
         </div>
+
+        <TabsContent value="socials" className="space-y-4">
+          {tenantId && <SocialsTab tenantId={tenantId} />}
+        </TabsContent>
 
         {/* ------------------------------------------------------ CONTRACT */}
         <TabsContent value="contract" className="space-y-4">

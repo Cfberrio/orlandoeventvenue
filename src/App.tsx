@@ -15,6 +15,7 @@ const Book = lazy(() => import("./pages/Book"));
 const BookingConfirmation = lazy(() => import("./pages/BookingConfirmation"));
 const InvoicePayment = lazy(() => import("./pages/InvoicePayment"));
 const PayInvoice = lazy(() => import("./pages/PayInvoice"));
+const SocialRequest = lazy(() => import("./pages/SocialRequest"));
 const Auth = lazy(() => import("./pages/Auth"));
 const SmsTerms = lazy(() => import("./pages/SmsTerms"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
@@ -107,6 +108,7 @@ const App = () => (
               <Route path="/invoice-paid" element={<InvoicePayment />} />
               <Route path="/invoice-cancelled" element={<InvoicePayment cancelled />} />
               <Route path="/pay/:invoiceNumber" element={<PayInvoice />} />
+              <Route path="/social/:token" element={<SocialRequest />} />
               <Route path="/auth" element={<Auth />} />
               <Route path="/app" element={<AppEntry />} />
               <Route path="/contact" element={<Navigate to={{ pathname: "/", hash: "#contact" }} replace />} />
