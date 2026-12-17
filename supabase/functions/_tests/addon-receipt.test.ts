@@ -69,6 +69,10 @@ describe("stripe-webhook add-on branch", () => {
     expect(branch).toContain('"addon_receipt_sent"');
   });
 
+  it("alerts the office when the booking cannot be read for the receipt", () => {
+    expect(branch).toContain('error: "could not read booking for receipt"');
+  });
+
   it("does not hard-code a 3.5% fee in the office email", () => {
     expect(src).not.toContain("Processing Fee (3.5%)");
   });

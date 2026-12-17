@@ -1705,6 +1705,30 @@ serve(withBuild(async (req) => {
               console.error("Could not send add-on receipt alert:", alertErr);
             }
           }
+        } else {
+          // No booking row = no customer email to send to. Never silent: the
+          // office gets the alert and sends the receipt by hand. (Residual,
+          // accepted: a worker that dies between the revenue insert and this
+          // block also skips the receipt; the event trail shows no
+          // addon_receipt_* row for that invoice.)
+          const { error: receiptEventError } = await supabase.from("booking_events").insert({
+            booking_id: bookingId,
+            event_type: "addon_receipt_failed",
+            channel: "email",
+            metadata: { invoice_id: invoiceId, session_id: sessionId, error: "could not read booking for receipt" },
+          });
+          if (receiptEventError) console.error("Could not record add-on receipt event:", receiptEventError);
+          try {
+            await sendBillingAlert(`Add-on paid but receipt not sent: ${bookingId}`, [
+              ["Booking", String(bookingId)],
+              ["Add-on invoice", String(invoiceId)],
+              ["Amount", `$${amountPaid.toFixed(2)}`],
+              ["Reason", "Could not read the booking to send the receipt or the office email."],
+              ["Action", "The payment is fine. Send the customer a receipt by hand."],
+            ]);
+          } catch (alertErr) {
+            console.error("Could not send add-on receipt alert:", alertErr);
+          }
         }
 
         await finishBookingEventClaim();
