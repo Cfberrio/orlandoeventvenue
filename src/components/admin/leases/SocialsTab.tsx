@@ -6,7 +6,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { useAuth } from "@/hooks/useAuth";
 import { Check, Copy, Link2, Loader2, X } from "lucide-react";
 import { formatSocialDate, formatSocialTime, hashSocialToken, newSocialToken, socialLinkUrl } from "@/lib/leaseSocial";
 
@@ -49,7 +48,6 @@ const STATUS_VARIANT: Record<SocialRow["status"], "default" | "secondary" | "out
 
 export default function SocialsTab({ tenantId }: { tenantId: string }) {
   const { toast } = useToast();
-  const { user } = useAuth();
   const queryClient = useQueryClient();
   const [newLink, setNewLink] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -81,16 +79,7 @@ export default function SocialsTab({ tenantId }: { tenantId: string }) {
     try {
       const token = newSocialToken();
       const hash = await hashSocialToken(token);
-      if (data?.link) {
-        const { error } = await db
-          .from("lease_social_links")
-          .update({ active: false, revoked_at: new Date().toISOString() })
-          .eq("id", data.link.id);
-        if (error) throw error;
-      }
-      const { error } = await db
-        .from("lease_social_links")
-        .insert({ tenant_id: tenantId, token_hash: hash, created_by: user?.id ?? null });
+      const { error } = await db.rpc("rotate_lease_social_link", { p_tenant: tenantId, p_token_hash: hash });
       if (error) throw error;
       setNewLink(socialLinkUrl(token));
       await reload();

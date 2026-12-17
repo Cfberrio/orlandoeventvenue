@@ -25,6 +25,17 @@ UPDATE public.availability_blocks ab
      OR (t.legal_name = 'FCG CHURCH INC'    AND ab.notes LIKE 'Lease: FCG Church%')
    );
 
+-- The social rules skip the tenant's own lease nights through this column, so
+-- a backfill that found nothing would refuse every weekday social.
+DO $chk$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.lease_tenants WHERE legal_name = 'DELIA & RAUL, LLC')
+     AND NOT EXISTS (SELECT 1 FROM public.availability_blocks ab JOIN public.lease_tenants t ON t.id = ab.lease_tenant_id
+                      WHERE t.legal_name = 'DELIA & RAUL, LLC') THEN
+    RAISE EXCEPTION 'lease_social: no D&R lease blocks were tagged; check the notes prefix';
+  END IF;
+END $chk$;
+
 -- 2. Links and requests ---------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.lease_social_links (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -103,7 +114,7 @@ $$;
 -- Conflicts on one calendar day, [p_start, p_end). p_end NULL = until midnight.
 -- Answers never name another guest: the reader is a tenant.
 CREATE OR REPLACE FUNCTION public._lease_social_day_conflict(
-  p_tenant uuid, p_day date, p_start time, p_end time
+  p_tenant uuid, p_day date, p_start time, p_end time, p_ignore_request uuid DEFAULT NULL
 ) RETURNS text
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'public' AS $$
 DECLARE
@@ -121,7 +132,18 @@ BEGIN
        AND b.payment_status NOT IN ('failed', 'refunded')
        AND COALESCE(b.lifecycle_status, '') <> 'cancelled'
        AND (b.booking_type = 'daily' OR b.start_time IS NULL OR b.end_time IS NULL
-            OR (b.start_time < v_end AND b.end_time > p_start))
+            OR (b.start_time < v_end AND (b.end_time > p_start OR b.end_time <= b.start_time)))
+  ) OR EXISTS (
+    -- an hourly booking from the night before that runs past midnight
+    SELECT 1 FROM public.bookings b
+     WHERE b.event_date = p_day - 1
+       AND b.status NOT IN ('cancelled', 'declined')
+       AND b.payment_status NOT IN ('failed', 'refunded')
+       AND COALESCE(b.lifecycle_status, '') <> 'cancelled'
+       AND b.booking_type <> 'daily'
+       AND b.start_time IS NOT NULL AND b.end_time IS NOT NULL
+       AND b.end_time <= b.start_time
+       AND b.end_time > p_start
   ) THEN
     RETURN format('Those hours are already booked on %s. Please pick another time or date.', v_label);
   END IF;
@@ -131,6 +153,7 @@ BEGIN
      WHERE p_day BETWEEN ab.start_date AND ab.end_date
        -- the tenant's own lease nights are not a conflict for their social
        AND NOT (ab.lease_tenant_id = p_tenant AND ab.lease_social_request_id IS NULL)
+       AND (p_ignore_request IS NULL OR ab.lease_social_request_id IS DISTINCT FROM p_ignore_request)
        AND (ab.booking_id IS NULL OR EXISTS (
             SELECT 1 FROM public.bookings ob WHERE ob.id = ab.booking_id
                AND ob.status NOT IN ('cancelled', 'declined')
@@ -146,7 +169,7 @@ END;
 $$;
 
 CREATE OR REPLACE FUNCTION public._lease_social_rule_check(
-  p_tenant uuid, p_date date, p_start time, p_end time
+  p_tenant uuid, p_date date, p_start time, p_end time, p_ignore_request uuid DEFAULT NULL
 ) RETURNS text
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'public' AS $$
 DECLARE
@@ -166,6 +189,9 @@ BEGIN
     RETURN 'That date is more than a year away. Please request it closer to the date.';
   END IF;
 
+  IF p_start < '09:00'::time THEN
+    RETURN 'A social starts between 9:00 AM and midnight. Pick the evening it begins on.';
+  END IF;
   v_next := p_end <= p_start;
   IF v_next AND p_end > '04:00'::time THEN
     RETURN 'A social that runs past midnight must end by 4:00 AM.';
@@ -186,10 +212,10 @@ BEGIN
     RETURN 'The third Thursday of every month is reserved from 7:00 PM to 9:00 PM for the Global Ministries meeting. Please start at 9:00 PM or later, or end by 7:00 PM.';
   END IF;
 
-  v_reason := public._lease_social_day_conflict(p_tenant, p_date, p_start, CASE WHEN v_next THEN NULL ELSE p_end END);
+  v_reason := public._lease_social_day_conflict(p_tenant, p_date, p_start, CASE WHEN v_next THEN NULL ELSE p_end END, p_ignore_request);
   IF v_reason IS NOT NULL THEN RETURN v_reason; END IF;
   IF v_next AND p_end > '00:00'::time THEN
-    v_reason := public._lease_social_day_conflict(p_tenant, p_date + 1, '00:00'::time, p_end);
+    v_reason := public._lease_social_day_conflict(p_tenant, p_date + 1, '00:00'::time, p_end, p_ignore_request);
     IF v_reason IS NOT NULL THEN RETURN v_reason; END IF;
   END IF;
   RETURN NULL;
@@ -282,8 +308,8 @@ BEGIN
     NULLIF(left(btrim(COALESCE(p_notes, '')), 1000), ''))
   RETURNING id INTO v_id;
 
-  v_label := format('Social PENDING (Luis to approve): %s - %s',
-                    COALESCE(v_tenant.dba, v_tenant.legal_name), left(btrim(p_event_name), 80));
+  -- availability_blocks is readable by the public site: no event name here.
+  v_label := 'Social PENDING (Luis to approve): D&R / lease tenant';
   INSERT INTO public.availability_blocks (source, block_type, start_date, end_date, start_time, end_time, notes,
                                           lease_tenant_id, lease_social_request_id)
   VALUES ('system', 'hourly', p_date, p_date, p_start,
@@ -325,9 +351,19 @@ BEGIN
   END IF;
 
   IF p_decision = 'approved' THEN
-    SELECT COALESCE(dba, legal_name) INTO v_name FROM public.lease_tenants WHERE id = v_r.tenant_id;
+    -- The website does not take the social lock, so re-check before approving.
+    PERFORM pg_advisory_xact_lock(hashtext('lease_social:' || v_r.event_date::text));
+    PERFORM pg_advisory_xact_lock(hashtext('lease_social:' || (v_r.event_date + 1)::text));
+    v_name := public._lease_social_day_conflict(v_r.tenant_id, v_r.event_date, v_r.start_time,
+                CASE WHEN v_r.ends_next_day THEN NULL ELSE v_r.end_time END, v_r.id);
+    IF v_name IS NULL AND v_r.ends_next_day AND v_r.end_time > '00:00'::time THEN
+      v_name := public._lease_social_day_conflict(v_r.tenant_id, v_r.event_date + 1, '00:00'::time, v_r.end_time, v_r.id);
+    END IF;
+    IF v_name IS NOT NULL THEN
+      RAISE EXCEPTION 'Cannot approve: %', v_name;
+    END IF;
     UPDATE public.availability_blocks
-       SET notes = format('Social APPROVED: %s - %s', v_name, left(v_r.event_name, 80))
+       SET notes = 'Social APPROVED: D&R / lease tenant'
      WHERE lease_social_request_id = v_r.id;
   ELSE
     DELETE FROM public.availability_blocks WHERE lease_social_request_id = v_r.id;
@@ -342,9 +378,28 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public._lease_social_earliest_date() FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public._lease_social_day_conflict(uuid, date, time, time) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public._lease_social_rule_check(uuid, date, time, time) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public._lease_social_day_conflict(uuid, date, time, time, uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public._lease_social_rule_check(uuid, date, time, time, uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.lease_social_request(text, text, date, time, time, text, integer, text, text, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.lease_social_request(text, text, date, time, time, text, integer, text, text, text) TO service_role;
 REVOKE ALL ON FUNCTION public.decide_lease_social_request(uuid, text, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.decide_lease_social_request(uuid, text, text) TO authenticated;
+
+-- 6. Make or replace the tenant's link in one step (admin only) ------------------
+CREATE OR REPLACE FUNCTION public.rotate_lease_social_link(p_tenant uuid, p_token_hash text)
+RETURNS uuid
+LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public' AS $$
+DECLARE v_id uuid;
+BEGIN
+  IF NOT public.has_role(auth.uid(), 'admin') THEN
+    RAISE EXCEPTION 'Only an admin can make a social link';
+  END IF;
+  UPDATE public.lease_social_links SET active = false, revoked_at = now()
+   WHERE tenant_id = p_tenant AND active;
+  INSERT INTO public.lease_social_links (tenant_id, token_hash, created_by)
+  VALUES (p_tenant, p_token_hash, auth.uid()) RETURNING id INTO v_id;
+  RETURN v_id;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.rotate_lease_social_link(uuid, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.rotate_lease_social_link(uuid, text) TO authenticated;

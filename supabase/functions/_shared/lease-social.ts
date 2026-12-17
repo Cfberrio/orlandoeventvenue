@@ -22,6 +22,12 @@ const TOKEN = /^[A-Za-z0-9_-]{32,128}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+/** "2027-02-31" is not a day. */
+const realDay = (d: string): boolean => {
+  const t = new Date(`${d}T00:00:00Z`);
+  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d;
+};
+
 const text = (v: unknown, max: number): string | null => {
   if (typeof v !== "string") return null;
   const t = v.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
@@ -36,7 +42,7 @@ export function parseSocialInput(body: unknown): SocialInput | null {
   if (action !== "info" && action !== "check" && action !== "submit") return null;
   if (typeof b.token !== "string" || !TOKEN.test(b.token)) return null;
 
-  const date = typeof b.date === "string" && DATE.test(b.date) && !Number.isNaN(Date.parse(b.date)) ? b.date : null;
+  const date = typeof b.date === "string" && DATE.test(b.date) && realDay(b.date) ? b.date : null;
   const start = typeof b.start === "string" && TIME.test(b.start) ? b.start : null;
   const end = typeof b.end === "string" && TIME.test(b.end) ? b.end : null;
   if (action !== "info" && (!date || !start || !end)) return null;

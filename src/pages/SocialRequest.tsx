@@ -45,7 +45,7 @@ const RULES = [
   "Request every social at least 14 days ahead.",
   "Sundays: the earliest start is 7:00 PM.",
   "Third Thursday of every month: 7:00 to 9:00 PM is reserved.",
-  "Socials that run past midnight end by 4:00 AM.",
+  "Socials start between 9:00 AM and midnight, and end by 4:00 AM if they run past midnight.",
   "Weekday socials: your team sweeps and mops the whole venue after, with your own supplies.",
   "A request holds the hours. It is confirmed only when Orlando Event Venue approves it.",
 ];

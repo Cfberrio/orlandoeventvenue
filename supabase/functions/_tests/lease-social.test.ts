@@ -21,6 +21,7 @@ it("bad token or action is refused", () => {
 it("check and submit need date, start and end", () => {
   expect(parseSocialInput({ action: "check", token: TOKEN, date: "2027-01-02" })).toEqual(null);
   expect(parseSocialInput({ action: "submit", token: TOKEN, date: "2027-01-02", start: "20:00", end: "25:00" })).toEqual(null);
+  expect(parseSocialInput({ action: "check", token: TOKEN, date: "2027-02-31", start: "20:00", end: "23:00" })).toEqual(null);
   expect(parseSocialInput({ action: "check", token: TOKEN, date: "01/02/2027", start: "20:00", end: "23:00" })).toEqual(null);
   const r = parseSocialInput({ action: "check", token: TOKEN, date: "2027-01-02", start: "20:00", end: "01:00" });
   expect([r?.date, r?.start, r?.end]).toEqual(["2027-01-02", "20:00", "01:00"]);
