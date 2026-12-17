@@ -165,6 +165,8 @@ BEGIN
 
   IF p_decision = 'approved' THEN
     -- Same day locks as before, plus the calendar check: the hours were never held.
+    -- Known gap: website checkout does not take this lock, so a booking that commits
+    -- in the same milliseconds could still pass. Accepted: approval is a manual click.
     PERFORM pg_advisory_xact_lock(hashtext('lease_social:' || v_r.event_date::text));
     PERFORM pg_advisory_xact_lock(hashtext('lease_social:' || (v_r.event_date + 1)::text));
     v_reason := public._lease_social_day_conflict(v_r.tenant_id, v_r.event_date, v_r.start_time,

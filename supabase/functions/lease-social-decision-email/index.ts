@@ -44,9 +44,10 @@ serve(async (req) => {
   if (!UUID.test(requestId)) return json({ ok: false, error: "request_id is required" }, 400);
 
   // Claim the send. Only a decided request that has not been emailed yet.
+  const claimedAt = new Date().toISOString();
   const { data: claimed, error: claimError } = await supabase
     .from("lease_social_requests")
-    .update({ decision_email_sent_at: new Date().toISOString() })
+    .update({ decision_email_sent_at: claimedAt })
     .eq("id", requestId)
     .in("status", DECISIONS)
     .is("decision_email_sent_at", null)
@@ -62,7 +63,9 @@ serve(async (req) => {
     const { error } = await supabase
       .from("lease_social_requests")
       .update({ decision_email_sent_at: null })
-      .eq("id", requestId);
+      .eq("id", requestId)
+      // Only our own claim: a newer decision may have been claimed meanwhile.
+      .eq("decision_email_sent_at", claimedAt);
     if (error) console.error(`[lease-social-decision-email] release failed for ${requestId}:`, error);
   };
 
