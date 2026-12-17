@@ -3127,6 +3127,7 @@ export type Database = {
           created_at: string
           decided_at: string | null
           decided_by: string | null
+          decision_email_sent_at: string | null
           decision_note: string | null
           end_time: string
           ends_next_day: boolean
@@ -3148,6 +3149,7 @@ export type Database = {
           created_at?: string
           decided_at?: string | null
           decided_by?: string | null
+          decision_email_sent_at?: string | null
           decision_note?: string | null
           end_time: string
           ends_next_day?: boolean
@@ -3168,6 +3170,7 @@ export type Database = {
           created_at?: string
           decided_at?: string | null
           decided_by?: string | null
+          decision_email_sent_at?: string | null
           decision_note?: string | null
           end_time?: string
           ends_next_day?: boolean
@@ -5491,6 +5494,16 @@ export type Database = {
       }
       _lease_social_earliest_date: {
         Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      _lease_social_own_overlap: {
+        Args: {
+          p_date: string
+          p_end: string
+          p_ignore_request?: string
+          p_start: string
+          p_tenant: string
+        }
         Returns: string
       }
       _lease_social_rule_check: {
