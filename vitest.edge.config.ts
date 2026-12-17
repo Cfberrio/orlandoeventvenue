@@ -58,6 +58,7 @@ export default defineConfig({
       "supabase/functions/_tests/leases-invoice-cc.test.ts",
       "supabase/functions/_tests/voice-window.test.ts",
       "supabase/functions/_tests/bar-policy.test.ts",
+      "supabase/functions/_tests/addon-receipt.test.ts",
     ],
   },
 });

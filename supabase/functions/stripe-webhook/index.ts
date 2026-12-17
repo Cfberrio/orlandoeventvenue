@@ -5,6 +5,15 @@ import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 import { getFrontendUrl } from "../_shared/config.ts";
 import { splitLabel, type DepositSplitInput } from "../_shared/deposit-split.ts";
 import {
+  ADDON_PAYMENT_LABEL,
+  addonFee,
+  addonReceiptLines,
+  addonReceiptRows,
+  addonReceiptSubject,
+  feeLabel,
+  type AddonReceiptLine,
+} from "../_shared/addon-receipt.ts";
+import {
   BRAND,
   detailTable,
   displayTitle,
@@ -118,11 +127,12 @@ async function syncToGHLCalendar(bookingId: string): Promise<void> {
  */
 async function sendInternalPaymentEmail(
   booking: Record<string, unknown>,
-  paymentType: "deposit" | "balance",
+  paymentType: "deposit" | "balance" | "addon",
   amountPaid: number,
   currency: string,
   sessionId: string,
-  paymentIntentId: string | null
+  paymentIntentId: string | null,
+  addon?: { rows: Array<[string, string]> }
 ): Promise<void> {
   const gmailUser = Deno.env.get("GMAIL_USER");
   const gmailPassword = Deno.env.get("GMAIL_APP_PASSWORD");
@@ -134,10 +144,16 @@ async function sendInternalPaymentEmail(
 
   const reservationNumber = booking.reservation_number || booking.id;
   const split = booking as DepositSplitInput;
-  const paymentLabel = paymentType === "deposit"
+  // Add-on invoices are paid in full on top of the booking: never label them
+  // as a deposit (they used to read "Payment Received (Deposit (50%))").
+  const paymentLabel = paymentType === "addon"
+    ? ADDON_PAYMENT_LABEL
+    : paymentType === "deposit"
     ? `Deposit (${splitLabel("deposit", split).replace("First ", "")})`
     : `Balance (Remaining ${splitLabel("balance", split).replace("Final ", "")})`;
-  const subjectPrefix = paymentType === "deposit" ? "Deposit" : "Balance";
+  const subjectPrefix = paymentType === "addon" ? "Add-on Invoice" : paymentType === "deposit" ? "Deposit" : "Balance";
+  const paymentTypeText = paymentType === "addon" ? "add-on invoice" : paymentType;
+  const bookingFeeLabel = feeLabel((booking as { processing_fee_pct?: number | string | null }).processing_fee_pct);
   
   const adminUrl = `${getFrontendUrl()}/admin/bookings/${booking.id}`;
 
@@ -178,7 +194,7 @@ async function sendInternalPaymentEmail(
 
 <div style="background:#059669;padding:30px;color:white;">
 <h1 style="margin:0;font-size:24px;">Payment Received (${paymentLabel})</h1>
-<p style="margin:10px 0 0;">A ${paymentType} payment has been processed.</p>
+<p style="margin:10px 0 0;">A ${paymentTypeText} payment has been processed.</p>
 <p style="margin:10px 0 0;font-size:12px;">Reservation ${reservationNumber}</p>
 </div>
 
@@ -231,11 +247,19 @@ ${formatCurrency(amountPaid)} ${currency.toUpperCase()}
 </tr>
 </table>
 
-<p style="margin:0 0 10px;font-weight:bold;">Payment Summary:</p>
+${addon ? `<p style="margin:0 0 10px;font-weight:bold;">Add-on Invoice (separate from the booking total):</p>
+<table width="100%" style="margin:0 0 20px;">
+${addon.rows.map(([k, v]) => `<tr>
+<td style="padding:5px 0;color:#666;">${escapeHtml(k)}</td>
+<td style="padding:5px 0;"><strong>${escapeHtml(v)}</strong></td>
+</tr>`).join("\n")}
+</table>
+<p style="margin:0 0 20px;font-size:12px;color:#666;">The booking's deposit, balance and status below did not change with this payment.</p>
+` : ""}<p style="margin:0 0 10px;font-weight:bold;">${addon ? "Booking (unchanged):" : "Payment Summary:"}</p>
 <table width="100%" style="margin:0 0 20px;">
 <tr>
 <td style="padding:5px 0;color:#666;">Payment Type:</td>
-<td style="padding:5px 0;"><strong>${paymentType}</strong></td>
+<td style="padding:5px 0;"><strong>${paymentTypeText}</strong></td>
 </tr>
 <tr>
 <td style="padding:5px 0;color:#666;">Current Status:</td>
@@ -254,7 +278,7 @@ ${formatCurrency(amountPaid)} ${currency.toUpperCase()}
 <td style="padding:5px 0;"><strong>${formatCurrency(Number(booking.balance_amount) || 0)}</strong></td>
 </tr>
 <tr>
-<td style="padding:5px 0;color:#666;">Processing Fee (3.5%):</td>
+<td style="padding:5px 0;color:#666;">${bookingFeeLabel}:</td>
 <td style="padding:5px 0;"><strong>Applied per transaction</strong></td>
 </tr>
 </table>
@@ -302,14 +326,85 @@ View Booking in Admin
       from: gmailUser,
       to: "orlandoglobalministries@gmail.com",
       subject: `OEV Payment Received (${subjectPrefix}): ${reservationNumber}`,
-      content: `Payment received: ${paymentType} - ${formatCurrency(amountPaid)} for booking ${reservationNumber}`,
+      content: `Payment received: ${paymentTypeText} - ${formatCurrency(amountPaid)} for booking ${reservationNumber}`,
       html: emailHTML,
     });
 
     await client.close();
-    console.log(`Internal ${paymentType} payment email sent successfully`);
+    console.log(`Internal ${paymentTypeText} payment email sent successfully`);
   } catch {
     console.error("Error sending internal payment email for booking:", booking.id);
+  }
+}
+
+/**
+ * Customer receipt for a paid add-on invoice. Returns null when sent, or why
+ * it was not (the caller records it for the office; the payment stands).
+ */
+async function sendAddonReceiptEmail(
+  booking: Record<string, unknown>,
+  rows: Array<[string, string]>,
+  amountPaid: number,
+): Promise<string | null> {
+  const gmailUser = Deno.env.get("GMAIL_USER");
+  const gmailPassword = Deno.env.get("GMAIL_APP_PASSWORD");
+  if (!gmailUser || !gmailPassword) return "Email is not configured (GMAIL_USER / GMAIL_APP_PASSWORD missing)";
+  const to = String(booking.email ?? "").trim();
+  if (!to || !to.includes("@")) return "Booking has no customer email";
+
+  const reservationNumber = String(booking.reservation_number || booking.id);
+  const firstName = String(booking.full_name ?? "").trim().split(" ")[0] || "there";
+  const amt = `$${amountPaid.toFixed(2)}`;
+  let eventDateText = "";
+  if (booking.event_date) {
+    const d = new Date(`${booking.event_date}T00:00:00`);
+    if (!Number.isNaN(d.getTime())) {
+      eventDateText = d.toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+    }
+  }
+
+  const body =
+    heroModule({ display: displayTitle("Payment Confirmation", { size: 36 }) }) +
+    gap() +
+    textModule(
+      `<p style="margin:0;font-size:16px;font-family:Arial,Helvetica,sans-serif;color:${BRAND.text};">Hi <strong>${escapeHtml(firstName)}</strong>,</p>` +
+      para(`Thank you! We received your payment for the additional services on reservation <strong>${escapeHtml(reservationNumber)}</strong>${eventDateText ? ` for your event on ${escapeHtml(eventDateText)}` : ""}. These services are paid in full.`) +
+      `<div style="background:${BRAND.softBlue};border-radius:14px;padding:22px;text-align:center;margin:22px 0 0;">` +
+      `<p style="margin:0 0 6px;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:${BRAND.accentDeep};text-transform:uppercase;letter-spacing:1.5px;">Payment Complete</p>` +
+      `<p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:32px;font-weight:bold;color:${BRAND.success};">${amt}</p>` +
+      `</div>` +
+      `<p style="margin:20px 0 4px;font-size:20px;font-weight:bold;font-family:Arial,Helvetica,sans-serif;color:${BRAND.ink};">Additional Services</p>` +
+      detailTable(rows.map(([k, v]) => [escapeHtml(k), escapeHtml(v)] as [string, string])) +
+      para(`Please keep this email as your receipt. If you have any questions, simply reply to this email and we'll be happy to help.`) +
+      para(`<strong>Orlando Event Venue</strong>`),
+    );
+  const html = sanitizeForSmtp(emailShell({
+    title: "Payment Confirmation",
+    preview: `Thank you for your payment of ${amt} for additional services on ${reservationNumber}.`,
+    body,
+  }));
+
+  try {
+    const client = new SMTPClient({
+      connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: gmailUser, password: gmailPassword } },
+    });
+    await client.send({
+      from: gmailUser,
+      to,
+      subject: addonReceiptSubject(reservationNumber),
+      content: `Thank you for your payment of ${amt} for additional services on reservation ${reservationNumber}. These services are paid in full.`,
+      html,
+    });
+    try {
+      await client.close();
+    } catch (e) {
+      console.warn("SMTP close failed after add-on receipt:", reservationNumber, e instanceof Error ? e.message : e);
+    }
+    return null;
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("Add-on receipt not sent:", reservationNumber, msg);
+    return `customer receipt failed: ${msg}`.slice(0, 500);
   }
 }
 
@@ -1565,14 +1660,51 @@ serve(withBuild(async (req) => {
         if (relatedBookingError) console.error("Error reading booking for addon receipt:", relatedBookingError);
 
         if (relatedBooking) {
+          const inv = (paidInvoice ?? {}) as { total_amount?: number | string | null; processing_fee?: number | string | null; processing_fee_pct?: number | string | null };
+          const receiptLines: AddonReceiptLine[] = addonReceiptLines(chargedLines, addonRevenueRows, Number(inv.total_amount ?? 0));
+          const receiptRows = addonReceiptRows(
+            receiptLines,
+            addonFee(receiptLines, amountPaid, inv.processing_fee),
+            inv.processing_fee_pct,
+            amountPaid,
+          );
+
           await sendInternalPaymentEmail(
             { ...relatedBooking, addon_invoice_id: invoiceId },
-            "deposit",
+            "addon",
             amountPaid,
             currency,
             sessionId,
-            paymentIntentId
+            paymentIntentId,
+            { rows: receiptRows },
           );
+
+          // The confirmation page promises a receipt. This event is claimed
+          // once (stripe_event_log) and the reconcile path returns above, so
+          // a Stripe retry never sends a second one. A failure is recorded for
+          // the office; the payment itself stands.
+          const receiptError = await sendAddonReceiptEmail(relatedBooking, receiptRows, amountPaid);
+          const { error: receiptEventError } = await supabase.from("booking_events").insert({
+            booking_id: bookingId,
+            event_type: receiptError ? "addon_receipt_failed" : "addon_receipt_sent",
+            channel: "email",
+            metadata: { invoice_id: invoiceId, session_id: sessionId, to: relatedBooking.email ?? null, error: receiptError },
+          });
+          if (receiptEventError) console.error("Could not record add-on receipt event:", receiptEventError);
+          if (receiptError) {
+            try {
+              await sendBillingAlert(`Add-on paid but receipt not sent: ${relatedBooking.reservation_number || bookingId}`, [
+                ["Booking", `${relatedBooking.reservation_number || ""} (${bookingId})`],
+                ["Customer", `${relatedBooking.full_name || ""} <${relatedBooking.email || ""}>`],
+                ["Add-on invoice", String(invoiceId)],
+                ["Amount", `$${amountPaid.toFixed(2)}`],
+                ["Reason", receiptError],
+                ["Action", "The payment is fine. Send the customer a receipt by hand."],
+              ]);
+            } catch (alertErr) {
+              console.error("Could not send add-on receipt alert:", alertErr);
+            }
+          }
         }
 
         await finishBookingEventClaim();
