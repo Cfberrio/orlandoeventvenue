@@ -122,6 +122,8 @@ export type Database = {
           end_date: string
           end_time: string | null
           id: string
+          lease_social_request_id: string | null
+          lease_tenant_id: string | null
           notes: string | null
           source: string
           start_date: string
@@ -135,6 +137,8 @@ export type Database = {
           end_date: string
           end_time?: string | null
           id?: string
+          lease_social_request_id?: string | null
+          lease_tenant_id?: string | null
           notes?: string | null
           source: string
           start_date: string
@@ -147,6 +151,8 @@ export type Database = {
           end_date?: string
           end_time?: string | null
           id?: string
+          lease_social_request_id?: string | null
+          lease_tenant_id?: string | null
           notes?: string | null
           source?: string
           start_date?: string
@@ -173,6 +179,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "v_paid_booking_attribution"
             referencedColumns: ["booking_id"]
+          },
+          {
+            foreignKeyName: "availability_blocks_lease_social_request_id_fkey"
+            columns: ["lease_social_request_id"]
+            isOneToOne: false
+            referencedRelation: "lease_social_requests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "availability_blocks_lease_tenant_id_fkey"
+            columns: ["lease_tenant_id"]
+            isOneToOne: false
+            referencedRelation: "lease_tenants"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -3061,6 +3081,131 @@ export type Database = {
           },
         ]
       }
+      lease_social_links: {
+        Row: {
+          active: boolean
+          created_at: string
+          created_by: string | null
+          id: string
+          revoked_at: string | null
+          tenant_id: string
+          token_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          revoked_at?: string | null
+          tenant_id: string
+          token_hash: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          revoked_at?: string | null
+          tenant_id?: string
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lease_social_links_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "lease_tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lease_social_requests: {
+        Row: {
+          contact_name: string
+          contact_phone: string | null
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          decision_note: string | null
+          end_time: string
+          ends_next_day: boolean
+          event_date: string
+          event_name: string
+          expected_guests: number | null
+          id: string
+          lease_id: string | null
+          link_id: string | null
+          notes: string | null
+          start_time: string
+          status: string
+          tenant_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          contact_name: string
+          contact_phone?: string | null
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          end_time: string
+          ends_next_day?: boolean
+          event_date: string
+          event_name: string
+          expected_guests?: number | null
+          id?: string
+          lease_id?: string | null
+          link_id?: string | null
+          notes?: string | null
+          start_time: string
+          status?: string
+          tenant_id: string
+        }
+        Update: {
+          contact_name?: string
+          contact_phone?: string | null
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          end_time?: string
+          ends_next_day?: boolean
+          event_date?: string
+          event_name?: string
+          expected_guests?: number | null
+          id?: string
+          lease_id?: string | null
+          link_id?: string | null
+          notes?: string | null
+          start_time?: string
+          status?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lease_social_requests_lease_id_fkey"
+            columns: ["lease_id"]
+            isOneToOne: false
+            referencedRelation: "leases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lease_social_requests_link_id_fkey"
+            columns: ["link_id"]
+            isOneToOne: false
+            referencedRelation: "lease_social_links"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lease_social_requests_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "lease_tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lease_tenants: {
         Row: {
           address: string | null
@@ -5250,6 +5395,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      _assert_staff_caller: { Args: { p_staff_id: string }; Returns: undefined }
       _booking_collected: { Args: { p_booking_id: string }; Returns: Json }
       _booking_event_end_at: { Args: { p_booking_id: string }; Returns: string }
       _booking_event_start_at: {
@@ -5327,10 +5473,35 @@ export type Database = {
         Args: { p_role: string; p_type: string }
         Returns: boolean
       }
+      _is_staff_caller: { Args: { p_staff_id: string }; Returns: boolean }
       _kick_push: { Args: Record<PropertyKey, never>; Returns: undefined }
       _kick_staff_notices: {
         Args: Record<PropertyKey, never>
         Returns: undefined
+      }
+      _lease_social_day_conflict: {
+        Args: {
+          p_day: string
+          p_end: string
+          p_ignore_request?: string
+          p_start: string
+          p_tenant: string
+        }
+        Returns: string
+      }
+      _lease_social_earliest_date: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      _lease_social_rule_check: {
+        Args: {
+          p_date: string
+          p_end: string
+          p_ignore_request?: string
+          p_start: string
+          p_tenant: string
+        }
+        Returns: string
       }
       _lifecycle_transition_allowed: {
         Args: { p_from: string; p_to: string }
@@ -5829,6 +6000,15 @@ export type Database = {
       }
       coupon_paid_uses: { Args: { p_code: string }; Returns: number }
       coupon_unusable_reason: { Args: { p_code: string }; Returns: string }
+      create_public_booking: { Args: { p_booking: Json }; Returns: Json }
+      current_staff_member_id: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      decide_lease_social_request: {
+        Args: { p_decision: string; p_id: string; p_note?: string }
+        Returns: string
+      }
       evaluate_booking_readiness: {
         Args: { p_booking_id: string; p_checklist: string; p_origin: string }
         Returns: Json
@@ -5869,6 +6049,10 @@ export type Database = {
       get_admin_login_user_id: { Args: { p_email: string }; Returns: string }
       get_bar_package_label: { Args: { p_package: string }; Returns: string }
       get_bar_package_rate: { Args: { p_package: string }; Returns: number }
+      get_booking_confirmation: {
+        Args: { p_booking_id: string; p_session_id?: string }
+        Returns: Json
+      }
       get_daily_generated_revenue: {
         Args: { p_end_date: string; p_start_date: string }
         Returns: {
@@ -6136,6 +6320,15 @@ export type Database = {
           staff_role: string
         }[]
       }
+      get_public_booked_slots: {
+        Args: { p_from?: string; p_to?: string }
+        Returns: {
+          booking_type: string
+          end_time: string
+          event_date: string
+          start_time: string
+        }[]
+      }
       get_revenue_by_category: {
         Args: { p_end_date: string; p_start_date: string }
         Returns: {
@@ -6365,6 +6558,21 @@ export type Database = {
       }
       is_active_staff: { Args: { _user_id: string }; Returns: boolean }
       is_admin_or_staff: { Args: { _user_id: string }; Returns: boolean }
+      lease_social_request: {
+        Args: {
+          p_action: string
+          p_contact_name?: string
+          p_contact_phone?: string
+          p_date?: string
+          p_end?: string
+          p_event_name?: string
+          p_guests?: number
+          p_notes?: string
+          p_start?: string
+          p_token_hash: string
+        }
+        Returns: Json
+      }
       lifecycle_moves_due: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -6478,6 +6686,10 @@ export type Database = {
       }
       reserve_coupon_use: {
         Args: { p_booking_id: string; p_code: string }
+        Returns: string
+      }
+      rotate_lease_social_link: {
+        Args: { p_tenant: string; p_token_hash: string }
         Returns: string
       }
       set_recurring_day_of_month: {
