@@ -62,6 +62,7 @@ export default defineConfig({
       "supabase/functions/_tests/bar-policy.test.ts",
       "supabase/functions/_tests/addon-receipt.test.ts",
       "supabase/functions/_tests/lease-deposit-extra-hours.test.ts",
+      "supabase/functions/_tests/reschedule-lease-release.test.ts",
     ],
   },
 });
