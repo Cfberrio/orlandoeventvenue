@@ -197,3 +197,10 @@ verify_jwt = false
 
 [functions.lease-social-decision-email]
 verify_jwt = true
+
+# Lessee request link (1dfqjx70y2r + 1dfqjx70rt4): public, token checked in the function.
+[functions.lease-request]
+verify_jwt = false
+
+[functions.lease-hours-decision-email]
+verify_jwt = true

@@ -125,3 +125,22 @@ export function useLeaseTenant(tenantId: string | undefined) {
 }
 
 export { table as leaseTable };
+
+/**
+ * Pending lessee requests (holiday / special hours + socials) per tenant id,
+ * so the Leases list and a tenant's Requests tab show what waits for Luis.
+ */
+export function useLeasePendingRequests() {
+  return useQuery({
+    queryKey: ["lease-pending-requests"],
+    queryFn: async () => {
+      const [hours, socials] = await Promise.all([
+        rows<{ tenant_id: string }>(table("lease_hours_requests").select("tenant_id").eq("status", "pending")),
+        rows<{ tenant_id: string }>(table("lease_social_requests").select("tenant_id").eq("status", "pending")),
+      ]);
+      const counts: Record<string, number> = {};
+      for (const r of [...hours, ...socials]) counts[r.tenant_id] = (counts[r.tenant_id] ?? 0) + 1;
+      return counts;
+    },
+  });
+}

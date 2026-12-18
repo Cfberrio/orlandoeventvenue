@@ -4,13 +4,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Check, Copy, Link2, Loader2, X } from "lucide-react";
-import { formatSocialDate, formatSocialTime, hashSocialToken, newSocialToken, socialLinkUrl } from "@/lib/leaseSocial";
+import { AlertTriangle, Check, Loader2, Plus, X } from "lucide-react";
+import { formatSocialDate, formatSocialTime } from "@/lib/leaseSocial";
+import type { ChargePrefill } from "@/components/admin/leases/HoursRequestsSection";
 
-// Socials tab of a lease tenant (ClickUp 1dfqjx70rt4): the tenant's private
-// request link and the requests that came through it. A pending request is on
+// Socials of a lease tenant (ClickUp 1dfqjx70rt4), inside the Requests tab.
+// Requests arrive through the lessee request link (Leases page). A pending request is on
 // no calendar; approve puts it on the calendar, decline or cancel keeps or takes
 // it off. Every change goes through decide_lease_social_request so status and
 // calendar never drift; then lease-social-decision-email tells the tenant.
@@ -31,11 +31,7 @@ interface SocialRow {
   decided_at: string | null;
   decision_note: string | null;
   decision_email_sent_at: string | null;
-}
-
-interface LinkRow {
-  id: string;
-  created_at: string;
+  short_notice?: boolean;
 }
 
 // The generated tables do not know these yet; same pattern as leaseTable().
@@ -49,48 +45,35 @@ const STATUS_VARIANT: Record<SocialRow["status"], "default" | "secondary" | "out
   cancelled: "outline",
 };
 
-export default function SocialsTab({ tenantId }: { tenantId: string }) {
+export default function SocialsTab({
+  tenantId,
+  onAddCharge,
+}: {
+  tenantId: string;
+  onAddCharge?: (prefill: ChargePrefill) => void;
+}) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [newLink, setNewLink] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const key = ["lease-socials", tenantId];
   const { data, isLoading } = useQuery({
     queryKey: key,
     queryFn: async () => {
-      const [links, requests] = await Promise.all([
-        db.from("lease_social_links").select("id, created_at").eq("tenant_id", tenantId).eq("active", true),
-        db
-          .from("lease_social_requests")
-          .select("*")
-          .eq("tenant_id", tenantId)
-          .order("event_date", { ascending: true })
-          .order("start_time", { ascending: true }),
-      ]);
-      if (links.error) throw links.error;
+      const requests = await db
+        .from("lease_social_requests")
+        .select("*")
+        .eq("tenant_id", tenantId)
+        .order("event_date", { ascending: true })
+        .order("start_time", { ascending: true });
       if (requests.error) throw requests.error;
-      return { link: (links.data?.[0] ?? null) as LinkRow | null, requests: (requests.data ?? []) as SocialRow[] };
+      return { requests: (requests.data ?? []) as SocialRow[] };
     },
   });
 
-  const reload = () => queryClient.invalidateQueries({ queryKey: key });
-
-  const makeLink = async () => {
-    if (data?.link && !window.confirm("Make a new link? The current link stops working right away.")) return;
-    setBusy("link");
-    try {
-      const token = newSocialToken();
-      const hash = await hashSocialToken(token);
-      const { error } = await db.rpc("rotate_lease_social_link", { p_tenant: tenantId, p_token_hash: hash });
-      if (error) throw error;
-      setNewLink(socialLinkUrl(token));
-      await reload();
-    } catch (e) {
-      toast({ title: "Could not make the link", description: (e as Error).message, variant: "destructive" });
-    } finally {
-      setBusy(null);
-    }
+  const reload = async () => {
+    await queryClient.invalidateQueries({ queryKey: key });
+    await queryClient.invalidateQueries({ queryKey: ["lease-pending-requests"] });
   };
 
   const decide = async (row: SocialRow, decision: "approved" | "declined" | "cancelled") => {
@@ -145,11 +128,6 @@ export default function SocialsTab({ tenantId }: { tenantId: string }) {
     await reload();
   };
 
-  const copy = async (text: string) => {
-    await navigator.clipboard.writeText(text);
-    toast({ title: "Copied" });
-  };
-
   if (isLoading) {
     return (
       <div className="flex items-center gap-2 text-muted-foreground">
@@ -166,42 +144,6 @@ export default function SocialsTab({ tenantId }: { tenantId: string }) {
     <div className="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Social request link</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3 text-sm">
-          <p className="text-muted-foreground">
-            The tenant requests socials here. The page refuses dates under 14 days, Sundays before 7 PM, third
-            Thursdays 7 to 9 PM and anything already booked. A request is PENDING: it is on no calendar and blocks
-            nothing. You get an email at orlandoeventvenue@gmail.com. Approve puts it on the calendar; the tenant gets
-            an email when you approve or decline.
-          </p>
-          {newLink ? (
-            <div className="space-y-2">
-              <p className="font-medium">Copy it now. For safety it is shown only once.</p>
-              <div className="flex gap-2">
-                <Input readOnly value={newLink} onFocus={(e) => e.currentTarget.select()} />
-                <Button variant="outline" onClick={() => copy(newLink)}>
-                  <Copy className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          ) : data?.link ? (
-            <p>
-              A link is active (made {new Date(data.link.created_at).toLocaleDateString("en-US")}). If it got lost,
-              make a new one: the old one stops working.
-            </p>
-          ) : (
-            <p>No link yet.</p>
-          )}
-          <Button variant={data?.link ? "outline" : "default"} onClick={makeLink} disabled={busy === "link"}>
-            {busy === "link" ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Link2 className="h-4 w-4 mr-2" />}
-            {data?.link ? "Make a new link" : "Make link"}
-          </Button>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
           <CardTitle className="text-base">Upcoming socials ({upcoming.length})</CardTitle>
         </CardHeader>
         <CardContent>
@@ -216,7 +158,14 @@ export default function SocialsTab({ tenantId }: { tenantId: string }) {
                       {formatSocialDate(r.event_date)}, {formatSocialTime(r.start_time)} to {formatSocialTime(r.end_time)}
                       {r.ends_next_day ? " (next day)" : ""} · {r.event_name}
                     </span>
-                    <Badge variant={STATUS_VARIANT[r.status]}>{r.status}</Badge>
+                    <span className="flex items-center gap-1.5">
+                      {r.short_notice && (
+                        <Badge variant="destructive" className="gap-1">
+                          <AlertTriangle className="h-3 w-3" /> Under 14 days
+                        </Badge>
+                      )}
+                      <Badge variant={STATUS_VARIANT[r.status]}>{r.status}</Badge>
+                    </span>
                   </div>
                   <div className="text-muted-foreground">
                     {r.contact_name}
@@ -236,7 +185,7 @@ export default function SocialsTab({ tenantId }: { tenantId: string }) {
                       {r.decision_note ? ` · Note: ${r.decision_note}` : ""}
                     </div>
                   )}
-                  <div className="flex gap-2 pt-1">
+                  <div className="flex flex-wrap gap-2 pt-1">
                     {r.status === "pending" && (
                       <>
                         <Button size="sm" onClick={() => decide(r, "approved")} disabled={busy === r.id}>
@@ -250,6 +199,22 @@ export default function SocialsTab({ tenantId }: { tenantId: string }) {
                     {r.status === "approved" && (
                       <Button size="sm" variant="outline" onClick={() => decide(r, "cancelled")} disabled={busy === r.id}>
                         <X className="h-4 w-4 mr-1" /> Cancel
+                      </Button>
+                    )}
+                    {r.status === "approved" && onAddCharge && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          onAddCharge({
+                            charge_type: "cleaning",
+                            charge_date: r.event_date,
+                            description: `Social cleaning ${r.event_date}: ${r.event_name}`,
+                            quantity: 1,
+                          })
+                        }
+                      >
+                        <Plus className="h-4 w-4 mr-1" /> Add charge
                       </Button>
                     )}
                     {r.status !== "pending" && !r.decision_email_sent_at && (

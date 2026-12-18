@@ -4,8 +4,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { AlertTriangle, Building2, ChevronRight, FileSignature, Loader2, Plus } from "lucide-react";
-import { useLeaseTenants, leaseTable } from "@/hooks/useLeases";
+import { AlertTriangle, Building2, CalendarClock, ChevronRight, FileSignature, Loader2, Plus } from "lucide-react";
+import { useLeasePendingRequests, useLeaseTenants, leaseTable } from "@/hooks/useLeases";
 import {
   currentLease,
   formatDay,
@@ -20,6 +20,7 @@ import {
 import RecordDialog from "@/components/admin/leases/RecordDialog";
 import { TENANT_FIELDS } from "@/components/admin/leases/leaseFields";
 import SignedBadge from "@/components/admin/leases/SignedBadge";
+import RequestLinkCard from "@/components/admin/leases/RequestLinkCard";
 
 /**
  * Leases (ClickUp 1dfqjx6yp68): every recurring tenant at a glance. Contract
@@ -28,6 +29,7 @@ import SignedBadge from "@/components/admin/leases/SignedBadge";
  */
 export default function Leases() {
   const { data, isLoading, error, refetch } = useLeaseTenants();
+  const { data: pendingByTenant } = useLeasePendingRequests();
   const [newOpen, setNewOpen] = useState(false);
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -53,6 +55,8 @@ export default function Leases() {
           New tenant
         </Button>
       </div>
+
+      <RequestLinkCard />
 
       {isLoading && (
         <div className="flex items-center gap-2 text-muted-foreground">
@@ -80,6 +84,7 @@ export default function Leases() {
           const unbilled = (data?.charges ?? [])
             .filter((c) => c.tenant_id === tenant.id)
             .reduce((sum, c) => sum + num(c.amount), 0);
+          const pending = pendingByTenant?.[tenant.id] ?? 0;
           const unsignedLeases = leases.filter(
             (l) => l.status !== "ended" && leaseSignedState(l, signers, docs) !== "signed"
           );
@@ -129,8 +134,14 @@ export default function Leases() {
                     <Stat label="Open items" value={String(items.length)} warn={overdue.length > 0} />
                   </div>
 
-                  {(unsignedLeases.length > 0 || overdue.length > 0) && (
+                  {(unsignedLeases.length > 0 || overdue.length > 0 || pending > 0) && (
                     <div className="space-y-1 text-xs">
+                      {pending > 0 && (
+                        <p className="flex items-center gap-1.5 text-amber-700 font-medium">
+                          <CalendarClock className="h-3.5 w-3.5" />
+                          {pending} request{pending === 1 ? "" : "s"} waiting for approval
+                        </p>
+                      )}
                       {unsignedLeases.map((l) => (
                         <p key={l.id} className="flex items-center gap-1.5 text-amber-700">
                           <FileSignature className="h-3.5 w-3.5" />

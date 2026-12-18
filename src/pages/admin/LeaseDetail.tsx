@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -27,7 +27,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { useLeaseTenant, leaseTable, type LeaseInvoice } from "@/hooks/useLeases";
+import { useLeasePendingRequests, useLeaseTenant, leaseTable, type LeaseInvoice } from "@/hooks/useLeases";
 import {
   ALLOWED_LEASE_DOC_TYPES,
   CHARGE_TYPE_LABEL,
@@ -50,7 +50,8 @@ import {
 } from "@/lib/leases";
 import RecordDialog, { type FieldDef, type RecordValues } from "@/components/admin/leases/RecordDialog";
 import SignedBadge from "@/components/admin/leases/SignedBadge";
-import SocialsTab from "@/components/admin/leases/SocialsTab";
+import RequestsTab from "@/components/admin/leases/RequestsTab";
+import type { ChargePrefill } from "@/components/admin/leases/HoursRequestsSection";
 import {
   CHARGE_FIELDS,
   CONTACT_FIELDS,
@@ -87,6 +88,11 @@ const safeFileName = (name: string) =>
 export default function LeaseDetail() {
   const { tenantId } = useParams<{ tenantId: string }>();
   const { data, isLoading, error, refetch } = useLeaseTenant(tenantId);
+  const { data: pendingByTenant } = useLeasePendingRequests();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // The request emails link to ?tab=requests; the old name still opens it.
+  const tabParam = searchParams.get("tab");
+  const tab = tabParam === "socials" ? "requests" : tabParam || "contract";
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { user } = useAuth();
@@ -287,7 +293,7 @@ export default function LeaseDetail() {
         ),
     });
 
-  const editCharge = (charge: LeaseCharge | null) =>
+  const editCharge = (charge: LeaseCharge | null, prefill?: ChargePrefill) =>
     setDialog({
       title: charge ? "Edit extra charge" : "Add extra charge",
       fields: CHARGE_FIELDS,
@@ -297,7 +303,15 @@ export default function LeaseDetail() {
             charge_type: "extra_hours",
             charge_date: today,
             quantity: 1,
-            unit_amount: lease?.extra_hour_rate != null ? num(lease.extra_hour_rate) : null,
+            ...prefill,
+            unit_amount:
+              (prefill?.charge_type ?? "extra_hours") === "extra_hours"
+                ? lease?.extra_hour_rate != null
+                  ? num(lease.extra_hour_rate)
+                  : null
+                : prefill?.charge_type === "cleaning" && lease?.cleaning_minimum != null
+                ? num(lease.cleaning_minimum)
+                : null,
           },
       submitLabel: charge ? "Save charge" : "Add charge",
       onSubmit: async (v) => {
@@ -376,7 +390,19 @@ export default function LeaseDetail() {
         </div>
       </div>
 
-      <Tabs defaultValue="contract">
+      <Tabs
+        value={tab}
+        onValueChange={(v) =>
+          setSearchParams(
+            (prev) => {
+              const next = new URLSearchParams(prev);
+              next.set("tab", v);
+              return next;
+            },
+            { replace: true }
+          )
+        }
+      >
         <div className="overflow-x-auto">
           <TabsList>
             <TabsTrigger value="contract">Contract</TabsTrigger>
@@ -385,12 +411,20 @@ export default function LeaseDetail() {
             <TabsTrigger value="invoices">Invoices ({invoices.length})</TabsTrigger>
             <TabsTrigger value="charges">Extra charges{unbilled.length ? ` (${unbilled.length})` : ""}</TabsTrigger>
             <TabsTrigger value="items">Open items ({openCount})</TabsTrigger>
-            <TabsTrigger value="socials">Socials</TabsTrigger>
+            <TabsTrigger value="requests">
+              Requests{pendingByTenant?.[tenant.id] ? ` (${pendingByTenant[tenant.id]} pending)` : ""}
+            </TabsTrigger>
           </TabsList>
         </div>
 
-        <TabsContent value="socials" className="space-y-4">
-          {tenantId && <SocialsTab tenantId={tenantId} />}
+        <TabsContent value="requests" className="space-y-4">
+          <RequestsTab
+            tenant={tenant}
+            onTenantChanged={reload}
+            onAddCharge={(prefill) => {
+              editCharge(null, prefill);
+            }}
+          />
         </TabsContent>
 
         {/* ------------------------------------------------------ CONTRACT */}

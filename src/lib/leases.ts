@@ -16,6 +16,8 @@ export interface LeaseTenant {
   address: string | null;
   status: TenantStatus;
   notes: string | null;
+  /** The lessee may request socials through the request link. */
+  allows_socials?: boolean;
 }
 
 export interface Lease {
