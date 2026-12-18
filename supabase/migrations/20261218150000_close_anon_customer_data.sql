@@ -27,7 +27,7 @@ LANGUAGE sql
 IMMUTABLE
 SET search_path TO 'public'
 AS $$
-  SELECT nullif(split_part(btrim(COALESCE(p_name, '')), ' ', 1), '');
+  SELECT nullif(regexp_replace(split_part(btrim(COALESCE(p_name, '')), ' ', 1), '[,;.]+$', ''), '');
 $$;
 
 CREATE OR REPLACE FUNCTION public._mask_phone(p_phone text)
@@ -616,7 +616,9 @@ BEGIN
 
   -- The page shows the stored phone masked. Sending the mask back unchanged
   -- means "keep what is on file", not "replace it with the mask".
-  IF v_phone IS NOT NULL AND v_phone = public._mask_phone(v_s.contact_phone) THEN
+  -- A value that still carries the mask's asterisks but was half-edited is
+  -- not a phone number either: keep what is on file.
+  IF v_phone IS NOT NULL AND position('*' IN v_phone) > 0 THEN
     v_phone := v_s.contact_phone;
   END IF;
 
