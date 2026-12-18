@@ -135,6 +135,12 @@ describe("lease hours in the way of a reschedule", () => {
     expect(blocksInTheWay([evening], { ...target, date: "2027-01-01" })).toEqual([]);
   });
 
+  it("ignores a block left by a cancelled booking, like the server", () => {
+    const left = { ...evening, lease_tenant_id: null, booking_id: "old" };
+    expect(blocksInTheWay([{ ...left, bookings: { status: "cancelled" } }], target)).toEqual([]);
+    expect(blocksInTheWay([{ ...left, bookings: { status: "confirmed" } }], target)).toHaveLength(1);
+  });
+
   it("only regular lease hours can be freed", () => {
     expect(isReleasableLeaseBlock(evening)).toBe(true);
     expect(isReleasableLeaseBlock({ ...evening, lease_tenant_id: null })).toBe(false);
@@ -143,7 +149,7 @@ describe("lease hours in the way of a reschedule", () => {
   });
 
   it("names the lessee and flags the previous night's hours", () => {
-    expect(blockLabel(evening)).toBe("Lease: D&R Production · 5:00 PM to midnight");
+    expect(blockLabel(evening)).toBe("Lease: D&R Production · 5:00 PM to midnight, plus that night's hours after midnight");
     expect(blockLabel(tail)).toBe("Lease: D&R Production · 12:00 AM to 4:00 AM (end of the night before)");
   });
 

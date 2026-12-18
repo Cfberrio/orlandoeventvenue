@@ -186,6 +186,8 @@ export interface BlockingBlock {
   lease_tenant_id: string | null;
   lease_social_request_id: string | null;
   lease_hours_request_id: string | null;
+  /** Status of the booking that owns the block, if any. */
+  bookings?: { status: string | null } | null;
 }
 
 /**
@@ -199,6 +201,8 @@ export function blocksInTheWay(
   const hm = (t: string) => t.slice(0, 5);
   return blocks.filter((b) => {
     if (target.date < b.start_date || target.date > b.end_date || b.booking_id === target.bookingId) return false;
+    // Leftover of a cancelled booking: the server ignores it too.
+    if (b.booking_id && ["cancelled", "declined"].includes(b.bookings?.status ?? "")) return false;
     if (target.bookingType === "daily" || b.block_type === "daily") return true;
     if (!b.start_time || !b.end_time || !target.start || !target.end) return true;
     return hm(b.start_time) < hm(target.end) && hm(b.end_time) > hm(target.start);
@@ -220,5 +224,7 @@ export function blockLabel(b: BlockingBlock): string {
   const start = b.start_time.slice(0, 5);
   const end = b.end_time.slice(0, 5);
   const tail = b.lease_tenant_id && start === "00:00" && end <= "06:00" ? " (end of the night before)" : "";
-  return `${who} · ${timeLabel(start)} to ${timeLabel(end)}${tail}`;
+  // Freeing an evening also frees that same night's hours after midnight.
+  const night = isReleasableLeaseBlock(b) && end === "23:59" ? ", plus that night's hours after midnight" : "";
+  return `${who} · ${timeLabel(start)} to ${timeLabel(end)}${tail}${night}`;
 }

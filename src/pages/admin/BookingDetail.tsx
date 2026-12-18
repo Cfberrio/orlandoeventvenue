@@ -834,7 +834,7 @@ export default function BookingDetail() {
         // Show what is in the way, so lease hours can be freed right here.
         const { data: blocks, error: blocksError } = await supabase
           .from("availability_blocks")
-          .select("*")
+          .select("*, bookings(status)")
           .lte("start_date", rescheduleData.date)
           .gte("end_date", rescheduleData.date)
           .order("start_time", { ascending: true });
@@ -2675,7 +2675,8 @@ export default function BookingDetail() {
                 )}
                 <p className="text-xs text-muted-foreground">
                   Cancelling a lease night in Google Calendar does not free it here. Tick only hours the lessee agreed
-                  to give up, then save. You can undo it in Leases, Requests.
+                  to give up, then save. To give them back later, move this booking off the date first, then cancel the
+                  release in Leases, Requests (that emails the lessee).
                 </p>
               </div>
             )}
