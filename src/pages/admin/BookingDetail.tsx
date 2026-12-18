@@ -2683,6 +2683,7 @@ export default function BookingDetail() {
 
           </div>
 
+          <CheckSummary check={rescheduleCheck} className="mt-2" />
           <DialogFooter className="mt-6">
             <Button
               variant="outline"
@@ -2691,7 +2692,6 @@ export default function BookingDetail() {
             >
               Cancel
             </Button>
-            <CheckSummary check={rescheduleCheck} className="w-full" />
             <Button
               onClick={handleReschedule}
               disabled={rescheduleLoading}
