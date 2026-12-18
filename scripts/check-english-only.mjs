@@ -36,6 +36,12 @@ const ALLOWLIST = {
   "src/lib/productionSurvey.test.ts": "asserts the Spanish producer labels of productionSurvey.ts",
   "src/components/production/ProductionSurveyCard.tsx":
     "producer card is Spanish in the staff portal (lang=\"es\"), English in admin (task 1dfqjx6y5d8)",
+  // Lessee request link (ClickUp 1dfqjx70rt4, Luis 2026-12-18): "English and
+  // Spanish on the same page". Spanish renders only when the lessee picks
+  // Español, and in the bilingual decision email they receive.
+  "src/lib/leaseRequest.ts": "bilingual copy of the lessee request page (task 1dfqjx70rt4)",
+  "supabase/functions/_shared/lease-request.ts": "bilingual lessee decision email (task 1dfqjx70y2r)",
+  "supabase/functions/_tests/lease-request.test.ts": "asserts the Spanish half of the lessee emails",
 };
 
 const WORDS = [
