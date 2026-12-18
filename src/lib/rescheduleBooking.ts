@@ -6,12 +6,16 @@
 // and failed with "Unexpected token '<'". functions.invoke resolves the URL
 // and the session token from the configured client instead.
 
+import { timeLabel } from "@/lib/leaseRequest";
+
 export interface ReschedulePayload {
   booking_id: string;
   event_date: string;
   start_time: string | null;
   end_time: string | null;
   reason: string | null;
+  /** Lease hours to free in the same transaction as the move. */
+  release_block_ids?: string[];
 }
 
 export interface RescheduleResult {
@@ -64,6 +68,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   daily_conflict: "That date has a full-day rental.",
   time_overlap: "That time overlaps with another booking.",
   blocked_date: "That date is blocked on the availability calendar.",
+  lease_blocks_changed: "The lease hours on that date changed. Try again.",
   past_date: "The new date is in the past.",
   times_required: "Start and end times are required for hourly bookings.",
   invalid_time_range: "End time must be after start time.",
@@ -98,6 +103,9 @@ export function rescheduleReviewNotes(result: RescheduleResult): string {
   }
   const staff = Number(result.staff_to_review ?? 0);
   if (staff > 0) notes.push(`Check the hours of ${staff} staff member${staff === 1 ? "" : "s"}.`);
+  if (Number(result.lease_released ?? 0) > 0) {
+    notes.push("Lease hours freed here. Tell the lessee, and free that night in Google Calendar and Peerspace by hand.");
+  }
   return notes.join(" ");
 }
 
@@ -113,7 +121,8 @@ export function describeRescheduleResult(result: RescheduleResult): RescheduleTo
   if (!result.ok) {
     const message =
       (result.error && ERROR_MESSAGES[result.error]) || result.message || "Unable to reschedule booking";
-    const who = result.conflict?.guest || result.conflict?.type;
+    // For a block, "type" is only "hourly"/"daily": it names nobody.
+    const who = result.conflict?.guest || (result.error === "blocked_date" ? undefined : result.conflict?.type);
     return {
       title: "Cannot reschedule",
       description: who ? `${message} (${who})` : message,
@@ -162,4 +171,54 @@ export function describeRescheduleResult(result: RescheduleResult): RescheduleTo
       "Date updated, reminders and balance jobs rebuilt, GHL synced, staff emailed." + (notes ? ` ${notes}` : ""),
     success: true,
   };
+}
+
+/** A row of availability_blocks that can stop a reschedule. */
+export interface BlockingBlock {
+  id: string;
+  booking_id: string | null;
+  block_type: string;
+  start_date: string;
+  end_date: string;
+  start_time: string | null;
+  end_time: string | null;
+  notes: string | null;
+  lease_tenant_id: string | null;
+  lease_social_request_id: string | null;
+  lease_hours_request_id: string | null;
+}
+
+/**
+ * The blocks on `date` that overlap the new event, by the same rule as
+ * reschedule_booking: a full-day booking hits every block that day.
+ */
+export function blocksInTheWay(
+  blocks: BlockingBlock[],
+  target: { bookingId: string; bookingType: string; date: string; start: string | null; end: string | null },
+): BlockingBlock[] {
+  const hm = (t: string) => t.slice(0, 5);
+  return blocks.filter((b) => {
+    if (target.date < b.start_date || target.date > b.end_date || b.booking_id === target.bookingId) return false;
+    if (target.bookingType === "daily" || b.block_type === "daily") return true;
+    if (!b.start_time || !b.end_time || !target.start || !target.end) return true;
+    return hm(b.start_time) < hm(target.end) && hm(b.end_time) > hm(target.start);
+  });
+}
+
+/** Regular lease hours can be freed from the reschedule window; nothing else can. */
+export function isReleasableLeaseBlock(b: BlockingBlock): boolean {
+  return (
+    !!b.lease_tenant_id && !b.booking_id && !b.lease_social_request_id && !b.lease_hours_request_id &&
+    b.start_date === b.end_date
+  );
+}
+
+/** "Lease: D&R Production · 12:00 AM to 4:00 AM (end of the night before)" */
+export function blockLabel(b: BlockingBlock): string {
+  const who = (b.notes ?? "Calendar block").replace(/\s*\(.*$/, "").trim() || "Calendar block";
+  if (!b.start_time || !b.end_time) return `${who} · all day`;
+  const start = b.start_time.slice(0, 5);
+  const end = b.end_time.slice(0, 5);
+  const tail = b.lease_tenant_id && start === "00:00" && end <= "06:00" ? " (end of the night before)" : "";
+  return `${who} · ${timeLabel(start)} to ${timeLabel(end)}${tail}`;
 }

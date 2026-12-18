@@ -173,6 +173,18 @@ serve(withBuild(async (req) => {
       );
     }
 
+    // Lease hours the admin chose to free so the booking fits (optional).
+    const rawRelease = (body as { release_block_ids?: unknown }).release_block_ids;
+    const releaseBlockIds = rawRelease === undefined || rawRelease === null ? [] : rawRelease;
+    const isUuid = (v: unknown) =>
+      typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+    if (!Array.isArray(releaseBlockIds) || releaseBlockIds.length > 20 || !releaseBlockIds.every(isUuid)) {
+      return jsonResponse(
+        { ok: false, error: "validation_failed", message: "release_block_ids must be a list of block ids" },
+        400,
+      );
+    }
+
     console.log("=== reschedule-booking ===");
     console.log("Booking ID:", booking_id);
     console.log("New date:", event_date);
@@ -186,18 +198,22 @@ serve(withBuild(async (req) => {
     // Call RPC function: validates, updates the booking, moves its
     // availability block, shifts (or cancels past-due) pending jobs and writes
     // the audit event, all in one transaction.
-    const { data: rpcResult, error: rpcError } = await serviceClient.rpc(
-      "reschedule_booking",
-      {
-        p_booking_id: booking_id,
-        p_new_date: event_date,
-        p_new_start_time: start_time || null,
-        p_new_end_time: end_time || null,
-        // p_new_booking_type removed - booking type never changes
-        p_reason: reason || null,
-        p_actor_id: user.id,
-      }
-    );
+    const rpcArgs = {
+      p_booking_id: booking_id,
+      p_new_date: event_date,
+      p_new_start_time: start_time || null,
+      p_new_end_time: end_time || null,
+      // p_new_booking_type removed - booking type never changes
+      p_reason: reason || null,
+      p_actor_id: user.id,
+    };
+    // With lease hours to free, both changes happen in one transaction.
+    const { data: rpcResult, error: rpcError } = releaseBlockIds.length > 0
+      ? await serviceClient.rpc("reschedule_booking_releasing_lease", {
+        ...rpcArgs,
+        p_release_block_ids: releaseBlockIds,
+      })
+      : await serviceClient.rpc("reschedule_booking", rpcArgs);
 
     if (rpcError || !rpcResult) {
       console.error("RPC error:", rpcError);

@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { describeRescheduleResult, rescheduleBooking, type ReschedulePayload } from "./rescheduleBooking";
+import {
+  blockLabel,
+  blocksInTheWay,
+  describeRescheduleResult,
+  isReleasableLeaseBlock,
+  rescheduleBooking,
+  type BlockingBlock,
+  type ReschedulePayload,
+} from "./rescheduleBooking";
 
 const payload: ReschedulePayload = {
   booking_id: "b1",
@@ -106,5 +114,43 @@ describe("describeRescheduleResult", () => {
     const t = describeRescheduleResult({ ok: false, error: "event_already_happened" });
     expect(t.description).toMatch(/already happened/);
     expect(t.success).toBe(false);
+  });
+});
+
+describe("lease hours in the way of a reschedule", () => {
+  // The two D&R rows on Thu 2026-12-31.
+  const evening: BlockingBlock = {
+    id: "eve", booking_id: null, block_type: "hourly", start_date: "2026-12-31", end_date: "2026-12-31",
+    start_time: "17:00:00", end_time: "23:59:00", notes: "Lease: D&R Production (Mon-Thu 5 PM-4 AM, evening part)",
+    lease_tenant_id: "dr", lease_social_request_id: null, lease_hours_request_id: null,
+  };
+  const tail: BlockingBlock = { ...evening, id: "tail", start_time: "00:00:00", end_time: "04:00:00" };
+  const target = { bookingId: "b1", bookingType: "daily", date: "2026-12-31", start: null, end: null };
+
+  it("a full-day booking hits both rows; an afternoon one hits none", () => {
+    expect(blocksInTheWay([tail, evening], target).map((b) => b.id)).toEqual(["tail", "eve"]);
+    expect(
+      blocksInTheWay([tail, evening], { ...target, bookingType: "hourly", start: "12:00", end: "17:00" }),
+    ).toEqual([]);
+    expect(blocksInTheWay([evening], { ...target, date: "2027-01-01" })).toEqual([]);
+  });
+
+  it("only regular lease hours can be freed", () => {
+    expect(isReleasableLeaseBlock(evening)).toBe(true);
+    expect(isReleasableLeaseBlock({ ...evening, lease_tenant_id: null })).toBe(false);
+    expect(isReleasableLeaseBlock({ ...evening, lease_social_request_id: "s" })).toBe(false);
+    expect(isReleasableLeaseBlock({ ...evening, lease_hours_request_id: "h" })).toBe(false);
+  });
+
+  it("names the lessee and flags the previous night's hours", () => {
+    expect(blockLabel(evening)).toBe("Lease: D&R Production · 5:00 PM to midnight");
+    expect(blockLabel(tail)).toBe("Lease: D&R Production · 12:00 AM to 4:00 AM (end of the night before)");
+  });
+
+  it("does not call a block conflict (hourly), and reminds about the other calendars", () => {
+    expect(
+      describeRescheduleResult({ ok: false, error: "blocked_date", conflict: { type: "hourly" } }).description,
+    ).toBe("That date is blocked on the availability calendar.");
+    expect(describeRescheduleResult({ ok: true, changed: true, lease_released: 1 }).description).toMatch(/Google Calendar/);
   });
 });

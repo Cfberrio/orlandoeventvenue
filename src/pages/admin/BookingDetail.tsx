@@ -110,7 +110,14 @@ import GuestReportPhotos from "@/components/admin/GuestReportPhotos";
 import DriverLicenseTab from "@/components/admin/DriverLicenseTab";
 import { usePricing } from "@/hooks/usePricing";
 import { getAssignmentHours } from "@/lib/assignmentHours";
-import { describeRescheduleResult, rescheduleBooking } from "@/lib/rescheduleBooking";
+import {
+  blockLabel,
+  blocksInTheWay,
+  describeRescheduleResult,
+  isReleasableLeaseBlock,
+  rescheduleBooking,
+  type BlockingBlock,
+} from "@/lib/rescheduleBooking";
 import { useQueryClient } from "@tanstack/react-query";
 import { transitionBooking } from "@/lib/bookingTransition";
 import { eventTypeLabel } from "@/lib/eventTypes";
@@ -234,6 +241,18 @@ export default function BookingDetail() {
     reason: "",
   });
   const [rescheduleLoading, setRescheduleLoading] = useState(false);
+  // Calendar blocks that refused the last attempt, and the lease ones ticked to free.
+  const [rescheduleBlocks, setRescheduleBlocks] = useState<BlockingBlock[]>([]);
+  const [releaseIds, setReleaseIds] = useState<string[]>([]);
+  const clearRescheduleBlocks = () => {
+    setRescheduleBlocks([]);
+    setReleaseIds([]);
+  };
+  // Another date or time means other blocks: never carry a tick over.
+  useEffect(() => {
+    setRescheduleBlocks([]);
+    setReleaseIds([]);
+  }, [rescheduleData.date, rescheduleData.start_time, rescheduleData.end_time]);
   const [rescheduleInitialized, setRescheduleInitialized] = useState(false);
 
   // Confirmation checklist states
@@ -808,7 +827,29 @@ export default function BookingDetail() {
         start_time: rescheduleData.start_time || null,
         end_time: rescheduleData.end_time || null,
         reason: rescheduleData.reason || null,
+        ...(releaseIds.length > 0 ? { release_block_ids: releaseIds } : {}),
       });
+
+      if (!result.ok && (result.error === "blocked_date" || result.error === "lease_blocks_changed")) {
+        // Show what is in the way, so lease hours can be freed right here.
+        const { data: blocks, error: blocksError } = await supabase
+          .from("availability_blocks")
+          .select("*")
+          .lte("start_date", rescheduleData.date)
+          .gte("end_date", rescheduleData.date)
+          .order("start_time", { ascending: true });
+        if (blocksError) console.error("Could not load the blocks on that date:", blocksError);
+        setReleaseIds([]);
+        setRescheduleBlocks(
+          blocksInTheWay((blocks ?? []) as unknown as BlockingBlock[], {
+            bookingId: booking.id,
+            bookingType: booking.booking_type,
+            date: rescheduleData.date,
+            start: rescheduleData.start_time || null,
+            end: rescheduleData.end_time || null,
+          }),
+        );
+      }
 
       const outcome = describeRescheduleResult(result);
       toast({
@@ -819,6 +860,7 @@ export default function BookingDetail() {
       if (!outcome.success) return;
 
       setRescheduleOpen(false);
+      clearRescheduleBlocks();
       rescheduleCheck.reset();
       // Refetch instead of reloading the page, so a follow-up warning toast
       // stays visible.
@@ -2437,6 +2479,7 @@ export default function BookingDetail() {
         open={rescheduleOpen}
         onOpenChange={(open) => {
           if (open) rescheduleCheck.reset();
+          clearRescheduleBlocks();
           setRescheduleOpen(open);
         }}
       >
@@ -2604,6 +2647,39 @@ export default function BookingDetail() {
               />
             </div>
 
+            {rescheduleBlocks.length > 0 && (
+              <div className="rounded-md border border-destructive/50 p-4 space-y-3" role="alert">
+                <p className="text-sm font-medium">This date is blocked by:</p>
+                {rescheduleBlocks.map((b) =>
+                  isReleasableLeaseBlock(b) ? (
+                    <label key={b.id} className="flex items-start gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        className="mt-1"
+                        checked={releaseIds.includes(b.id)}
+                        disabled={rescheduleLoading}
+                        onChange={(e) =>
+                          setReleaseIds((ids) =>
+                            e.target.checked ? [...ids, b.id] : ids.filter((id) => id !== b.id),
+                          )
+                        }
+                      />
+                      <span>Free {blockLabel(b)}</span>
+                    </label>
+                  ) : (
+                    <p key={b.id} className="text-sm">
+                      {blockLabel(b)}: remove it{" "}
+                      {b.lease_tenant_id ? "in Leases, Requests" : "on the availability calendar"} first.
+                    </p>
+                  ),
+                )}
+                <p className="text-xs text-muted-foreground">
+                  Cancelling a lease night in Google Calendar does not free it here. Tick only hours the lessee agreed
+                  to give up, then save. You can undo it in Leases, Requests.
+                </p>
+              </div>
+            )}
+
           </div>
 
           <DialogFooter className="mt-6">
@@ -2619,7 +2695,11 @@ export default function BookingDetail() {
               onClick={handleReschedule}
               disabled={rescheduleLoading}
             >
-              {rescheduleLoading ? "Rescheduling..." : "Save Changes"}
+              {rescheduleLoading
+                ? "Rescheduling..."
+                : releaseIds.length > 0
+                  ? "Free lease hours and reschedule"
+                  : "Save Changes"}
             </Button>
           </DialogFooter>
         </DialogContent>
