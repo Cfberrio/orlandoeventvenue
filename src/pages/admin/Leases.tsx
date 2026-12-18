@@ -125,7 +125,11 @@ export default function Leases() {
                       </p>
                     </div>
                   ) : (
-                    <p className="text-sm text-muted-foreground">No lease yet.</p>
+                    <div className="text-sm space-y-1">
+                      <p className="text-muted-foreground">No lease on file.</p>
+                      {/* A regular user without a lease (e.g. the venue owner) keeps its schedule in the notes. */}
+                      {tenant.notes && <p className="line-clamp-3">{tenant.notes}</p>}
+                    </div>
                   )}
 
                   <div className="grid grid-cols-3 gap-2 text-center">
