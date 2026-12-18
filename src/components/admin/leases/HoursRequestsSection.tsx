@@ -97,8 +97,8 @@ export default function HoursRequestsSection({
     await queryClient.invalidateQueries({ queryKey: ["lease-pending-requests"] });
   };
 
-  const sendEmail = (id: string) =>
-    supabase.functions.invoke("lease-hours-decision-email", { body: { request_id: id } });
+  const sendEmail = (id: string, force = false) =>
+    supabase.functions.invoke("lease-hours-decision-email", { body: { request_id: id, force } });
 
   const decide = async (row: HoursRequestRow, decision: "approved" | "declined" | "cancelled") => {
     const verb = decision === "approved" ? "Approve" : decision === "declined" ? "Decline" : "Cancel";
@@ -137,8 +137,10 @@ export default function HoursRequestsSection({
   };
 
   const resendEmail = async (row: HoursRequestRow) => {
+    const force = !!row.decision_email_sent_at;
+    if (force && !window.confirm("The lessee was already emailed about this decision. Send it again?")) return;
     setBusy(row.id);
-    const { data: sent, error } = await sendEmail(row.id);
+    const { data: sent, error } = await sendEmail(row.id, force);
     setBusy(null);
     if (error || !sent?.ok) {
       toast({ title: "Email not sent", description: error?.message ?? sent?.error ?? "", variant: "destructive" });
@@ -225,7 +227,7 @@ export default function HoursRequestsSection({
                         <X className="h-4 w-4 mr-1" /> Cancel
                       </Button>
                     )}
-                    {r.status === "approved" && r.kind !== "closed" && onAddCharge && r.start_time && r.end_time && (
+                    {r.status === "approved" && r.kind === "extra" && onAddCharge && r.start_time && r.end_time && (
                       <Button
                         size="sm"
                         variant="outline"
@@ -241,9 +243,9 @@ export default function HoursRequestsSection({
                         <Plus className="h-4 w-4 mr-1" /> Add extra charge
                       </Button>
                     )}
-                    {r.status !== "pending" && !r.decision_email_sent_at && (
+                    {r.status !== "pending" && (
                       <Button size="sm" variant="outline" onClick={() => resendEmail(r)} disabled={busy === r.id}>
-                        Resend email
+                        {r.decision_email_sent_at ? "Send email again" : "Resend email"}
                       </Button>
                     )}
                   </div>

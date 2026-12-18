@@ -467,7 +467,10 @@ BEGIN
        AND (v_link.tenant_id IS NULL OR t.id = v_link.tenant_id);
 
     -- A tenant's own link also lists their upcoming requests. The general link
-    -- does not: anyone holding it could read another lessee's schedule.
+    -- does not list them. Accepted (Luis wants one link for every lessee): a
+    -- holder can still pick any lessee and see that lessee's regular hours in a
+    -- check, and send requests in their name. Luis approves every request and
+    -- the answer goes to that lessee's own contacts.
     IF v_link.tenant_id IS NOT NULL THEN
       SELECT COALESCE(jsonb_agg(x ORDER BY x->>'date', x->>'start'), '[]'::jsonb) INTO v_requests FROM (
         SELECT jsonb_build_object('id', r.id, 'kind', 'social', 'date', r.event_date, 'end_date', r.event_date,
