@@ -43,6 +43,13 @@ export const LEASE_FIELDS: FieldDef[] = [
   { key: "extra_hour_rate", label: "Extra hour, approved ($/hr)", type: "number", half: true },
   { key: "extra_hour_rate_unapproved", label: "Extra hour, unapproved ($/hr)", type: "number", half: true },
   { key: "cleaning_minimum", label: "Deep clean minimum ($)", type: "number", half: true },
+  {
+    key: "weekend_social_fee",
+    label: "Fri/Sat social cleaning fee ($)",
+    type: "number",
+    half: true,
+    hint: "Added to Extra charges when a Friday or Saturday social is approved. Empty = none.",
+  },
   { key: "schedule", label: "Schedule", type: "textarea", placeholder: "Mon–Thu 5:00 PM–4:00 AM" },
   { key: "insurance_required", label: "Insurance required", type: "textarea" },
   { key: "insurance_received_at", label: "Insurance certificate received", type: "date", half: true },
@@ -91,6 +98,36 @@ export const CHARGE_FIELDS: FieldDef[] = [
   { key: "quantity", label: "Quantity (hours or units)", type: "number", required: true, half: true },
   { key: "unit_amount", label: "Price each ($)", type: "number", required: true, half: true },
   { key: "notes", label: "Notes", type: "textarea" },
+];
+
+/** New charges: extra hours go through EXTRA_HOURS_FIELDS so the free monthly hours are counted. */
+export const NEW_CHARGE_FIELDS: FieldDef[] = CHARGE_FIELDS.map((f) =>
+  f.key === "charge_type"
+    ? { ...f, options: f.options!.filter((o) => o.value !== "extra_hours") }
+    : f.key === "quantity"
+      ? { ...f, label: "Quantity" }
+      : f
+);
+
+export const EXTRA_HOURS_FIELDS: FieldDef[] = [
+  { key: "charge_date", label: "Date used", type: "date", required: true, half: true },
+  {
+    key: "quantity",
+    label: "Hours used",
+    type: "number",
+    required: true,
+    half: true,
+    step: "0.25",
+    hint: "Quarter hours: 0.25, 0.5, 1.75...",
+  },
+  { key: "description", label: "Description", type: "text", required: true, placeholder: "Extra time 12/18, 4:00–6:00 AM" },
+  {
+    key: "approved",
+    label: "Approved in writing before they used it",
+    type: "switch",
+    hint: "Changes only the rate if the lease has a different unapproved rate.",
+  },
+  { key: "notes", label: "Notes", type: "textarea", placeholder: "How we know: access log, cameras, staff..." },
 ];
 
 export const OPEN_ITEM_FIELDS: FieldDef[] = [

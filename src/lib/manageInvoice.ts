@@ -14,7 +14,7 @@ export const OFFLINE_METHOD_OPTIONS: { value: string; label: string }[] = [
 
 export interface ManageInvoicePayload {
   // sync_ach: ask Stripe about an invoice stuck in ACH processing (no dialog).
-  action: InvoiceAction | "sync_ach";
+  action: InvoiceAction | "sync_ach" | "apply_deposit";
   kind: InvoiceKind;
   id: string;
   reason?: string;
@@ -33,6 +33,8 @@ export interface ManageInvoiceResult {
   changed?: boolean;
   note?: string;
   failure_reason?: string | null;
+  // apply_deposit: deposit left on the lease after paying the invoice.
+  deposit_held?: number;
 }
 
 /** One line for the office after "Check with Stripe". */

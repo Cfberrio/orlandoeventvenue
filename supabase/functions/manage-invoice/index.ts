@@ -61,8 +61,8 @@ serve(async (req: Request) => {
     const action = body.action as InvoiceAction;
     const kind = body.kind as InvoiceKind;
     const id = String(body.id ?? "");
-    if (!["void", "mark_paid", "resend"].includes(action) || !["invoice", "addon"].includes(kind) || !id) {
-      return json({ error: "action (void|mark_paid|resend), kind (invoice|addon) and id are required" }, 400);
+    if (!["void", "mark_paid", "resend", "apply_deposit"].includes(action) || !["invoice", "addon"].includes(kind) || !id) {
+      return json({ error: "action (void|mark_paid|resend|apply_deposit), kind (invoice|addon) and id are required" }, 400);
     }
     const request: ActionRequest = {
       action,
@@ -196,6 +196,17 @@ serve(async (req: Request) => {
       if (error) return json({ error: `Stripe link closed but the payment was not saved: ${error.message}` }, 500);
       if (!updated?.length) return json({ error: "The invoice changed meanwhile; reload the page." }, 409);
       return json({ ok: true, action, id, stripe_session: sessionResult });
+    }
+
+    if (action === "apply_deposit") {
+      // The Stripe link is closed; the RPC marks the invoice paid, lowers the
+      // deposit held and opens a "top up the deposit" item, in one transaction.
+      const { data: applied, error } = await supabase.rpc("apply_lease_deposit_to_invoice", {
+        p_invoice: id,
+        p_actor: actorId,
+      });
+      if (error) return json({ error: `Stripe link closed but the deposit was not applied: ${error.message}` }, 409);
+      return json({ ok: true, action, id, stripe_session: sessionResult, ...(applied as Record<string, unknown>) });
     }
 
     // resend: the old link is closed; create-invoice issues a new link and emails it.

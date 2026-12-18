@@ -32,6 +32,7 @@ export interface LeaseInvoice {
   line_items: { label: string; amount: number }[] | null;
   payment_method_mode: string | null;
   ach_processing_at: string | null;
+  paid_offline_method?: string | null;
 }
 
 export interface TenantBundle {
@@ -55,7 +56,7 @@ async function rows<T>(promise: PromiseLike<{ data: unknown; error: { message: s
 }
 
 const INVOICE_COLUMNS =
-  "id, invoice_number, title, amount, payment_status, payment_url, customer_email, customer_name, cc_emails, created_at, paid_at, voided_at, email_sent_at, is_recurring, recurring_active, recurring_template_only, recurring_next_send_at, recurring_parent_id, line_items, payment_method_mode, ach_processing_at, lease_tenant_id";
+  "id, invoice_number, title, amount, payment_status, payment_url, customer_email, customer_name, cc_emails, created_at, paid_at, voided_at, email_sent_at, is_recurring, recurring_active, recurring_template_only, recurring_next_send_at, recurring_parent_id, line_items, payment_method_mode, ach_processing_at, lease_tenant_id, paid_offline_method";
 
 /** Every tenant with everything the list page summarizes. */
 export function useLeaseTenants() {

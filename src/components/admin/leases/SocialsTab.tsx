@@ -8,6 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import { AlertTriangle, Check, Loader2, Plus, X } from "lucide-react";
 import { formatSocialDate, formatSocialTime } from "@/lib/leaseSocial";
 import type { ChargePrefill } from "@/components/admin/leases/HoursRequestsSection";
+import { isWeekendSocial } from "@/lib/leases";
 
 // Socials of a lease tenant (ClickUp 1dfqjx70rt4), inside the Requests tab.
 // Requests arrive through the lessee request link (Leases page). A pending request is on
@@ -74,6 +75,8 @@ export default function SocialsTab({
   const reload = async () => {
     await queryClient.invalidateQueries({ queryKey: key });
     await queryClient.invalidateQueries({ queryKey: ["lease-pending-requests"] });
+    // Approving a Friday/Saturday social adds its cleaning fee to Extra charges.
+    await queryClient.invalidateQueries({ queryKey: ["lease-tenant", tenantId] });
   };
 
   const decide = async (row: SocialRow, decision: "approved" | "declined" | "cancelled") => {
@@ -108,7 +111,10 @@ export default function SocialsTab({
     } else {
       toast({
         title: `${verb}d`,
-        description: decision === "approved" ? "On the calendar. The tenant got an email." : "The tenant got an email.",
+        description:
+          decision === "approved"
+            ? `On the calendar. The tenant got an email.${isWeekendSocial(row.event_date) ? " Check Extra charges for the weekend cleaning fee." : ""}`
+            : "The tenant got an email.",
       });
     }
     await reload();
@@ -176,6 +182,13 @@ export default function SocialsTab({
                   {r.notes && <div className="whitespace-pre-wrap">{r.notes}</div>}
                   {r.status === "pending" && (
                     <div className="text-muted-foreground">Not on the calendar until you approve it.</div>
+                  )}
+                  {r.status !== "declined" && r.status !== "cancelled" && isWeekendSocial(r.event_date) && (
+                    <div className="text-muted-foreground">
+                      {r.status === "approved"
+                        ? "Friday/Saturday social: the lease cleaning fee is in Extra charges."
+                        : "Friday/Saturday social: approving adds the lease cleaning fee to Extra charges."}
+                    </div>
                   )}
                   {r.status !== "pending" && (
                     <div className="text-muted-foreground">

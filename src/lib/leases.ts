@@ -36,6 +36,8 @@ export interface Lease {
   extra_hour_rate_unapproved: number | null;
   included_extra_hours: number | null;
   cleaning_minimum: number | null;
+  /** Flat cleaning fee per Friday/Saturday social, added when one is approved. */
+  weekend_social_fee?: number | null;
   terms_notes: string | null;
   insurance_required: string | null;
   insurance_received_at: string | null;
@@ -92,6 +94,10 @@ export interface LeaseCharge {
   status: ChargeStatus;
   invoice_id: string | null;
   notes: string | null;
+  /** Free monthly extra hours (always waived, $0). */
+  allowance?: boolean;
+  /** The social whose weekend cleaning fee this is. */
+  social_request_id?: string | null;
 }
 
 export interface LeaseOpenItem {
@@ -211,6 +217,30 @@ export function orlandoToday(now: Date = new Date()): string {
 }
 
 /** The lease in force today, else the next one to start, else the latest. */
+/** Friday or Saturday (YYYY-MM-DD, read as a calendar day): socials then carry the weekend cleaning fee. */
+export function isWeekendSocial(day: string): boolean {
+  const [y, m, d] = day.split("-").map(Number);
+  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return dow === 5 || dow === 6;
+}
+
+/**
+ * Free extra hours already used in the month of `day` (allowance rows only),
+ * and how many are left under the lease.
+ */
+export function allowanceForMonth(
+  charges: Pick<LeaseCharge, "charge_date" | "quantity" | "allowance">[],
+  included: number | null | undefined,
+  day: string,
+): { used: number; left: number; included: number } {
+  const month = day.slice(0, 7);
+  const used = charges
+    .filter((c) => c.allowance && c.charge_date.slice(0, 7) === month)
+    .reduce((sum, c) => sum + Number(c.quantity), 0);
+  const inc = Number(included ?? 0);
+  return { used, left: Math.max(inc - used, 0), included: inc };
+}
+
 export function currentLease(leases: Lease[], today: string = orlandoToday()): Lease | null {
   if (leases.length === 0) return null;
   const live = leases.filter((l) => l.status !== "ended");

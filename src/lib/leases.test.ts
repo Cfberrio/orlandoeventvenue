@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  allowanceForMonth,
   currentLease,
+  isWeekendSocial,
   formatDay,
   invoiceTotals,
   leaseSignedState,
@@ -158,5 +160,25 @@ describe("dates", () => {
     expect([1, 2, 3, 4, 5, 11, 12, 13, 21, 22, 28].map(ordinal)).toEqual([
       "1st", "2nd", "3rd", "4th", "5th", "11th", "12th", "13th", "21st", "22nd", "28th",
     ]);
+  });
+});
+
+describe("weekend socials and free hours (1dfqjx70rt4)", () => {
+  it("Friday and Saturday only", () => {
+    expect(isWeekendSocial("2027-01-08")).toBe(true); // Friday
+    expect(isWeekendSocial("2027-01-09")).toBe(true); // Saturday
+    expect(isWeekendSocial("2027-01-10")).toBe(false); // Sunday
+    expect(isWeekendSocial("2027-01-07")).toBe(false); // Thursday
+  });
+  it("counts only free-hour rows of that month", () => {
+    const rows = [
+      { charge_date: "2027-01-04", quantity: 2, allowance: true },
+      { charge_date: "2027-01-20", quantity: 1.5, allowance: true },
+      { charge_date: "2027-01-20", quantity: 3, allowance: false },
+      { charge_date: "2027-02-01", quantity: 4, allowance: true },
+    ];
+    expect(allowanceForMonth(rows, 5, "2027-01-31")).toEqual({ used: 3.5, left: 1.5, included: 5 });
+    expect(allowanceForMonth(rows, 5, "2027-02-10")).toEqual({ used: 4, left: 1, included: 5 });
+    expect(allowanceForMonth(rows, null, "2027-01-31").left).toBe(0);
   });
 });

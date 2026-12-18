@@ -31,6 +31,7 @@ import { useLeasePendingRequests, useLeaseTenant, leaseTable, type LeaseInvoice 
 import {
   ALLOWED_LEASE_DOC_TYPES,
   CHARGE_TYPE_LABEL,
+  allowanceForMonth,
   DOC_TYPE_LABEL,
   LEASE_DOCS_BUCKET,
   LEASE_STATUS_LABEL,
@@ -52,9 +53,12 @@ import RecordDialog, { type FieldDef, type RecordValues } from "@/components/adm
 import SignedBadge from "@/components/admin/leases/SignedBadge";
 import RequestsTab from "@/components/admin/leases/RequestsTab";
 import type { ChargePrefill } from "@/components/admin/leases/HoursRequestsSection";
+import { manageInvoice } from "@/lib/manageInvoice";
 import {
   CHARGE_FIELDS,
   CONTACT_FIELDS,
+  EXTRA_HOURS_FIELDS,
+  NEW_CHARGE_FIELDS,
   LEASE_FIELDS,
   OPEN_ITEM_FIELDS,
   SIGNER_FIELDS,
@@ -211,6 +215,25 @@ export default function LeaseDetail() {
       : [],
   };
 
+  const payFromDeposit = (inv: LeaseInvoice) =>
+    quick(`deposit-${inv.id}`, async () => {
+      if (
+        !window.confirm(
+          `Pay ${inv.invoice_number} (${money(inv.amount)}) from the security deposit?\n\n` +
+            `The invoice is marked paid, its pay link stops working, the deposit held goes down by ${money(inv.amount)} ` +
+            `and an open item asks ${tenant.dba || tenant.legal_name} to top it up within 10 days. No email goes out.`
+        )
+      )
+        return;
+      const r = await manageInvoice(supabase, { action: "apply_deposit", kind: "invoice", id: inv.id });
+      if (!r.ok) throw new Error(r.error ?? "Could not pay from the deposit");
+      toast({
+        title: `${inv.invoice_number} paid from the deposit`,
+        description: `Deposit held now ${money(r.deposit_held ?? 0)}. Send them a deposit invoice for the difference.`,
+      });
+      await reload();
+    });
+
   const chargeLabel = (c: LeaseCharge) =>
     `${CHARGE_TYPE_LABEL[c.charge_type]}: ${c.description}${
       num(c.quantity) !== 1 ? ` (${num(c.quantity)} × ${money(c.unit_amount)})` : ""
@@ -293,23 +316,63 @@ export default function LeaseDetail() {
         ),
     });
 
-  const editCharge = (charge: LeaseCharge | null, prefill?: ChargePrefill) =>
+  // Extra hours go through add_lease_extra_hours: it uses the free monthly
+  // hours first and bills the rest per hour or portion (lease 7.1-7.3).
+  const addExtraHours = (prefill?: ChargePrefill, approved = false) =>
+    setDialog({
+      title: "Add extra hours",
+      fields: EXTRA_HOURS_FIELDS,
+      initial: {
+        charge_date: prefill?.charge_date ?? today,
+        quantity: prefill?.quantity ?? null,
+        description: prefill?.description ?? "",
+        approved,
+        notes: null,
+      },
+      submitLabel: "Add extra hours",
+      onSubmit: async (v) => {
+        const { data: out, error: rpcError } = await (supabase as unknown as {
+          rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
+        }).rpc("add_lease_extra_hours", {
+          p_tenant: tenant.id,
+          p_date: v.charge_date,
+          p_hours: v.quantity,
+          p_description: v.description,
+          p_approved: v.approved === true,
+          p_notes: v.notes ?? null,
+        });
+        if (rpcError) throw new Error(rpcError.message);
+        const r = (out ?? {}) as { free_hours?: number; billed_hours?: number; rate?: number; free_left?: number };
+        const parts = [
+          num(r.free_hours) > 0 ? `${num(r.free_hours)} h free` : null,
+          num(r.billed_hours) > 0 ? `${num(r.billed_hours)} h billed at ${money(r.rate ?? 0)}` : null,
+        ].filter(Boolean);
+        toast({
+          title: parts.join(", ") || "Extra hours added",
+          description: `${num(r.free_left)} free hours left that month.`,
+        });
+        await reload();
+      },
+    });
+
+  const editCharge = (charge: LeaseCharge | null, prefill?: ChargePrefill) => {
+    if (!charge && prefill?.charge_type === "extra_hours") {
+      // From an approved extra-hours request: approved in advance.
+      addExtraHours(prefill, true);
+      return;
+    }
     setDialog({
       title: charge ? "Edit extra charge" : "Add extra charge",
-      fields: CHARGE_FIELDS,
+      fields: charge ? CHARGE_FIELDS : NEW_CHARGE_FIELDS,
       initial: charge
         ? (charge as unknown as RecordValues)
         : {
-            charge_type: "extra_hours",
+            charge_type: "cleaning",
             charge_date: today,
             quantity: 1,
             ...prefill,
             unit_amount:
-              (prefill?.charge_type ?? "extra_hours") === "extra_hours"
-                ? lease?.extra_hour_rate != null
-                  ? num(lease.extra_hour_rate)
-                  : null
-                : prefill?.charge_type === "cleaning" && lease?.cleaning_minimum != null
+              (prefill?.charge_type ?? "cleaning") === "cleaning" && lease?.cleaning_minimum != null
                 ? num(lease.cleaning_minimum)
                 : null,
           },
@@ -343,6 +406,7 @@ export default function LeaseDetail() {
         await reload();
       },
     });
+  };
 
   const editItem = (item: (typeof openItems)[number] | null) =>
     setDialog({
@@ -494,6 +558,7 @@ export default function LeaseDetail() {
                       <Fact
                         label="Deep clean minimum"
                         value={l.cleaning_minimum != null ? money(l.cleaning_minimum) : "—"}
+                        sub={num(l.weekend_social_fee) > 0 ? `${money(l.weekend_social_fee)} per Fri/Sat social` : undefined}
                       />
                     </div>
 
@@ -805,7 +870,13 @@ export default function LeaseDetail() {
 
         {/* ------------------------------------------------------ INVOICES */}
         <TabsContent value="invoices" className="space-y-4">
-          <InvoicesSection invoices={invoices} onSend={() => openInvoice()} />
+          <InvoicesSection
+            invoices={invoices}
+            onSend={() => openInvoice()}
+            depositHeld={lease ? num(lease.deposit_held) : 0}
+            busy={busy}
+            onPayFromDeposit={payFromDeposit}
+          />
         </TabsContent>
 
         {/* ------------------------------------------------------- CHARGES */}
@@ -815,6 +886,9 @@ export default function LeaseDetail() {
               Extra hours, deep cleans, damage and other charges outside the rent. Tick unbilled charges to invoice them.
             </p>
             <div className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={() => addExtraHours()} disabled={!lease}>
+                <Plus className="h-3.5 w-3.5 mr-1" /> Add extra hours
+              </Button>
               <Button variant="outline" size="sm" onClick={() => editCharge(null)}>
                 <Plus className="h-3.5 w-3.5 mr-1" /> Add charge
               </Button>
@@ -873,14 +947,20 @@ export default function LeaseDetail() {
                           {inv ? `On ${inv.invoice_number}` : "Invoiced"}
                         </Badge>
                       ) : c.status === "waived" ? (
-                        <Badge variant="secondary">Waived</Badge>
+                        c.allowance ? null : <Badge variant="secondary">Waived</Badge>
                       ) : (
                         <Badge variant="outline" className="bg-amber-100 text-amber-800 border-amber-200">
                           Unbilled
                         </Badge>
                       )}
+                      {c.allowance && (
+                        <Badge variant="outline" className="bg-emerald-100 text-emerald-800 border-emerald-200">
+                          Free hours
+                        </Badge>
+                      )}
                       {c.status !== "invoiced" && (
                         <>
+                          {!c.allowance && (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -903,9 +983,12 @@ export default function LeaseDetail() {
                           >
                             {c.status === "waived" ? "Unwaive" : "Waive"}
                           </Button>
+                          )}
+                          {!c.allowance && (
                           <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => editCharge(c)}>
                             <Pencil className="h-3.5 w-3.5" />
                           </Button>
+                          )}
                           <Button
                             variant="ghost"
                             size="icon"
@@ -943,7 +1026,16 @@ export default function LeaseDetail() {
               From the lease: extra hour {lease.extra_hour_rate != null ? money(lease.extra_hour_rate) : "—"}
               {lease.extra_hour_rate_unapproved != null ? ` (unapproved ${money(lease.extra_hour_rate_unapproved)})` : ""}
               {lease.included_extra_hours ? `, first ${num(lease.included_extra_hours)} hours each month free` : ""}
-              {lease.cleaning_minimum != null ? `; deep clean minimum ${money(lease.cleaning_minimum)}` : ""}.
+              {lease.cleaning_minimum != null ? `; deep clean minimum ${money(lease.cleaning_minimum)}` : ""}
+              {num(lease.weekend_social_fee) > 0
+                ? `; ${money(lease.weekend_social_fee)} cleaning fee per Friday or Saturday social, added when you approve it`
+                : ""}
+              .
+              {num(lease.included_extra_hours) > 0 &&
+                (() => {
+                  const a = allowanceForMonth(charges, lease.included_extra_hours, today);
+                  return ` Free hours this month: ${a.used} of ${a.included} used, ${a.left} left.`;
+                })()}
             </p>
           )}
         </TabsContent>
@@ -1116,7 +1208,19 @@ const STATUS_BADGE: Record<string, { label: string; className: string }> = {
   void: { label: "Void", className: "bg-slate-100 text-slate-600 border-slate-200" },
 };
 
-function InvoicesSection({ invoices, onSend }: { invoices: LeaseInvoice[]; onSend: () => void }) {
+function InvoicesSection({
+  invoices,
+  onSend,
+  depositHeld,
+  busy,
+  onPayFromDeposit,
+}: {
+  invoices: LeaseInvoice[];
+  onSend: () => void;
+  depositHeld: number;
+  busy: string | null;
+  onPayFromDeposit: (inv: LeaseInvoice) => void;
+}) {
   const { toast } = useToast();
   const totals = invoiceTotals(invoices);
   return (
@@ -1167,6 +1271,7 @@ function InvoicesSection({ invoices, onSend }: { invoices: LeaseInvoice[]; onSen
                       ? ` · next send ${formatDay(timestampToDay(inv.recurring_next_send_at))}`
                       : ""}
                     {inv.paid_at ? ` · paid ${formatDay(timestampToDay(inv.paid_at))}` : ""}
+                    {inv.paid_offline_method === "deposit" ? " from the deposit" : ""}
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -1174,6 +1279,21 @@ function InvoicesSection({ invoices, onSend }: { invoices: LeaseInvoice[]; onSen
                   <Badge variant="outline" className={badge.className}>
                     {badge.label}
                   </Badge>
+                  {status === "pending" &&
+                    !template &&
+                    !inv.ach_processing_at &&
+                    !(inv.line_items ?? []).some((li) => /deposit/i.test(li.label)) &&
+                    depositHeld >= num(inv.amount) && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={busy === `deposit-${inv.id}`}
+                        title="Unpaid when due? Take it from the security deposit (lease 6.5 and 7.5)."
+                        onClick={() => onPayFromDeposit(inv)}
+                      >
+                        Pay from deposit
+                      </Button>
+                    )}
                   {inv.payment_url && status === "pending" && !template && (
                     <Button
                       variant="ghost"

@@ -342,6 +342,8 @@ export function useRevenueData() {
       )
       .eq("payment_status", "paid")
       .is("voided_at", null)
+      // Paid from a lease deposit: counted when the deposit was paid.
+      .or("paid_offline_method.is.null,paid_offline_method.neq.deposit")
       .gte("paid_at", range.gte)
       .lt("paid_at", range.lt)
       .order("paid_at", { ascending: true });
