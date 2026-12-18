@@ -6961,6 +6961,18 @@ export type Database = {
         }
         Returns: Json
       }
+      reschedule_booking_releasing_lease: {
+        Args: {
+          p_actor_id: string
+          p_booking_id: string
+          p_new_date: string
+          p_new_end_time: string
+          p_new_start_time: string
+          p_reason: string
+          p_release_block_ids: string[]
+        }
+        Returns: Json
+      }
       reserve_coupon_use: {
         Args: { p_booking_id: string; p_code: string }
         Returns: string
