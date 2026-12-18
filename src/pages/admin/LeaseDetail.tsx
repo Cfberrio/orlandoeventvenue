@@ -996,17 +996,32 @@ export default function LeaseDetail() {
                             disabled={busy === c.id}
                             onClick={() =>
                               quick(c.id, async () => {
-                                if (!window.confirm("Delete this charge? This cannot be undone.")) return;
-                                setSelectedCharges((prev) => prev.filter((id) => id !== c.id));
+                                // Extra hours entered together (free part + billed part) go
+                                // together, or the free hours would be handed out twice.
+                                const group = c.session_id ? charges.filter((x) => x.session_id === c.session_id) : [c];
+                                if (group.some((x) => x.status === "invoiced"))
+                                  throw new Error("Part of this extra-hours entry is on an invoice. Void that invoice first.");
+                                const ids = group.map((x) => x.id);
+                                if (
+                                  !window.confirm(
+                                    group.length > 1
+                                      ? "Delete this extra-hours entry (its free and billed parts)? This cannot be undone."
+                                      : "Delete this charge? This cannot be undone."
+                                  )
+                                )
+                                  return;
+                                setSelectedCharges((prev) => prev.filter((id) => !ids.includes(id)));
                                 const { data: deleted, error: delError } = await leaseTable("lease_charges")
                                   .delete()
-                                  .eq("id", c.id)
+                                  .in("id", ids)
                                   .neq("status", "invoiced")
                                   .select("id");
                                 if (delError) throw new Error(delError.message);
-                                if (!deleted || (deleted as unknown[]).length === 0)
-                                  throw new Error("This charge was invoiced meanwhile. Refresh the page.");
-                                toast({ title: "Charge deleted" });
+                                if (!deleted || (deleted as unknown[]).length !== ids.length) {
+                                  await reload();
+                                  throw new Error("Part of this was invoiced meanwhile. Check the charges and refresh.");
+                                }
+                                toast({ title: group.length > 1 ? "Extra hours deleted" : "Charge deleted" });
                                 await reload();
                               })
                             }

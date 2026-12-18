@@ -98,6 +98,8 @@ export interface LeaseCharge {
   allowance?: boolean;
   /** The social whose weekend cleaning fee this is. */
   social_request_id?: string | null;
+  /** Free and billed rows of one extra-hours entry share it. */
+  session_id?: string | null;
 }
 
 export interface LeaseOpenItem {

@@ -80,6 +80,18 @@ serve(async (req: Request) => {
     const refusal = refuseAction(row, request);
     if (refusal) return json({ error: refusal }, 409);
 
+    // Pay from deposit: check the deposit covers it BEFORE closing any Stripe
+    // link, so a short deposit leaves the invoice exactly as it was.
+    if (action === "apply_deposit") {
+      const { data: leaseRows, error: leaseError } = await supabase
+        .from("leases").select("deposit_held").eq("tenant_id", row.lease_tenant_id).neq("status", "ended");
+      if (leaseError) return json({ error: `Could not read the lease: ${leaseError.message}` }, 500);
+      const held = Math.max(0, ...(leaseRows ?? []).map((l: { deposit_held: number | null }) => Number(l.deposit_held ?? 0)));
+      if (held < Number(row.amount)) {
+        return json({ error: `The deposit held ($${held.toFixed(2)}) does not cover this invoice ($${Number(row.amount).toFixed(2)}). Nothing was changed.` }, 409);
+      }
+    }
+
     // Claim the row so two actions on the same invoice cannot overlap. A claim
     // older than 2 minutes is treated as abandoned.
     const staleBefore = new Date(Date.now() - 2 * 60 * 1000).toISOString();
@@ -204,8 +216,10 @@ serve(async (req: Request) => {
       const { data: applied, error } = await supabase.rpc("apply_lease_deposit_to_invoice", {
         p_invoice: id,
         p_actor: actorId,
+        p_session: row.stripe_session_id ?? null,
       });
       if (error) return json({ error: `Stripe link closed but the deposit was not applied: ${error.message}` }, 409);
+      console.log(`[manage-invoice] apply_deposit ${id} by ${actorId ?? "service"}:`, JSON.stringify(applied));
       return json({ ok: true, action, id, stripe_session: sessionResult, ...(applied as Record<string, unknown>) });
     }
 

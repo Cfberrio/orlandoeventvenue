@@ -24,8 +24,13 @@ describe("apply_deposit action", () => {
     expect(fn.indexOf("checkout.sessions.expire")).toBeGreaterThan(0);
     expect(fn.indexOf('rpc("apply_lease_deposit_to_invoice"')).toBeGreaterThan(fn.indexOf("checkout.sessions.expire"));
     const sql = read(MIGRATION);
-    expect(sql).toMatch(/REVOKE ALL ON FUNCTION public\.apply_lease_deposit_to_invoice\(uuid, uuid\) FROM PUBLIC, anon, authenticated/);
-    expect(sql).toMatch(/GRANT EXECUTE ON FUNCTION public\.apply_lease_deposit_to_invoice\(uuid, uuid\) TO service_role/);
+    expect(sql).toMatch(/REVOKE ALL ON FUNCTION public\.apply_lease_deposit_to_invoice\(uuid, uuid, text\) FROM PUBLIC, anon, authenticated/);
+    expect(sql).toMatch(/GRANT EXECUTE ON FUNCTION public\.apply_lease_deposit_to_invoice\(uuid, uuid, text\) TO service_role/);
+    // A pay link opened while the admin was closing the old one blocks the deposit payment.
+    expect(sql).toMatch(/v_inv\.stripe_session_id IS DISTINCT FROM p_session/);
+    expect(fn).toMatch(/p_session: row\.stripe_session_id \?\? null/);
+    // The deposit is checked before any Stripe link is closed.
+    expect(fn.indexOf("does not cover this invoice")).toBeLessThan(fn.indexOf("checkout.sessions.expire"));
     // Locks the invoice and the lease, refuses deposit invoices and short deposits.
     expect(sql).toMatch(/FROM public\.invoices WHERE id = p_invoice FOR UPDATE/);
     expect(sql).toMatch(/A deposit invoice cannot be paid from the deposit/);
@@ -35,6 +40,15 @@ describe("apply_deposit action", () => {
   it("revenue reports skip invoices paid from the deposit", () => {
     expect(read(MIGRATION)).toMatch(/paid_offline_method IS DISTINCT FROM 'deposit'/);
     expect(read("src/hooks/useRevenueData.ts")).toMatch(/paid_offline_method\.neq\.deposit/);
+  });
+});
+
+describe("stripe-webhook flags a Stripe payment on an invoice paid offline or from the deposit", () => {
+  it("alerts on a second payment even with no stored intent", () => {
+    const wh = read("supabase/functions/stripe-webhook/index.ts");
+    expect(wh).toMatch(/const paidOffline = !storedIntent && Boolean\(offlineMethod\)/);
+    expect(wh).toMatch(/INVOICE_READ_COLUMNS =[\s\S]{0,400}paid_offline_method/);
+    expect(wh).toMatch(/select\("stripe_payment_intent_id, paid_offline_method"\)/);
   });
 });
 

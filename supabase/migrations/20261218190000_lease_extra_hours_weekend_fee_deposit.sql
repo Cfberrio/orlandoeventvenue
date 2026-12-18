@@ -25,7 +25,11 @@ ALTER TABLE public.leases ADD CONSTRAINT leases_weekend_social_fee_check
 
 ALTER TABLE public.lease_charges
   ADD COLUMN IF NOT EXISTS social_request_id uuid REFERENCES public.lease_social_requests(id) ON DELETE SET NULL,
-  ADD COLUMN IF NOT EXISTS allowance boolean NOT NULL DEFAULT false;
+  ADD COLUMN IF NOT EXISTS allowance boolean NOT NULL DEFAULT false,
+  -- The free and billed rows of one extra-hours entry share it, so they are
+  -- deleted together and the free hours are never handed out twice.
+  ADD COLUMN IF NOT EXISTS session_id uuid;
+CREATE INDEX IF NOT EXISTS lease_charges_session_idx ON public.lease_charges (session_id) WHERE session_id IS NOT NULL;
 -- One weekend fee per social, ever.
 CREATE UNIQUE INDEX IF NOT EXISTS lease_charges_one_fee_per_social
   ON public.lease_charges (social_request_id) WHERE social_request_id IS NOT NULL;
@@ -51,7 +55,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public' AS $$
   WHERE l.tenant_id = p_tenant AND l.status <> 'ended'
   ORDER BY
     ((l.term_start IS NULL OR l.term_start <= p_day) AND (l.term_end IS NULL OR l.term_end >= p_day)) DESC,
-    (l.term_start > p_day) DESC,
+    COALESCE(l.term_start > p_day, false) DESC,
     l.term_start ASC NULLS LAST
   LIMIT 1;
 $$;
@@ -170,6 +174,7 @@ DECLARE
   v_rate numeric;
   v_desc text := left(btrim(COALESCE(p_description, '')), 300);
   v_notes text := NULLIF(left(btrim(COALESCE(p_notes, '')), 1000), '');
+  v_session uuid := gen_random_uuid();
 BEGIN
   IF NOT public.has_role(auth.uid(), 'admin') THEN
     RAISE EXCEPTION 'Only an admin can add extra hours';
@@ -204,8 +209,8 @@ BEGIN
 
   IF v_free > 0 THEN
     INSERT INTO public.lease_charges (tenant_id, lease_id, charge_date, charge_type, description,
-                                      quantity, unit_amount, status, allowance, notes)
-    VALUES (p_tenant, v_lease.id, p_date, 'extra_hours', v_desc, v_free, 0, 'waived', true,
+                                      quantity, unit_amount, status, allowance, session_id, notes)
+    VALUES (p_tenant, v_lease.id, p_date, 'extra_hours', v_desc, v_free, 0, 'waived', true, v_session,
             concat_ws(' · ', format('Free monthly hours (%s of %s used in %s)',
                                     trim(to_char(v_used + v_free, 'FM990.99')),
                                     trim(to_char(COALESCE(v_lease.included_extra_hours, 0), 'FM990.99')),
@@ -213,8 +218,8 @@ BEGIN
   END IF;
   IF v_billed > 0 THEN
     INSERT INTO public.lease_charges (tenant_id, lease_id, charge_date, charge_type, description,
-                                      quantity, unit_amount, notes)
-    VALUES (p_tenant, v_lease.id, p_date, 'extra_hours', v_desc, v_billed, v_rate,
+                                      quantity, unit_amount, session_id, notes)
+    VALUES (p_tenant, v_lease.id, p_date, 'extra_hours', v_desc, v_billed, v_rate, v_session,
             concat_ws(' · ',
               CASE WHEN p_approved THEN 'Approved in advance' ELSE 'Not approved in advance' END,
               CASE WHEN v_billed <> p_hours - v_free
@@ -236,7 +241,10 @@ GRANT EXECUTE ON FUNCTION public.add_lease_extra_hours(uuid, date, numeric, text
 -- ---------------------------------------------------------------------------
 -- 5. Pay an unpaid lease invoice from the deposit (service role only)
 -- ---------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.apply_lease_deposit_to_invoice(p_invoice uuid, p_actor uuid)
+-- p_session: the Checkout session manage-invoice just closed (NULL if none).
+-- If /pay swapped in a new one meanwhile, refuse: the admin retries and that
+-- one gets closed too, so no payable link survives a deposit payment.
+CREATE OR REPLACE FUNCTION public.apply_lease_deposit_to_invoice(p_invoice uuid, p_actor uuid, p_session text)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public' AS $$
 DECLARE
@@ -254,7 +262,10 @@ BEGIN
   IF COALESCE(v_inv.recurring_template_only, false) THEN
     RAISE EXCEPTION 'This is a recurring schedule, not a bill';
   END IF;
-  IF EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(v_inv.line_items, '[]'::jsonb)) li
+  IF v_inv.stripe_session_id IS DISTINCT FROM p_session THEN
+    RAISE EXCEPTION 'A new pay link was opened meanwhile. Try again.';
+  END IF;
+  IF v_inv.title ~* 'deposit' OR EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(v_inv.line_items, '[]'::jsonb)) li
              WHERE li->>'label' ~* 'deposit') THEN
     RAISE EXCEPTION 'A deposit invoice cannot be paid from the deposit';
   END IF;
@@ -271,7 +282,7 @@ BEGIN
   UPDATE public.invoices
      SET payment_status = 'paid', paid_at = now(), processing_fee = 0, total_charged = amount,
          payment_url = NULL, paid_offline_method = 'deposit',
-         paid_offline_reference = format('Security deposit (%s)', v_lease.title)
+         paid_offline_reference = left(format('Security deposit (%s), by %s', v_lease.title, COALESCE(p_actor::text, 'service')), 300)
    WHERE id = v_inv.id AND paid_at IS NULL;
 
   UPDATE public.leases SET deposit_held = deposit_held - v_inv.amount, updated_at = now()
@@ -290,8 +301,8 @@ BEGIN
   RETURN jsonb_build_object('deposit_held', v_left, 'amount', v_inv.amount, 'actor', p_actor);
 END;
 $$;
-REVOKE ALL ON FUNCTION public.apply_lease_deposit_to_invoice(uuid, uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.apply_lease_deposit_to_invoice(uuid, uuid) TO service_role;
+REVOKE ALL ON FUNCTION public.apply_lease_deposit_to_invoice(uuid, uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.apply_lease_deposit_to_invoice(uuid, uuid, text) TO service_role;
 
 -- ---------------------------------------------------------------------------
 -- 6. Revenue ledger: same as 20261201111000 (checked equal to prod 12/18),

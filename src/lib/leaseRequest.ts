@@ -133,7 +133,10 @@ export const T = {
   phone: { en: "Phone", es: "Teléfono" },
   notes: { en: "Notes (optional)", es: "Notas (opcional)" },
   notesHoursPh: { en: "Christmas Eve, New Year's, anything we should know", es: "Nochebuena, Año Nuevo, lo que debamos saber" },
-  notesSocialPh: { en: "Ticketed or free, DJ, food, anything we should know", es: "Con boletos o gratis, DJ, comida, lo que debamos saber" },
+  notesSocialPh: {
+    en: "Ticketed or free, DJ or performers, vendors, food, and whether you want alcohol (it needs our written OK)",
+    es: "Con boletos o gratis, DJ o artistas, vendedores, comida, y si quieren alcohol (necesita nuestra aprobación por escrito)",
+  },
   checking: { en: "Checking the calendar…", es: "Revisando el calendario…" },
   open: { en: "That works. Fill in the rest and send.", es: "Eso funciona. Completen lo demás y envíen." },
   regularThen: { en: "Your regular hours then:", es: "Su horario de siempre en esas fechas:" },

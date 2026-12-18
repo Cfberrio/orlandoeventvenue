@@ -26,6 +26,22 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { isNativePlatform } from "@/lib/mobile/platform";
+import { useLeasePendingRequests } from "@/hooks/useLeases";
+
+/** Pending lessee requests (socials, holidays, hours) waiting for a decision. */
+function LeaseRequestsBadge() {
+  const { data } = useLeasePendingRequests();
+  const total = Object.values(data ?? {}).reduce((sum, n) => sum + n, 0);
+  if (!total) return null;
+  return (
+    <span
+      className="ml-auto rounded-full bg-amber-500 px-2 py-0.5 text-xs font-semibold text-white"
+      title={`${total} lessee request${total === 1 ? "" : "s"} waiting for approval`}
+    >
+      {total}
+    </span>
+  );
+}
 
 const navItems = [
   { to: "/admin/dashboard", icon: LayoutDashboard, label: "Dashboard" },
@@ -110,6 +126,7 @@ export default function AdminLayout() {
             >
               <item.icon className="h-5 w-5" />
               {item.label}
+              {item.to === "/admin/leases" && <LeaseRequestsBadge />}
             </NavLink>
           ))}
           {native && (

@@ -77,6 +77,7 @@ export default function SocialsTab({
     await queryClient.invalidateQueries({ queryKey: ["lease-pending-requests"] });
     // Approving a Friday/Saturday social adds its cleaning fee to Extra charges.
     await queryClient.invalidateQueries({ queryKey: ["lease-tenant", tenantId] });
+    await queryClient.invalidateQueries({ queryKey: ["lease-tenants"] });
   };
 
   const decide = async (row: SocialRow, decision: "approved" | "declined" | "cancelled") => {
@@ -214,7 +215,7 @@ export default function SocialsTab({
                         <X className="h-4 w-4 mr-1" /> Cancel
                       </Button>
                     )}
-                    {r.status === "approved" && onAddCharge && (
+                    {r.status === "approved" && onAddCharge && !isWeekendSocial(r.event_date) && (
                       <Button
                         size="sm"
                         variant="outline"

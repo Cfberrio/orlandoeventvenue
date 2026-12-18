@@ -438,7 +438,7 @@ const STANDALONE_INVOICE_EVENTS = new Set([
 const RECEIPT_PENDING = "Paid, but sending the receipt did not finish";
 
 const INVOICE_READ_COLUMNS =
-  "paid_at, payment_status, customer_email, customer_name, title, description, amount, subtotal, discount_type, discount_value, discount_amount, invoice_number, line_items, processing_fee, processing_fee_pct, card_fee_pct, total_charged, paid_via, stripe_payment_intent_id, ach_failed_at";
+  "paid_at, payment_status, customer_email, customer_name, title, description, amount, subtotal, discount_type, discount_value, discount_amount, invoice_number, line_items, processing_fee, processing_fee_pct, card_fee_pct, total_charged, paid_via, stripe_payment_intent_id, ach_failed_at, paid_offline_method";
 
 // deno-lint-ignore no-explicit-any
 type InvoiceRow = Record<string, any>;
@@ -902,13 +902,21 @@ async function handleStandaloneInvoiceEvent(event: Stripe.Event): Promise<Respon
   // mark_paid
   // Paid already by a DIFFERENT payment (old tab, orphan session): the
   // customer was charged twice. Tell the office so someone refunds it.
-  const alertIfSecondPayment = async (storedIntent: string | null | undefined) => {
-    if (!paymentIntentId || !storedIntent || storedIntent === paymentIntentId) return;
+  // Also when it was paid with no Stripe payment at all (offline or from a
+  // lease deposit): any Stripe payment that clears afterwards is a second one.
+  const alertIfSecondPayment = async (
+    storedIntent: string | null | undefined,
+    offlineMethod: string | null | undefined = inv.paid_offline_method,
+  ) => {
+    const paidOffline = !storedIntent && Boolean(offlineMethod);
+    if (!paymentIntentId || (!storedIntent && !paidOffline) || storedIntent === paymentIntentId) return;
     const total = chargedCents != null ? `$${(chargedCents / 100).toFixed(2)}` : "";
     await sendOfficeInvoiceNotice(
       `DUPLICATE payment on ${inv.invoice_number}: refund needed`,
       [
-        `Invoice ${inv.invoice_number} (${inv.title}) was already paid (Stripe ${storedIntent}).`,
+        paidOffline
+          ? `Invoice ${inv.invoice_number} (${inv.title}) was already paid ${offlineMethod === "deposit" ? "from the lease deposit" : `offline (${offlineMethod})`}.`
+          : `Invoice ${inv.invoice_number} (${inv.title}) was already paid (Stripe ${storedIntent}).`,
         `A second payment ${total} just cleared: Stripe ${paymentIntentId} (${paidVia === "us_bank_account" ? "ACH" : "card"}).`,
         "Refund the second payment in Stripe with reverse transfer so the 20% split comes back too.",
       ],
@@ -947,8 +955,9 @@ async function handleStandaloneInvoiceEvent(event: Stripe.Event): Promise<Respon
   }
   if (!paidRows?.length) {
     console.log("Standalone invoice paid by another event meanwhile, skipping receipts");
-    const { data: winner } = await db.from("invoices").select("stripe_payment_intent_id").eq("id", invoiceId).maybeSingle();
-    await alertIfSecondPayment(winner?.stripe_payment_intent_id);
+    const { data: winner } = await db
+      .from("invoices").select("stripe_payment_intent_id, paid_offline_method").eq("id", invoiceId).maybeSingle();
+    await alertIfSecondPayment(winner?.stripe_payment_intent_id, winner?.paid_offline_method);
     return ok({ skipped: "duplicate" });
   }
 
