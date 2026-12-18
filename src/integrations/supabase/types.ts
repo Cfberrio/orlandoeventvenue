@@ -2823,6 +2823,7 @@ export type Database = {
       }
       lease_charges: {
         Row: {
+          allowance: boolean
           amount: number | null
           charge_date: string
           charge_type: string
@@ -2833,12 +2834,15 @@ export type Database = {
           lease_id: string | null
           notes: string | null
           quantity: number
+          session_id: string | null
+          social_request_id: string | null
           status: string
           tenant_id: string
           unit_amount: number
         }
         ComputedFields: never
         Insert: {
+          allowance?: boolean
           amount?: never
           charge_date?: string
           charge_type: string
@@ -2849,11 +2853,14 @@ export type Database = {
           lease_id?: string | null
           notes?: string | null
           quantity?: number
+          session_id?: string | null
+          social_request_id?: string | null
           status?: string
           tenant_id: string
           unit_amount: number
         }
         Update: {
+          allowance?: boolean
           amount?: never
           charge_date?: string
           charge_type?: string
@@ -2864,6 +2871,8 @@ export type Database = {
           lease_id?: string | null
           notes?: string | null
           quantity?: number
+          session_id?: string | null
+          social_request_id?: string | null
           status?: string
           tenant_id?: string
           unit_amount?: number
@@ -2881,6 +2890,13 @@ export type Database = {
             columns: ["lease_id"]
             isOneToOne: false
             referencedRelation: "leases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lease_charges_social_request_id_fkey"
+            columns: ["social_request_id"]
+            isOneToOne: false
+            referencedRelation: "lease_social_requests"
             referencedColumns: ["id"]
           },
           {
@@ -3380,6 +3396,7 @@ export type Database = {
           terms_notes: string | null
           title: string
           updated_at: string
+          weekend_social_fee: number | null
         }
         ComputedFields: never
         Insert: {
@@ -3404,6 +3421,7 @@ export type Database = {
           terms_notes?: string | null
           title: string
           updated_at?: string
+          weekend_social_fee?: number | null
         }
         Update: {
           cleaning_minimum?: number | null
@@ -3427,6 +3445,7 @@ export type Database = {
           terms_notes?: string | null
           title?: string
           updated_at?: string
+          weekend_social_fee?: number | null
         }
         Relationships: [
           {
@@ -5604,6 +5623,39 @@ export type Database = {
         }
         Returns: string
       }
+      _lease_for_day: {
+        Args: { p_day: string; p_tenant: string }
+        Returns: {
+          cleaning_minimum: number | null
+          created_at: string
+          deposit_amount: number | null
+          deposit_held: number
+          extra_hour_rate: number | null
+          extra_hour_rate_unapproved: number | null
+          id: string
+          included_extra_hours: number | null
+          insurance_expires_at: string | null
+          insurance_received_at: string | null
+          insurance_required: string | null
+          monthly_rent: number | null
+          rent_due_day: number | null
+          schedule: string | null
+          status: string
+          tenant_id: string
+          term_end: string | null
+          term_start: string | null
+          terms_notes: string | null
+          title: string
+          updated_at: string
+          weekend_social_fee: number | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "leases"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       _lease_hours_rule_code: {
         Args: {
           p_end: string
@@ -5874,6 +5926,17 @@ export type Database = {
         Args: { _author_id: string; _booking_id: string; _note: string }
         Returns: undefined
       }
+      add_lease_extra_hours: {
+        Args: {
+          p_approved: boolean
+          p_date: string
+          p_description: string
+          p_hours: number
+          p_notes?: string
+          p_tenant: string
+        }
+        Returns: Json
+      }
       admin_apply_booking_services: {
         Args: {
           p_actor_id?: string
@@ -6090,6 +6153,10 @@ export type Database = {
           p_price: number
           p_sort_order: number
         }
+        Returns: Json
+      }
+      apply_lease_deposit_to_invoice: {
+        Args: { p_actor: string; p_invoice: string; p_session: string }
         Returns: Json
       }
       auto_fix_missing_jobs: {
