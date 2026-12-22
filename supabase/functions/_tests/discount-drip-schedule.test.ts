@@ -1,108 +1,146 @@
 /**
- * Tests for the popup lead-magnet drip schedule.
+ * PLAN50 sequence: 4 touches, 2 texts and 2 emails (ClickUp 1dfqjx71bpc,
+ * Luis 2026-12-22). Email 2 is retired; Email 3 goes out 48 hours after
+ * Email 1, unless the lead replied, booked a tour, booked or opted out.
  *
- * Mirror-logic pattern (same as one-hour-report.test.ts): edge functions are
- * standalone and can't be imported, so the scheduling logic is replicated here
- * as pure functions and the production code in
- * supabase/functions/process-discount-drip/index.ts must match.
- *
- * Run with TZ=UTC (matches the edge runtime):
- *   TZ=UTC deno test supabase/functions/_tests/discount-drip-schedule.test.ts
- *
- * Spec (ClickUp 8cqnrff-11737). Each step pairs an email with an SMS; the SMS
- * half lives in GoHighLevel workflows fired by the `popup` tag and must carry
- * the same delays.
- *   E01 + S01 - immediately on submit
- *   E02 + S02 - 24 hours after E01
- *   E03 + S03 - 48 hours after E01 (measured as 24 hours after E02 shipped)
+ * Run: bun run test:edge
  */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  e164,
+  findStopReason,
+  followUpRange,
+  hasOptedOut,
+  hasReplied,
+} from "../_shared/plan50-sequence.ts";
 
-import { assertEquals } from "https://deno.land/std@0.190.0/testing/asserts.ts";
+const read = (p: string) => readFileSync(resolve(__dirname, "..", p), "utf8");
+const drip = read("process-discount-drip/index.ts");
+const kit = read("send-discount-email/index.ts");
 
-const EMAIL_2_DELAY_HOURS = 24;
-const EMAIL_3_DELAY_HOURS = 24;
-const HOUR_MS = 60 * 60 * 1000;
+const isDue = (email1: string, now: string) => {
+  const { from, to } = followUpRange(new Date(now));
+  const at = new Date(email1).toISOString();
+  return at >= from && at <= to;
+};
 
-/* ---------- mirrored from process-discount-drip/index.ts ---------- */
+describe("follow-up timing", () => {
+  const email1 = "2026-12-15T10:11:18.471Z";
 
-/** Email 2 is due 24 hours after Email 1 actually went out. */
-function email2DueAt(email1SentAt: Date): Date {
-  return new Date(email1SentAt.getTime() + EMAIL_2_DELAY_HOURS * HOUR_MS);
-}
+  it("is due 48 hours after Email 1, not before", () => {
+    expect(isDue(email1, "2026-12-16T10:15:00Z")).toBe(false); // 24h: nothing by email
+    expect(isDue(email1, "2026-12-17T10:11:18Z")).toBe(false);
+    expect(isDue(email1, "2026-12-17T10:11:19Z")).toBe(true);
+  });
 
-/**
- * Email 3 is due 24 hours after Email 2 actually went out - deliberately keyed
- * off Email 2 and not off signup, so a late Email 2 pushes Email 3 back instead
- * of making both fire in the same run.
- */
-function email3DueAt(email2SentAt: Date): Date {
-  return new Date(email2SentAt.getTime() + EMAIL_3_DELAY_HOURS * HOUR_MS);
-}
-
-/* ---------- Email 2 ---------- */
-
-Deno.test("Email 2 is due exactly 24 hours after Email 1", () => {
-  const email1Sent = new Date("2026-07-15T14:00:00Z");
-  assertEquals(email2DueAt(email1Sent).toISOString(), "2026-07-16T14:00:00.000Z");
+  it("is dropped after 7 days, so old leads never get a surprise email", () => {
+    expect(isDue(email1, "2026-12-22T10:00:00Z")).toBe(true);
+    expect(isDue(email1, "2026-12-22T10:15:00Z")).toBe(false);
+  });
 });
 
-Deno.test("Email 2 is never due before signup day + 1", () => {
-  for (let hour = 0; hour < 24; hour++) {
-    const email1Sent = new Date(`2026-07-15T${String(hour).padStart(2, "0")}:00:00Z`);
-    const due = email2DueAt(email1Sent);
-    assertEquals(due.getTime() - email1Sent.getTime(), 24 * HOUR_MS);
-    assertEquals(due > email1Sent, true);
+describe("stop rules", () => {
+  const since = "2026-12-15T10:11:17Z";
+
+  it("reads DND and STOP, and ignores inactive settings", () => {
+    expect(hasOptedOut({ id: "1", dnd: true, dndSettings: { SMS: { status: "inactive" } } })).toBe(true);
+    expect(hasOptedOut({ id: "1", dnd: false, dndSettings: { SMS: { status: "active" } } })).toBe(true);
+    expect(hasOptedOut({ id: "1", dnd: false, dndSettings: { Email: { status: "permanent" } } })).toBe(true);
+    expect(hasOptedOut({ id: "1", dnd: false, dndSettings: { SMS: { status: "inactive" } } })).toBe(false);
+    expect(hasOptedOut({ id: "1" })).toBe(false);
+  });
+
+  it("counts only inbound messages since signup", () => {
+    expect(hasReplied([{ direction: "inbound", dateAdded: "2026-12-16T12:00:00Z" }], since)).toBe(true);
+    expect(hasReplied([{ direction: "inbound", dateAdded: "2026-12-01T12:00:00Z" }], since)).toBe(false);
+    expect(hasReplied([{ direction: "outbound", dateAdded: "2026-12-16T12:00:00Z" }], since)).toBe(false);
+  });
+
+  it("formats phones the way GHL stores them", () => {
+    expect(e164("(407) 555-0123")).toBe("+14075550123");
+    expect(e164("1 407 555 0123")).toBe("+14075550123");
+    expect(e164("")).toBeNull();
+    expect(e164(null)).toBeNull();
+  });
+
+  const lead = { email: "Lead@Example.com", phone: "(407) 555-0100", created_at: since };
+
+  /** Fake GHL: byEmail and byPhone are contacts; the rest hangs off the contact id. */
+  function ghl(opts: {
+    byEmail?: object;
+    byPhone?: object;
+    events?: Record<string, object[]>;
+    messages?: object[];
+    status?: (path: string, token: string) => number;
+    tokens?: string[];
+  }) {
+    const calls: string[] = [];
+    const fetchFn = (async (input: string, init: RequestInit) => {
+      const url = new URL(input);
+      calls.push(url.pathname);
+      const token = (init.headers as Record<string, string>).Authorization.replace("Bearer ", "");
+      const status = opts.status?.(url.pathname, token) ?? 200;
+      let body: unknown = {};
+      if (url.pathname === "/contacts/search/duplicate") {
+        body = { contact: (url.searchParams.has("email") ? opts.byEmail : opts.byPhone) ?? null };
+      } else if (url.pathname.endsWith("/appointments")) {
+        body = { events: opts.events?.[url.pathname.split("/")[2]] ?? [] };
+      } else if (url.pathname === "/conversations/search") {
+        body = { conversations: [{ id: "conv" }] };
+      } else {
+        body = { messages: { messages: opts.messages ?? [] } };
+      }
+      return new Response(JSON.stringify(body), { status });
+    }) as unknown as typeof fetch;
+    return { access: { tokens: opts.tokens ?? ["t1"], locationId: "loc", fetchFn }, calls };
   }
+
+  it("goes on when the lead never engaged", async () => {
+    const { access } = ghl({ byEmail: { id: "a" }, messages: [{ direction: "outbound", dateAdded: "2026-12-16T14:00:00Z" }] });
+    expect(await findStopReason(access, lead)).toBeNull();
+  });
+
+  it("goes on when GHL has no contact for the lead", async () => {
+    expect(await findStopReason(ghl({}).access, lead)).toBeNull();
+  });
+
+  it("stops on a reply, a tour or booking, and an opt-out", async () => {
+    const reply = ghl({ byEmail: { id: "a" }, messages: [{ direction: "inbound", dateAdded: "2026-12-16T12:00:00Z" }] });
+    expect(await findStopReason(reply.access, lead)).toBe("replied");
+    const tour = ghl({ byEmail: { id: "a" }, events: { a: [{ id: "x" }] } });
+    expect(await findStopReason(tour.access, lead)).toBe("appointment");
+    expect(await findStopReason(ghl({ byEmail: { id: "a", dnd: true } }).access, lead)).toBe("opted_out");
+  });
+
+  it("finds a guest who booked with another email by phone", async () => {
+    const { access } = ghl({ byEmail: { id: "a" }, byPhone: { id: "b" }, events: { b: [{ id: "x" }] } });
+    expect(await findStopReason(access, lead)).toBe("appointment");
+  });
+
+  it("tries the next token on 401/403, and throws when GHL cannot be read", async () => {
+    const second = ghl({ byEmail: { id: "a" }, tokens: ["t1", "t2"], status: (_p, t) => (t === "t1" ? 401 : 200) });
+    expect(await findStopReason(second.access, lead)).toBeNull();
+    const denied = ghl({ byEmail: { id: "a" }, status: (p) => (p.startsWith("/conversations") ? 403 : 200) });
+    await expect(findStopReason(denied.access, lead)).rejects.toThrow("403");
+    await expect(findStopReason(ghl({ tokens: [] }).access, lead)).rejects.toThrow("no GHL token");
+  });
 });
 
-/* ---------- Email 3 ---------- */
+describe("source guards", () => {
+  it("the drip sends Email 3 only, after the stop check, inside the range", () => {
+    expect(drip).toContain("email_number: 3 }");
+    expect(drip).not.toContain("email_2_sent_at");
+    expect(drip).toContain('.gte("email_1_sent_at", range.from)');
+    expect(drip).toContain('.lte("email_1_sent_at", range.to)');
+    expect(drip.indexOf("await findStopReason(")).toBeGreaterThan(-1);
+    expect(drip.indexOf("await findStopReason(")).toBeLessThan(drip.indexOf("await sendFollowUp("));
+  });
 
-Deno.test("Email 3 is due exactly 24 hours after Email 2 went out", () => {
-  const email2Sent = new Date("2026-07-16T14:03:00Z");
-  assertEquals(email3DueAt(email2Sent).toISOString(), "2026-07-17T14:03:00.000Z");
-});
-
-Deno.test("Email 3 lands 48 hours into the sequence when Email 2 is on time", () => {
-  const email1Sent = new Date("2026-07-15T14:00:00Z");
-  const email2Sent = email2DueAt(email1Sent);
-  const email3Due = email3DueAt(email2Sent);
-
-  assertEquals(email3Due.getTime() - email1Sent.getTime(), 48 * HOUR_MS);
-});
-
-Deno.test("A late Email 2 pushes Email 3 back instead of firing both at once", () => {
-  // Reproduces the ANDREINA incident: Email 2 shipped 3 days after signup.
-  const email1Sent = new Date("2026-08-10T17:40:09Z");
-  const email2Sent = new Date("2026-08-14T00:30:12Z"); // 78 hours late
-  const email3Due = email3DueAt(email2Sent);
-
-  // Email 3 must still wait a full day after Email 2, never the same minute.
-  assertEquals(email3Due.getTime() - email2Sent.getTime(), 24 * HOUR_MS);
-  assertEquals(email3Due > email2Sent, true);
-  assertEquals(email3Due.toISOString(), "2026-08-15T00:30:12.000Z");
-  void email1Sent;
-});
-
-/* ---------- Ordering ---------- */
-
-Deno.test("The full sequence stays strictly in order", () => {
-  const email1Sent = new Date("2026-07-15T14:00:00Z");
-  // The cron runs every 15 minutes, so the real send can lag slightly.
-  const email2Sent = new Date(email2DueAt(email1Sent).getTime() + 7 * 60 * 1000);
-  const email3Sent = new Date(email3DueAt(email2Sent).getTime() + 11 * 60 * 1000);
-
-  assertEquals(email1Sent < email2Sent, true);
-  assertEquals(email2Sent < email3Sent, true);
-});
-
-Deno.test("Cron lag can never collapse two steps into the same run", () => {
-  // Even with a full cron interval of lag on each step, consecutive sends stay
-  // at least 24 hours apart.
-  const cronLagMs = 15 * 60 * 1000;
-  const email1Sent = new Date("2026-01-15T23:50:00Z");
-  const email2Sent = new Date(email2DueAt(email1Sent).getTime() + cronLagMs);
-  const email3Sent = new Date(email3DueAt(email2Sent).getTime() + cronLagMs);
-
-  assertEquals(email2Sent.getTime() - email1Sent.getTime() >= 24 * HOUR_MS, true);
-  assertEquals(email3Sent.getTime() - email2Sent.getTime() >= 24 * HOUR_MS, true);
+  it("send-discount-email no longer has Email 2", () => {
+    expect(kit).toContain("[1, 3].includes(emailNumber)");
+    expect(kit).not.toMatch(/generateEmail2HTML|email_2_sent_at|A Quick Note From Luis/);
+    expect(kit).toContain('if (emailNumber === 3) claim = claim.not("email_1_sent_at", "is", null)');
+  });
 });

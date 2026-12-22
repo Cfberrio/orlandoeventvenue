@@ -1,7 +1,7 @@
 // Marketing send window for the Planning Kit drip (ClickUp 1dfqjx71bpc,
 // Luis 2026-12-22): follow-up emails go out only between 9 AM and 7 PM
 // Orlando time. Before this, Email 2 and Email 3 went out at the lead's signup
-// clock time, so a 5:11 AM signup got Email 2 at 5:15 AM and Email 3 at
+// clock time, so a 5:11 AM signup got Email 2 (since retired) at 5:15 AM and Email 3 at
 // 5:15 AM the next day. The GHL workflow "Popup – SMS only (A)" carries the
 // same window for the SMS half, so both halves wait for the same 9 AM.
 //

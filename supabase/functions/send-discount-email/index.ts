@@ -31,7 +31,7 @@ interface DiscountEmailRequest {
   lead_id?: string;
   /** Email 1 only, for browsers that could not mint a lead id. */
   email?: string;
-  email_number?: 1 | 2 | 3;
+  email_number?: 1 | 3;
 }
 
 const WEBSITE_URL = "https://orlandoeventvenue.org";
@@ -41,23 +41,21 @@ const TOUR_URL = `${WEBSITE_URL}/schedule-tour`;
 // Fallback when a popup_leads row has no coupon_code; must match COUPON_CODE in src/components/DiscountPopup.tsx
 const DEFAULT_COUPON_CODE = "PLAN50";
 
-// OEV Lead Magnet spec (ClickUp 8cqnrff-11737): OEV-LM-E01 / E02 / E03.
+// OEV Lead Magnet spec (ClickUp 8cqnrff-11737): OEV-LM-E01 and E03.
+// E02 is retired (Luis, 2026-12-22, ClickUp 1dfqjx71bpc).
 // No expiration language anywhere until per-contact expiration is enforceable.
 const SUBJECT_LINES: Record<number, string> = {
   1: "Your Event Planning Kit + $50 OFF",
-  2: "A Quick Note From Luis, and Your Kit",
   3: "Ready to finalize your event?",
 };
 
 const PREVIEW_TEXT: Record<number, string> = {
   1: "Your planning checklist and PLAN50 are ready.",
-  2: "A few helpful venue details and a simple way to see the space.",
   3: "Use the kit to plan clearly, then hold your date when you are ready.",
 };
 
 const SENT_AT_COLUMNS: Record<number, string> = {
   1: "email_1_sent_at",
-  2: "email_2_sent_at",
   3: "email_3_sent_at",
 };
 
@@ -101,38 +99,7 @@ function generateEmail1HTML(firstName: string, couponCode: string): string {
   });
 }
 
-/* ---------- OEV-LM-E02 — 8AM next day (18h drip) ---------- */
-
-function generateEmail2HTML(firstName: string, couponCode: string): string {
-  const body =
-    heroModule({
-      display: displayTitle("A Quick Note From Luis, and Your Kit", { size: 26 }),
-    }) +
-    gap() +
-    textModule(
-      `<p style="margin:0;font-size:16px;font-family:Arial,Helvetica,sans-serif;color:${BRAND.text};">Hi <strong>${firstName}</strong>,</p>` +
-        `<p style="${P}">Luis here. I hope the Event Planning Kit is helping you get organized.</p>` +
-        `<p style="${P}">If you have not opened it yet, you can find it here: <a href="${KIT_URL}" style="color:${BRAND.accent};font-weight:bold;text-decoration:none;">Review Your Event Planning Kit</a></p>` +
-        `<p style="${P}"><strong>Here are a few venue details to keep in mind:</strong></p>` +
-        `<ul style="margin:10px 0 0;padding-left:20px;font-size:14px;line-height:1.65;color:${BRAND.text};font-family:Arial,Helvetica,sans-serif;"><li>You may choose your own caterer. Professional caterers must provide proof of insurance. The prep kitchen is for staging and reheating, not cooking.</li><li>Free parking is available in the Colonial Town Center plaza.</li><li>The room holds up to 90 guests and includes 10 tables and 90 chairs.</li></ul>` +
-        `<p style="${P}"><strong>Would you like to see the space before deciding?</strong></p>` +
-        primaryButton("Book a Tour", TOUR_URL) +
-        `<p style="${P}"><strong>Already know your date?</strong> Begin your booking here:</p>` +
-        secondaryButton("Begin Your Booking", BOOKING_URL) +
-        `<p style="${P}">Your date is held after the first 50 percent is received. Our team will then review the timing, guest count, and setup before sending a separate confirmation.</p>` +
-        plan50Ticket(couponCode) +
-        fallbackLinks([TOUR_URL, BOOKING_URL, KIT_URL]) +
-        `<p style="${P}">Reply any time with questions. We are happy to help.</p>` +
-        signature({ phone: true, site: true }),
-    );
-  return emailShell({
-    title: SUBJECT_LINES[2],
-    preview: PREVIEW_TEXT[2],
-    body,
-  });
-}
-
-/* ---------- OEV-LM-E03 — 36h after submission ---------- */
+/* ---------- OEV-LM-E03 — 48 hours after E01 ---------- */
 
 function generateEmail3HTML(firstName: string, couponCode: string): string {
   const body =
@@ -164,7 +131,6 @@ function generateEmail3HTML(firstName: string, couponCode: string): string {
 
 const EMAIL_GENERATORS: Record<number, (firstName: string, couponCode: string) => string> = {
   1: generateEmail1HTML,
-  2: generateEmail2HTML,
   3: generateEmail3HTML,
 };
 
@@ -176,7 +142,7 @@ const EMAIL_GENERATORS: Record<number, (firstName: string, couponCode: string) =
 //   * email N is claimed atomically (UPDATE ... WHERE email_N_sent_at IS NULL
 //     RETURNING), so two callers can never both send it; the claim is released
 //     if Gmail fails, so the drip retries;
-//   * emails 2 and 3 only for the service role (process-discount-drip); the
+//   * email 3 only for the service role (process-discount-drip); the
 //     public popup may only ask for email 1 of a lead created in the last
 //     30 minutes, rate limited per IP.
 // A browser with no secure random source cannot mint the lead id, so email 1
@@ -203,8 +169,8 @@ serve(withBuild(async (req) => {
   try {
     const data = (await req.json().catch(() => ({}))) as DiscountEmailRequest;
     const emailNumber = Number(data.email_number ?? 1);
-    if (![1, 2, 3].includes(emailNumber)) {
-      return respond(400, { ok: false, error: "email_number must be 1, 2, or 3" });
+    if (![1, 3].includes(emailNumber)) {
+      return respond(400, { ok: false, error: "email_number must be 1 or 3" });
     }
 
     const leadId = typeof data.lead_id === "string" && UUID_RE.test(data.lead_id) ? data.lead_id : null;
@@ -221,7 +187,7 @@ serve(withBuild(async (req) => {
     const isService = isServiceRoleRequest(req.headers.get("Authorization"), supabaseServiceKey);
     if (!isService) {
       if (emailNumber !== 1) {
-        return respond(403, { ok: false, error: "Only the drip may send emails 2 and 3" });
+        return respond(403, { ok: false, error: "Only the drip may send email 3" });
       }
       const allowed = await claimRateSlot(supabase, clientIp(req), PUBLIC_RATE_LIMIT);
       if (!allowed) {
@@ -241,8 +207,7 @@ serve(withBuild(async (req) => {
       .is("unsubscribed_at", null) // CM2-12: never email a lead who opted out
       .eq("is_converted", false);
     claim = leadId ? claim.eq("id", leadId) : claim.eq("email", leadEmail);
-    if (emailNumber === 2) claim = claim.not("email_1_sent_at", "is", null);
-    if (emailNumber === 3) claim = claim.not("email_2_sent_at", "is", null);
+    if (emailNumber === 3) claim = claim.not("email_1_sent_at", "is", null);
     if (!isService) {
       claim = claim.gte("created_at", new Date(Date.now() - PUBLIC_LEAD_MAX_AGE_MS).toISOString());
     }

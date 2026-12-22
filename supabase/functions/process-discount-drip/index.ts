@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { likeLiteral } from "../_shared/like-literal.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { authorizeInternalCaller, callerRefusal } from "../_shared/caller-auth.ts";
+import { findStopReason, followUpRange } from "../_shared/plan50-sequence.ts";
 import { isWithinSendWindow } from "../_shared/send-window.ts";
 
 import { withBuild } from "../_shared/build-info.ts";
@@ -10,18 +11,22 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-// OEV Lead Magnet spec (ClickUp 8cqnrff-11737): the sequence pairs one email
-// with one SMS at each step. The SMS half lives in GoHighLevel workflows fired
-// by the `popup` tag, so these delays MUST stay in sync with the GHL delays or
-// the two halves drift apart.
-//   E01 + S01 - immediately on submit
-//   E02 + S02 - 24 hours after E01
-//   E03 + S03 - 48 hours after E01 (= 24 hours after E02)
-// Email 3 is measured from when Email 2 actually shipped, not from signup, so a
-// delayed Email 2 can never make both emails fire back to back.
-const EMAIL_2_DELAY_HOURS = 24;
-const EMAIL_3_DELAY_HOURS = 24;
+// Sends the PLAN50 follow-up email (E03). The full sequence, its timing and its
+// stop rules are in _shared/plan50-sequence.ts. Email 2 is retired (Luis,
+// 2026-12-22); its column stays for the leads that got it.
 const MAX_LEADS_PER_RUN = 50;
+// process-scheduled-jobs waits for this function, so a slow GHL must not hold
+// it. Leads not reached are picked up by the next run, 15 minutes later.
+const RUN_BUDGET_MS = 60_000;
+// OEV sub-account. GHL_LOCATION_ID wins when set.
+const DEFAULT_LOCATION_ID = "fSCCE6NpjF7cR5GgzIA0";
+
+function ghlTokens(): string[] {
+  const tokens = ["GHL_CONVERSATIONS_TOKEN", "GHL_PRIVATE_INTEGRATION_TOKEN", "GHL_PRIVATE_API_KEY"]
+    .map((key) => (Deno.env.get(key) ?? "").trim())
+    .filter(Boolean);
+  return [...new Set(tokens)];
+}
 
 // Second pass X2-19 (ClickUp 86e40ach2): the send is claimed per lead inside
 // send-discount-email (UPDATE popup_leads SET email_N_sent_at = now() WHERE
@@ -40,11 +45,22 @@ async function hasBooked(supabase: any, email: string): Promise<boolean> {
   return Array.isArray(data) && data.length > 0;
 }
 
-async function sendDripEmail(
+/** Has this address written to the venue's Gmail since signing up? */
+async function hasEmailedUs(supabase: any, email: string, since: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("gmail_draft_log")
+    .select("id")
+    .ilike("from_email", likeLiteral(email.trim()))
+    .gte("created_at", since)
+    .limit(1);
+  if (error) throw error;
+  return Array.isArray(data) && data.length > 0;
+}
+
+async function sendFollowUp(
   supabaseUrl: string,
   serviceKey: string,
   leadId: string,
-  emailNumber: 2 | 3,
 ): Promise<{ sent: boolean; skipped: boolean; error?: string }> {
   const response = await fetch(`${supabaseUrl}/functions/v1/send-discount-email`, {
     method: "POST",
@@ -52,7 +68,7 @@ async function sendDripEmail(
       "Content-Type": "application/json",
       "Authorization": `Bearer ${serviceKey}`,
     },
-    body: JSON.stringify({ lead_id: leadId, email_number: emailNumber }),
+    body: JSON.stringify({ lead_id: leadId, email_number: 3 }),
   });
   const text = await response.text();
   if (!response.ok) return { sent: false, skipped: false, error: text.slice(0, 300) };
@@ -82,9 +98,9 @@ serve(withBuild(async (req) => {
     if (!caller.ok) return callerRefusal(caller, corsHeaders);
 
     const now = new Date();
-    const results = { email2_sent: 0, email3_sent: 0, skipped: 0, converted: 0, errors: 0 };
+    const results = { email3_sent: 0, skipped: 0, stopped: 0, converted: 0, errors: 0 };
 
-    // Send window (ClickUp 1dfqjx71bpc): Email 2 and Email 3 go out only
+    // Send window (ClickUp 1dfqjx71bpc): Email 3 goes out only
     // between 9 AM and 7 PM Orlando time. Outside it nothing is claimed, so a
     // due email simply waits for the first run after 9 AM (the cron runs every
     // 15 minutes). Email 1 is not touched here: it answers the lead's own
@@ -97,89 +113,38 @@ serve(withBuild(async (req) => {
       );
     }
 
-    // =============================
-    // EMAIL 2 CANDIDATES (24h after Email 1 went out)
-    // =============================
-    const email2Cutoff = new Date(now.getTime() - EMAIL_2_DELAY_HOURS * 60 * 60 * 1000).toISOString();
-
-    const { data: email2Leads, error: email2Error } = await supabase
-      .from("popup_leads")
-      .select("id, full_name, email, coupon_code, email_1_sent_at")
-      .eq("is_converted", false)
-      .is("unsubscribed_at", null)
-      .not("email_1_sent_at", "is", null)
-      .is("email_2_sent_at", null)
-      .lte("email_1_sent_at", email2Cutoff)
-      .limit(MAX_LEADS_PER_RUN);
-
-    if (email2Error) {
-      console.error("Error fetching email 2 candidates:", email2Error);
-    }
-
-    if (email2Leads && email2Leads.length > 0) {
-      console.log(`Found ${email2Leads.length} leads needing Email 2`);
-
-      for (const lead of email2Leads) {
-        try {
-          // Check conversion (case-insensitive): has this address booked?
-          if (await hasBooked(supabase, String(lead.email ?? ""))) {
-            console.log(`Lead ${lead.id} has booked - marking as converted`);
-            const { error: convError } = await supabase
-              .from("popup_leads")
-              .update({ is_converted: true })
-              .eq("id", lead.id);
-            if (convError) {
-              console.error(`Could not mark lead ${lead.id} converted:`, convError);
-              results.errors++;
-            } else {
-              results.converted++;
-            }
-            continue;
-          }
-
-          // Send Email 2 (send-discount-email claims it atomically)
-          const outcome = await sendDripEmail(supabaseUrl, supabaseServiceKey, lead.id, 2);
-          if (outcome.sent) {
-            console.log(`Email 2 sent for lead ${lead.id}`);
-            results.email2_sent++;
-          } else if (outcome.skipped) {
-            results.skipped++;
-          } else {
-            console.error(`Failed to send Email 2 for lead ${lead.id}:`, outcome.error);
-            results.errors++;
-          }
-        } catch (leadError) {
-          console.error(`Error processing Email 2 for ${lead.email}:`, leadError);
-          results.errors++;
-        }
-      }
-    } else {
-      console.log("No leads needing Email 2");
-    }
-
-    // =============================
-    // EMAIL 3 CANDIDATES (24h after Email 2 went out = 48h into the sequence)
-    // =============================
-    const email3Cutoff = new Date(now.getTime() - EMAIL_3_DELAY_HOURS * 60 * 60 * 1000).toISOString();
-
+    // Email 3: 48 hours after Email 1 went out.
+    const range = followUpRange(now);
     const { data: email3Leads, error: email3Error } = await supabase
       .from("popup_leads")
-      .select("id, full_name, email, coupon_code")
+      .select("id, email, phone, created_at")
       .eq("is_converted", false)
       .is("unsubscribed_at", null)
-      .not("email_2_sent_at", "is", null)
       .is("email_3_sent_at", null)
-      .lte("email_2_sent_at", email3Cutoff)
+      .gte("email_1_sent_at", range.from)
+      .lte("email_1_sent_at", range.to)
+      .order("email_1_sent_at", { ascending: true })
       .limit(MAX_LEADS_PER_RUN);
 
     if (email3Error) {
       console.error("Error fetching email 3 candidates:", email3Error);
+      results.errors++;
     }
 
     if (email3Leads && email3Leads.length > 0) {
       console.log(`Found ${email3Leads.length} leads needing Email 3`);
 
+      const ghl = {
+        tokens: ghlTokens(),
+        locationId: (Deno.env.get("GHL_LOCATION_ID") ?? "").trim() || DEFAULT_LOCATION_ID,
+        fetchFn: fetch,
+      };
+
       for (const lead of email3Leads) {
+        if (Date.now() - now.getTime() > RUN_BUDGET_MS) {
+          console.warn("Discount drip: time budget used, the rest waits for the next run");
+          break;
+        }
         try {
           // Check conversion (case-insensitive): has this address booked?
           if (await hasBooked(supabase, String(lead.email ?? ""))) {
@@ -197,8 +162,19 @@ serve(withBuild(async (req) => {
             continue;
           }
 
+          // Replied, booked a tour or opted out: the sequence is over. A read
+          // error throws, so the email is held and checked again next run.
+          const stop = (await hasEmailedUs(supabase, String(lead.email ?? ""), lead.created_at))
+            ? "replied"
+            : await findStopReason(ghl, lead);
+          if (stop) {
+            console.log(`Lead ${lead.id}: no follow-up email (${stop})`);
+            results.stopped++;
+            continue;
+          }
+
           // Send Email 3 (send-discount-email claims it atomically)
-          const outcome = await sendDripEmail(supabaseUrl, supabaseServiceKey, lead.id, 3);
+          const outcome = await sendFollowUp(supabaseUrl, supabaseServiceKey, lead.id);
           if (outcome.sent) {
             console.log(`Email 3 sent for lead ${lead.id}`);
             results.email3_sent++;
@@ -209,7 +185,7 @@ serve(withBuild(async (req) => {
             results.errors++;
           }
         } catch (leadError) {
-          console.error(`Error processing Email 3 for ${lead.email}:`, leadError);
+          console.error(`Error processing Email 3 for lead ${lead.id}:`, leadError);
           results.errors++;
         }
       }
@@ -217,7 +193,7 @@ serve(withBuild(async (req) => {
       console.log("No leads needing Email 3");
     }
 
-    console.log(`Discount drip complete. Email2: ${results.email2_sent}, Email3: ${results.email3_sent}, Converted: ${results.converted}, Errors: ${results.errors}`);
+    console.log(`Discount drip complete. Email3: ${results.email3_sent}, Stopped: ${results.stopped}, Converted: ${results.converted}, Errors: ${results.errors}`);
 
     return new Response(
       JSON.stringify({ success: true, ...results }),

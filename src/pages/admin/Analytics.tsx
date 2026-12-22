@@ -121,15 +121,13 @@ export default function Analytics() {
   // --- Conversion funnel ---
   const funnelData = useMemo(() => {
     const email1 = leads.filter((l) => l.email_1_sent_at).length;
-    const email2 = leads.filter((l) => l.email_2_sent_at).length;
     const email3 = leads.filter((l) => l.email_3_sent_at).length;
     const booked = convertedBookings.length;
 
     return [
       { step: "Lead Captured", value: totalLeads },
-      { step: "Email 1 Sent", value: email1 },
-      { step: "Email 2 Sent", value: email2 },
-      { step: "Email 3 Sent", value: email3 },
+      { step: "Kit Email Sent", value: email1 },
+      { step: "Follow-up Sent", value: email3 },
       { step: "Booked", value: booked },
     ];
   }, [leads, totalLeads, convertedBookings]);
@@ -369,10 +367,16 @@ export default function Analytics() {
                   pagedLeads.map((lead) => {
                     const isConverted = convertedEmailSet.has(lead.email.toLowerCase());
                     const linkedBooking = bookingByEmail.get(lead.email.toLowerCase());
-                    const emailsSent =
-                      (lead.email_1_sent_at ? 1 : 0) +
-                      (lead.email_2_sent_at ? 1 : 0) +
-                      (lead.email_3_sent_at ? 1 : 0);
+                    // Two emails since 2026-12-22; the second-note email is retired
+                    // and only shown for the older leads that got it.
+                    const emails = [
+                      { label: "Kit email", sentAt: lead.email_1_sent_at },
+                      ...(lead.email_2_sent_at
+                        ? [{ label: "Second email (retired)", sentAt: lead.email_2_sent_at }]
+                        : []),
+                      { label: "Follow-up email", sentAt: lead.email_3_sent_at },
+                    ];
+                    const emailsSent = emails.filter((e) => e.sentAt).length;
 
                     return (
                       <TableRow key={lead.id}>
@@ -409,14 +413,14 @@ export default function Analytics() {
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center justify-center gap-1">
-                            {[lead.email_1_sent_at, lead.email_2_sent_at, lead.email_3_sent_at].map(
-                              (sentAt, i) => (
+                            {emails.map(
+                              ({ label, sentAt }) => (
                                 <div
-                                  key={i}
+                                  key={label}
                                   title={
                                     sentAt
-                                      ? `Email ${i + 1}: ${format(new Date(sentAt), "MM/dd/yyyy h:mm a")}`
-                                      : `Email ${i + 1}: Not sent`
+                                      ? `${label}: ${format(new Date(sentAt), "MM/dd/yyyy h:mm a")}`
+                                      : `${label}: Not sent`
                                   }
                                 >
                                   {sentAt ? (
@@ -428,7 +432,7 @@ export default function Analytics() {
                               )
                             )}
                             <span className="ml-1 text-xs text-muted-foreground">
-                              {emailsSent}/3
+                              {emailsSent}/{emails.length}
                             </span>
                           </div>
                         </TableCell>

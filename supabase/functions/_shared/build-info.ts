@@ -5,7 +5,7 @@
 // work). scripts/check-deployed-builds.sh reads it. Bump BUILD_ID whenever a
 // batch of edge functions is redeployed.
 
-export const BUILD_ID = "2026-11-19-second-pass";
+export const BUILD_ID = "2026-12-22-plan50-four-touches";
 
 export const BUILD_HEADER = "x-oev-build";
 

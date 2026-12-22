@@ -58,7 +58,7 @@ describe("drip and kit email source guards", () => {
     const gate = drip.indexOf("if (!isWithinSendWindow(now))");
     expect(gate).toBeGreaterThan(-1);
     expect(gate).toBeLessThan(drip.indexOf('.from("popup_leads")'));
-    expect(gate).toBeLessThan(drip.indexOf("sendDripEmail(supabaseUrl"));
+    expect(gate).toBeLessThan(drip.indexOf("sendFollowUp(supabaseUrl"));
   });
 
   it("kit emails are sent as Orlando Event Venue, never the bare account", () => {
