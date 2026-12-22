@@ -3016,6 +3016,8 @@ export type Database = {
       }
       lease_hours_requests: {
         Row: {
+          cancel_request_note: string | null
+          cancel_requested_at: string | null
           contact_name: string
           contact_phone: string | null
           created_at: string
@@ -3030,6 +3032,8 @@ export type Database = {
           kind: string
           lease_id: string | null
           link_id: string | null
+          outside_calendars: string | null
+          portal_session_id: string | null
           reason: string | null
           released_blocks: NonNullable<Json>
           short_notice: boolean
@@ -3037,9 +3041,12 @@ export type Database = {
           start_time: string | null
           status: string
           tenant_id: string
+          withdrawn_at: string | null
         }
         ComputedFields: never
         Insert: {
+          cancel_request_note?: string | null
+          cancel_requested_at?: string | null
           contact_name: string
           contact_phone?: string | null
           created_at?: string
@@ -3054,6 +3061,8 @@ export type Database = {
           kind: string
           lease_id?: string | null
           link_id?: string | null
+          outside_calendars?: string | null
+          portal_session_id?: string | null
           reason?: string | null
           released_blocks?: NonNullable<Json>
           short_notice?: boolean
@@ -3061,8 +3070,11 @@ export type Database = {
           start_time?: string | null
           status?: string
           tenant_id: string
+          withdrawn_at?: string | null
         }
         Update: {
+          cancel_request_note?: string | null
+          cancel_requested_at?: string | null
           contact_name?: string
           contact_phone?: string | null
           created_at?: string
@@ -3077,6 +3089,8 @@ export type Database = {
           kind?: string
           lease_id?: string | null
           link_id?: string | null
+          outside_calendars?: string | null
+          portal_session_id?: string | null
           reason?: string | null
           released_blocks?: NonNullable<Json>
           short_notice?: boolean
@@ -3084,6 +3098,7 @@ export type Database = {
           start_time?: string | null
           status?: string
           tenant_id?: string
+          withdrawn_at?: string | null
         }
         Relationships: [
           {
@@ -3098,6 +3113,13 @@ export type Database = {
             columns: ["link_id"]
             isOneToOne: false
             referencedRelation: "lease_social_links"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lease_hours_requests_portal_session_id_fkey"
+            columns: ["portal_session_id"]
+            isOneToOne: false
+            referencedRelation: "lease_portal_sessions"
             referencedColumns: ["id"]
           },
           {
@@ -3147,6 +3169,100 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "lease_open_items_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "lease_tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lease_portal_codes: {
+        Row: {
+          attempts: number
+          code_hash: string
+          contact_id: string
+          created_at: string
+          expires_at: string
+          id: string
+          used_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          code_hash: string
+          contact_id: string
+          created_at?: string
+          expires_at: string
+          id?: string
+          used_at?: string | null
+        }
+        Update: {
+          attempts?: number
+          code_hash?: string
+          contact_id?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          used_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lease_portal_codes_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "lease_contacts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lease_portal_sessions: {
+        Row: {
+          contact_id: string | null
+          created_at: string
+          created_by: string | null
+          expires_at: string
+          id: string
+          last_seen_at: string | null
+          preview: boolean
+          revoked_at: string | null
+          tenant_id: string
+          token_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          contact_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          expires_at: string
+          id?: string
+          last_seen_at?: string | null
+          preview?: boolean
+          revoked_at?: string | null
+          tenant_id: string
+          token_hash: string
+        }
+        Update: {
+          contact_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string
+          id?: string
+          last_seen_at?: string | null
+          preview?: boolean
+          revoked_at?: string | null
+          tenant_id?: string
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lease_portal_sessions_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "lease_contacts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lease_portal_sessions_tenant_id_fkey"
             columns: ["tenant_id"]
             isOneToOne: false
             referencedRelation: "lease_tenants"
@@ -3243,6 +3359,8 @@ export type Database = {
       }
       lease_social_requests: {
         Row: {
+          cancel_request_note: string | null
+          cancel_requested_at: string | null
           contact_name: string
           contact_phone: string | null
           created_at: string
@@ -3259,13 +3377,18 @@ export type Database = {
           lease_id: string | null
           link_id: string | null
           notes: string | null
+          outside_calendars: string | null
+          portal_session_id: string | null
           short_notice: boolean
           start_time: string
           status: string
           tenant_id: string
+          withdrawn_at: string | null
         }
         ComputedFields: never
         Insert: {
+          cancel_request_note?: string | null
+          cancel_requested_at?: string | null
           contact_name: string
           contact_phone?: string | null
           created_at?: string
@@ -3282,12 +3405,17 @@ export type Database = {
           lease_id?: string | null
           link_id?: string | null
           notes?: string | null
+          outside_calendars?: string | null
+          portal_session_id?: string | null
           short_notice?: boolean
           start_time: string
           status?: string
           tenant_id: string
+          withdrawn_at?: string | null
         }
         Update: {
+          cancel_request_note?: string | null
+          cancel_requested_at?: string | null
           contact_name?: string
           contact_phone?: string | null
           created_at?: string
@@ -3304,10 +3432,13 @@ export type Database = {
           lease_id?: string | null
           link_id?: string | null
           notes?: string | null
+          outside_calendars?: string | null
+          portal_session_id?: string | null
           short_notice?: boolean
           start_time?: string
           status?: string
           tenant_id?: string
+          withdrawn_at?: string | null
         }
         Relationships: [
           {
@@ -3322,6 +3453,13 @@ export type Database = {
             columns: ["link_id"]
             isOneToOne: false
             referencedRelation: "lease_social_links"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lease_social_requests_portal_session_id_fkey"
+            columns: ["portal_session_id"]
+            isOneToOne: false
+            referencedRelation: "lease_portal_sessions"
             referencedColumns: ["id"]
           },
           {
@@ -5668,6 +5806,30 @@ export type Database = {
         }
         Returns: Json
       }
+      _lease_portal_code_hash: {
+        Args: { p_code: string; p_contact: string }
+        Returns: string
+      }
+      _lease_portal_contact: {
+        Args: { p_email: string }
+        Returns: {
+          created_at: string
+          email: string | null
+          id: string
+          name: string
+          notes: string | null
+          phone: string | null
+          receives_invoices: boolean
+          role: string | null
+          tenant_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "lease_contacts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       _lease_regular_blocks: {
         Args: { p_from: string; p_tenant: string; p_to: string }
         Returns: {
@@ -5694,6 +5856,16 @@ export type Database = {
       }
       _lease_regular_hours: {
         Args: { p_from: string; p_tenant: string; p_to: string }
+        Returns: Json
+      }
+      _lease_request_for: {
+        Args: {
+          p_action: string
+          p_input?: Json
+          p_link_id: string
+          p_link_tenant: string
+          p_tenant?: string
+        }
         Returns: Json
       }
       _lease_social_day_conflict: {
@@ -6826,6 +6998,26 @@ export type Database = {
       }
       is_active_staff: { Args: { _user_id: string }; Returns: boolean }
       is_admin_or_staff: { Args: { _user_id: string }; Returns: boolean }
+      lease_portal: {
+        Args: { p_action: string; p_input?: Json; p_session_hash: string }
+        Returns: Json
+      }
+      lease_portal_issue_code: {
+        Args: { p_code: string; p_email: string }
+        Returns: Json
+      }
+      lease_portal_preview: {
+        Args: { p_session_hash: string; p_tenant: string }
+        Returns: string
+      }
+      lease_portal_sign_out_tenant: {
+        Args: { p_tenant: string }
+        Returns: number
+      }
+      lease_portal_verify: {
+        Args: { p_code: string; p_email: string; p_session_hash: string }
+        Returns: Json
+      }
       lease_request: {
         Args: {
           p_action: string
@@ -6868,6 +7060,10 @@ export type Database = {
           p_stack?: string
           p_user_agent?: string
         }
+        Returns: undefined
+      }
+      mark_lease_request_outside: {
+        Args: { p_id: string; p_kind: string; p_state: string }
         Returns: undefined
       }
       next_monthly_send: {
