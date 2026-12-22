@@ -3025,6 +3025,8 @@ export type Database = {
           decided_by: string | null
           decision_email_sent_at: string | null
           decision_note: string | null
+          edited_at: string | null
+          edited_by: string | null
           end_date: string
           end_time: string | null
           ends_next_day: boolean
@@ -3054,6 +3056,8 @@ export type Database = {
           decided_by?: string | null
           decision_email_sent_at?: string | null
           decision_note?: string | null
+          edited_at?: string | null
+          edited_by?: string | null
           end_date: string
           end_time?: string | null
           ends_next_day?: boolean
@@ -3082,6 +3086,8 @@ export type Database = {
           decided_by?: string | null
           decision_email_sent_at?: string | null
           decision_note?: string | null
+          edited_at?: string | null
+          edited_by?: string | null
           end_date?: string
           end_time?: string | null
           ends_next_day?: boolean
@@ -3270,6 +3276,31 @@ export type Database = {
           },
         ]
       }
+      lease_request_copy: {
+        Row: {
+          key: string
+          lang: string
+          updated_at: string
+          updated_by: string | null
+          value: string
+        }
+        ComputedFields: never
+        Insert: {
+          key: string
+          lang: string
+          updated_at?: string
+          updated_by?: string | null
+          value: string
+        }
+        Update: {
+          key?: string
+          lang?: string
+          updated_at?: string
+          updated_by?: string | null
+          value?: string
+        }
+        Relationships: []
+      }
       lease_signers: {
         Row: {
           created_at: string
@@ -3368,6 +3399,8 @@ export type Database = {
           decided_by: string | null
           decision_email_sent_at: string | null
           decision_note: string | null
+          edited_at: string | null
+          edited_by: string | null
           end_time: string
           ends_next_day: boolean
           event_date: string
@@ -3396,6 +3429,8 @@ export type Database = {
           decided_by?: string | null
           decision_email_sent_at?: string | null
           decision_note?: string | null
+          edited_at?: string | null
+          edited_by?: string | null
           end_time: string
           ends_next_day?: boolean
           event_date: string
@@ -3423,6 +3458,8 @@ export type Database = {
           decided_by?: string | null
           decision_email_sent_at?: string | null
           decision_note?: string | null
+          edited_at?: string | null
+          edited_by?: string | null
           end_time?: string
           ends_next_day?: boolean
           event_date?: string
@@ -6201,6 +6238,10 @@ export type Database = {
           reservation_number: string
         }[]
       }
+      admin_edit_lease_request: {
+        Args: { p_id: string; p_input: Json; p_kind: string }
+        Returns: Json
+      }
       admin_mark_staff_hours_reviewed: {
         Args: { p_note?: string; p_review_id: string }
         Returns: Json
@@ -7181,6 +7222,7 @@ export type Database = {
         Args: { p_tenant: string; p_token_hash: string }
         Returns: string
       }
+      save_lease_request_copy: { Args: { p_changes: Json }; Returns: number }
       set_recurring_day_of_month: {
         Args: { p_day: number; p_invoice_id: string }
         Returns: string
