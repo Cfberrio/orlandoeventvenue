@@ -17,7 +17,6 @@ import {
   applyLeaseCopy,
   defaultCopy,
   fetchLeaseCopy,
-  type CopyRow,
 } from "@/lib/leaseRequestCopy";
 
 // Leases page: OEV edits the words lessees see on the request link and the
@@ -64,42 +63,33 @@ export default function LeaseCopyCard() {
   });
 
   const save = async () => {
-    const upserts: CopyRow[] = [];
-    const deletes: { key: string; lang: Lang }[] = [];
-    for (const [k, raw] of changed) {
+    // Equal to the default (or empty) = no row, so Reset really goes back.
+    const changes = changed.map(([k, raw]) => {
       const [key, lang] = k.split("|") as [string, Lang];
       const v = raw.trim();
-      if (!v || v === defaultCopy(key, lang)) deletes.push({ key, lang });
-      else upserts.push({ key, lang, value: v });
-    }
-    setSaving(true);
-    if (upserts.length) {
-      const { error } = await db
-        .from("lease_request_copy")
-        .upsert(upserts, { onConflict: "key,lang" });
-      if (error) {
-        setSaving(false);
-        toast({ title: "Could not save", description: error.message, variant: "destructive" });
-        return;
-      }
-    }
-    for (const d of deletes) {
-      const { error } = await db.from("lease_request_copy").delete().eq("key", d.key).eq("lang", d.lang);
-      if (error) {
-        setSaving(false);
-        toast({ title: "Could not reset a text", description: error.message, variant: "destructive" });
-        await queryClient.invalidateQueries({ queryKey: LEASE_COPY_QUERY_KEY });
-        return;
-      }
-    }
-    const fresh = await queryClient.fetchQuery({ queryKey: LEASE_COPY_QUERY_KEY, queryFn: fetchLeaseCopy });
-    applyLeaseCopy(fresh);
-    setSaving(false);
-    setOpen(false);
-    toast({
-      title: `Saved ${changed.length} text${changed.length === 1 ? "" : "s"}`,
-      description: "Lessees see it the next time they open the page.",
+      return { key, lang, value: !v || v === defaultCopy(key, lang) ? null : v };
     });
+    setSaving(true);
+    try {
+      // One call, one transaction: all of these texts are saved or none is.
+      const { error } = await db.rpc("save_lease_request_copy", { p_changes: changes });
+      if (error) {
+        toast({ title: "Nothing was saved", description: error.message, variant: "destructive" });
+        return;
+      }
+      setOpen(false);
+      toast({
+        title: `Saved ${changes.length} text${changes.length === 1 ? "" : "s"}`,
+        description: "Lessees see it the next time they open the page.",
+      });
+      try {
+        applyLeaseCopy(await queryClient.fetchQuery({ queryKey: LEASE_COPY_QUERY_KEY, queryFn: fetchLeaseCopy }));
+      } catch {
+        await queryClient.invalidateQueries({ queryKey: LEASE_COPY_QUERY_KEY });
+      }
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (

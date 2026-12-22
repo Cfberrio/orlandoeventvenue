@@ -53,11 +53,17 @@ BEGIN
     RETURN jsonb_build_object('ok', false, 'state', 'bad_request');
   END IF;
 
-  -- The tenant never changes, so it can be read before the lock.
+  -- Row first, then the tenant lock: the same order as
+  -- decide_lease_hours_request / decide_lease_social_request, so an Edit and an
+  -- Approve on the same request wait for each other instead of deadlocking.
   IF p_kind = 'social' THEN
-    SELECT tenant_id INTO v_tenant FROM public.lease_social_requests WHERE id = p_id;
+    SELECT tenant_id, 'social', status, (created_at AT TIME ZONE 'America/New_York')::date
+      INTO v_tenant, v_kind, v_status, v_created
+      FROM public.lease_social_requests WHERE id = p_id FOR UPDATE;
   ELSE
-    SELECT tenant_id INTO v_tenant FROM public.lease_hours_requests WHERE id = p_id;
+    SELECT tenant_id, kind, status, (created_at AT TIME ZONE 'America/New_York')::date
+      INTO v_tenant, v_kind, v_status, v_created
+      FROM public.lease_hours_requests WHERE id = p_id FOR UPDATE;
   END IF;
   IF v_tenant IS NULL THEN
     RETURN jsonb_build_object('ok', false, 'state', 'refused', 'reason', jsonb_build_object('code', 'not_found'));
@@ -67,15 +73,6 @@ BEGIN
   -- lessee can pass the overlap check while this edit runs.
   PERFORM pg_advisory_xact_lock(hashtext('lease_social_tenant:' || v_tenant::text));
 
-  IF p_kind = 'social' THEN
-    SELECT 'social', status, (created_at AT TIME ZONE 'America/New_York')::date
-      INTO v_kind, v_status, v_created
-      FROM public.lease_social_requests WHERE id = p_id FOR UPDATE;
-  ELSE
-    SELECT kind, status, (created_at AT TIME ZONE 'America/New_York')::date
-      INTO v_kind, v_status, v_created
-      FROM public.lease_hours_requests WHERE id = p_id FOR UPDATE;
-  END IF;
   IF v_status IS DISTINCT FROM 'pending' THEN
     RETURN jsonb_build_object('ok', false, 'state', 'refused', 'reason', jsonb_build_object('code', 'not_pending'));
   END IF;
@@ -192,3 +189,36 @@ DROP TRIGGER IF EXISTS lease_request_copy_stamp ON public.lease_request_copy;
 CREATE TRIGGER lease_request_copy_stamp
   BEFORE INSERT OR UPDATE ON public.lease_request_copy
   FOR EACH ROW EXECUTE FUNCTION public._lease_request_copy_stamp();
+
+-- One Save on the Leases page = one transaction: every changed text is saved or
+-- none is. p_changes: [{key, lang, value}]; value NULL or '' = back to default.
+CREATE OR REPLACE FUNCTION public.save_lease_request_copy(p_changes jsonb)
+RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public' AS $$
+DECLARE
+  v_c jsonb;
+  v_value text;
+  v_n integer := 0;
+BEGIN
+  IF NOT public.has_role(auth.uid(), 'admin') THEN
+    RAISE EXCEPTION 'Only an admin can edit the lessee page text';
+  END IF;
+  IF jsonb_typeof(p_changes) IS DISTINCT FROM 'array' OR jsonb_array_length(p_changes) > 200 THEN
+    RAISE EXCEPTION 'bad changes';
+  END IF;
+  FOR v_c IN SELECT * FROM jsonb_array_elements(p_changes) LOOP
+    v_value := NULLIF(btrim(COALESCE(v_c->>'value', '')), '');
+    IF v_value IS NULL THEN
+      DELETE FROM public.lease_request_copy WHERE key = v_c->>'key' AND lang = v_c->>'lang';
+    ELSE
+      INSERT INTO public.lease_request_copy (key, lang, value)
+      VALUES (v_c->>'key', v_c->>'lang', v_value)
+      ON CONFLICT (key, lang) DO UPDATE SET value = EXCLUDED.value;
+    END IF;
+    v_n := v_n + 1;
+  END LOOP;
+  RETURN v_n;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.save_lease_request_copy(jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.save_lease_request_copy(jsonb) TO authenticated;
