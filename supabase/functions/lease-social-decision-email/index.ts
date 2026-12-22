@@ -99,7 +99,7 @@ serve(async (req) => {
   });
   try {
     await client.send({
-      from: gmailUser,
+      from: `"Orlando Event Venue" <${gmailUser}>`,
       to: recipients.map((c) => c.email as string),
       subject: email.subject,
       content: email.text,

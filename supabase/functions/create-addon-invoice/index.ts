@@ -859,7 +859,7 @@ serve(withBuild(async (req: Request) => {
         ));
 
         await client.send({
-          from: gmailUser,
+          from: `"Orlando Event Venue" <${gmailUser}>`,
           to: customer_email,
           subject: `Additional Services Invoice: ${reservation_number} | Orlando Event Venue`,
           content: `You have a new invoice of ${totalFormatted} for additional services. Pay here: ${session.url}`,

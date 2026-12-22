@@ -288,7 +288,7 @@ serve(withBuild(async (req) => {
     const emailHTML = sanitizeForSmtp(generateEmailHTML(booking as BalanceEmailData, pdfBase64 !== null));
 
     await client.send({
-      from: gmailUser,
+      from: `"Orlando Event Venue" <${gmailUser}>`,
       to: booking.email,
       // Keep the subject pure ASCII. A non-ASCII char (e.g. an em-dash) forces denomailer
       // 1.6.0 to RFC2047-encode the subject, and it then QP-wraps the encoded word across

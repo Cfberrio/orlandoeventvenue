@@ -354,7 +354,7 @@ serve(withBuild(async (req) => {
         const emailHTML = sanitizeForSmtp(generateCancellationEmailHTML(booking as BookingData));
 
         await client.send({
-          from: gmailUser,
+          from: `"Orlando Event Venue" <${gmailUser}>`,
           to: booking.email,
           subject: `Booking Cancelled - ${booking.reservation_number} | Orlando Event Venue`,
           content: "Your booking has been cancelled.",

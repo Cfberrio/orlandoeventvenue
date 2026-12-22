@@ -353,7 +353,7 @@ serve(withBuild(async (req: Request) => {
         const ccEmails = normalizeInvoiceCc(invoice.cc_emails, customer_email);
 
         await client.send({
-          from: gmailUser,
+          from: `"Orlando Event Venue" <${gmailUser}>`,
           to: customer_email,
           ...(ccEmails.length > 0 ? { cc: ccEmails } : {}),
           subject: `Invoice ${invoice.invoice_number}: ${subjectTotal} | Orlando Event Venue`,

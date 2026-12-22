@@ -125,7 +125,7 @@ async function sendMail(mail: Mail): Promise<void> {
       ? { mimeContent: [{ mimeType: 'text/plain; charset="utf-8"', content: toBase64Body(mail.plain), transferEncoding: "base64" as const }] }
       : { content: mail.text, html: sanitizeForSmtp(mail.html) };
     await Promise.race([
-      client.send({ from: username, to: mail.to, subject: mail.subject, ...content }),
+      client.send({ from: `"Orlando Event Venue" <${username}>`, to: mail.to, subject: mail.subject, ...content }),
       new Promise((_, reject) => {
         timer = setTimeout(() => reject(new SmtpTimeout("SMTP timed out")), SMTP_TIMEOUT_MS);
       }),

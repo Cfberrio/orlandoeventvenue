@@ -199,7 +199,7 @@ serve(async (req) => {
     const emailHTML = sanitizeForSmtp(generateE01HTML(booking as ExternalBookingRow));
 
     await client.send({
-      from: gmailUser,
+      from: `"Orlando Event Venue" <${gmailUser}>`,
       to: booking.email,
       subject: "Your Orlando Event Venue Booking Is Confirmed",
       content: `Your booking is confirmed. Payment goes through the platform you booked with, so you don't owe us anything. Open your Event Page: https://orlandoeventvenue.org/accesscode (reservation number ${booking.reservation_number ?? ""}).`,

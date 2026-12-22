@@ -389,7 +389,7 @@ async function sendAddonReceiptEmail(
       connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: gmailUser, password: gmailPassword } },
     });
     await client.send({
-      from: gmailUser,
+      from: `"Orlando Event Venue" <${gmailUser}>`,
       to,
       subject: addonReceiptSubject(reservationNumber),
       content: `Thank you for your payment of ${amt} for additional services on reservation ${reservationNumber}. These services are paid in full.`,
@@ -624,7 +624,7 @@ async function sendStandaloneInvoicePaidEmails(inv0: InvoiceRow, invoiceId: stri
 
       step = "customer receipt";
       await smtpClient.send({
-        from: gmailUser,
+        from: `"Orlando Event Venue" <${gmailUser}>`,
         to: inv.customer_email,
         subject: `Payment Confirmation: ${inv.invoice_number} | Orlando Event Venue`,
         content: `Thank you for your payment of ${amtFormatted} for "${inv.title}". Invoice ${inv.invoice_number} is now paid.`,

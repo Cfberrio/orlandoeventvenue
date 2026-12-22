@@ -331,7 +331,7 @@ serve(withBuild(async (req) => {
     const emailHTML = sanitizeForSmtp(generateEmailHTML(booking as BookingEmailData, pdfBase64 !== null));
 
     await client.send({
-      from: gmailUser,
+      from: `"Orlando Event Venue" <${gmailUser}>`,
       to: booking.email,
       subject: `We Received Your ${firstPaymentLabel(booking)}`,
       content: `We received your ${firstPaymentLabel(booking).toLowerCase()}, and your date is held. Our team will review the details and confirm your booking within 24 hours. Open your Event Page: https://orlandoeventvenue.org/accesscode (reservation number ${reservationNumber}).`,

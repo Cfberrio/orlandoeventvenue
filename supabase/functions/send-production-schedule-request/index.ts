@@ -253,7 +253,7 @@ async function processBooking(
   // after a delivered send must not lead to a second email.
   try {
     await client.send({
-      from: gmailUser,
+      from: `"Orlando Event Venue" <${gmailUser}>`,
       to: booking.email,
       subject,
       content: "Please view this email in an HTML-compatible email client.",

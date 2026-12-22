@@ -517,7 +517,7 @@ serve(withBuild(async (req) => {
           });
 
           await smtpClient.send({
-            from: gmailUser,
+            from: `"Orlando Event Venue" <${gmailUser}>`,
             to: booking.email,
             subject: `Your Remaining Payment Is Due`,
             content: `Your ${splitLabel("balance", booking).toLowerCase()} is due. Amount: ${balanceTotalFormatted}. Due: ${due.dueNow ? "Now" : formatLongDate(due.dueDate)}. Pay here: ${paymentUrl}`,

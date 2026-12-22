@@ -307,7 +307,7 @@ serve(withBuild(async (req) => {
       ));
 
       await client.send({
-        from: gmailUser,
+        from: `"Orlando Event Venue" <${gmailUser}>`,
         to: booking.email,
         subject: SUBJECT,
         content: "Please view this email in an HTML-compatible email client.",

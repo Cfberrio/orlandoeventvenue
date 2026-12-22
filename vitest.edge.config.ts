@@ -64,6 +64,7 @@ export default defineConfig({
       "supabase/functions/_tests/lease-deposit-extra-hours.test.ts",
       "supabase/functions/_tests/reschedule-lease-release.test.ts",
       "supabase/functions/_tests/plan50-send-window.test.ts",
+      "supabase/functions/_tests/guest-email-sender.test.ts",
     ],
   },
 });
