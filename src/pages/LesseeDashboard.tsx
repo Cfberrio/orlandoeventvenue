@@ -26,6 +26,7 @@ import {
   type ReasonCode,
   type RequestKind,
 } from "@/lib/leaseRequest";
+import { useLeaseCopy } from "@/lib/leaseRequestCopy";
 import {
   L,
   LESSEE_CODE_LENGTH,
@@ -636,6 +637,8 @@ export default function LesseeDashboard() {
   const [asking, setAsking] = useState<PortalRequest | null>(null);
   const [askNote, setAskNote] = useState("");
   const [acting, setActing] = useState<string | null>(null);
+  // OEV's edited wording (Admin -> Leases -> Lessee page text).
+  const copyReady = useLeaseCopy();
 
   const setLang = (l: Lang) => {
     setLangState(l);
@@ -734,7 +737,7 @@ export default function LesseeDashboard() {
         {session.preview && (
           <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{L.preview[lang]}</div>
         )}
-        {!dash ? (
+        {!dash || !copyReady ? (
           loadError ? (
             <Card className="p-6 space-y-3">
               <p>{loadError}</p>

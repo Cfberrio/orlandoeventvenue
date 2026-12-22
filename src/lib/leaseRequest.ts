@@ -235,6 +235,10 @@ export function reasonText(r: ReasonCode | null | undefined, lang: Lang): string
       return es
         ? `No tienen horario regular el ${d(r.date)}. Elijan "Horas extra".`
         : `You have no regular hours on ${d(r.date)}. Choose "Extra hours" instead.`;
+    case "not_pending":
+      return es ? "Esa solicitud ya no está pendiente." : "That request is no longer waiting for approval.";
+    case "not_found":
+      return es ? "No encontramos esa solicitud." : "That request was not found.";
     case "missing_name":
       return es ? "Escriban su nombre (y el nombre del evento si es un social)." : "Add your name (and the event name for a social).";
     default:

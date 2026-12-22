@@ -5,11 +5,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { AlertTriangle, Check, Loader2, Plus, X } from "lucide-react";
+import { AlertTriangle, Check, Loader2, Pencil, Plus, X } from "lucide-react";
 import { formatSocialDate, formatSocialTime } from "@/lib/leaseSocial";
 import type { ChargePrefill } from "@/components/admin/leases/HoursRequestsSection";
 import { isWeekendSocial } from "@/lib/leases";
 import { LesseeBadges, LesseeRequestExtras } from "./LesseeRequestExtras";
+import EditLeaseRequestDialog, { type EditableRequest } from "./EditLeaseRequestDialog";
 
 // Socials of a lease tenant (ClickUp 1dfqjx70rt4), inside the Requests tab.
 // Requests arrive through the lessee request link (Leases page). A pending request is on
@@ -39,6 +40,7 @@ interface SocialRow {
   cancel_requested_at?: string | null;
   cancel_request_note?: string | null;
   outside_calendars?: "done" | "undone" | null;
+  edited_at?: string | null;
 }
 
 // The generated tables do not know these yet; same pattern as leaseTable().
@@ -62,6 +64,7 @@ export default function SocialsTab({
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
+  const [editing, setEditing] = useState<EditableRequest | null>(null);
 
   const key = ["lease-socials", tenantId];
   const { data, isLoading } = useQuery({
@@ -155,6 +158,7 @@ export default function SocialsTab({
 
   return (
     <div className="space-y-4">
+      <EditLeaseRequestDialog request={editing} onClose={() => setEditing(null)} onSaved={reload} />
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Upcoming socials ({upcoming.length})</CardTitle>
@@ -186,6 +190,7 @@ export default function SocialsTab({
                     {r.contact_phone ? ` · ${r.contact_phone}` : ""}
                     {r.expected_guests ? ` · ${r.expected_guests} guests` : ""}
                     {` · requested ${new Date(r.created_at).toLocaleDateString("en-US")}`}
+                    {r.edited_at ? ` · edited by OEV ${new Date(r.edited_at).toLocaleDateString("en-US")}` : ""}
                   </div>
                   {r.notes && <div className="whitespace-pre-wrap">{r.notes}</div>}
                   {r.status === "pending" && (
@@ -215,6 +220,29 @@ export default function SocialsTab({
                         </Button>
                         <Button size="sm" variant="outline" onClick={() => decide(r, "declined")} disabled={busy === r.id}>
                           <X className="h-4 w-4 mr-1" /> Decline
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy === r.id}
+                          onClick={() =>
+                            setEditing({
+                              table: "social",
+                              id: r.id,
+                              kind: "social",
+                              date: r.event_date,
+                              end_date: r.event_date,
+                              start: r.start_time,
+                              end: r.end_time,
+                              event_name: r.event_name,
+                              guests: r.expected_guests,
+                              notes: r.notes,
+                              contact_name: r.contact_name,
+                              contact_phone: r.contact_phone,
+                            })
+                          }
+                        >
+                          <Pencil className="h-4 w-4 mr-1" /> Edit
                         </Button>
                       </>
                     )}

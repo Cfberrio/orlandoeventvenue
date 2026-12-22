@@ -25,6 +25,7 @@ import {
   type ReasonCode,
   type RequestKind,
 } from "@/lib/leaseRequest";
+import { useLeaseCopy } from "@/lib/leaseRequestCopy";
 
 // Lessee request link: orlandoeventvenue.org/requests/<token> (one link for
 // every lessee) and the older /social/<token> (one tenant). ClickUp 1dfqjx70y2r
@@ -100,6 +101,8 @@ export default function LeaseRequest() {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // OEV's edited wording (Admin -> Leases -> Lessee page text).
+  const copyReady = useLeaseCopy();
 
   const setLang = (l: Lang) => {
     setLangState(l);
@@ -241,7 +244,7 @@ export default function LeaseRequest() {
           </div>
         </div>
 
-        {loading ? (
+        {loading || !copyReady ? (
           <div className="flex items-center gap-2 text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" /> {T.loading[lang]}
           </div>

@@ -21,6 +21,7 @@ import RecordDialog from "@/components/admin/leases/RecordDialog";
 import { TENANT_FIELDS } from "@/components/admin/leases/leaseFields";
 import SignedBadge from "@/components/admin/leases/SignedBadge";
 import RequestLinkCard from "@/components/admin/leases/RequestLinkCard";
+import LeaseCopyCard from "@/components/admin/leases/LeaseCopyCard";
 
 /**
  * Leases (ClickUp 1dfqjx6yp68): every recurring tenant at a glance. Contract
@@ -57,6 +58,7 @@ export default function Leases() {
       </div>
 
       <RequestLinkCard />
+      <LeaseCopyCard />
 
       {isLoading && (
         <div className="flex items-center gap-2 text-muted-foreground">

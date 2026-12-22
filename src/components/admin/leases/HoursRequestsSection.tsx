@@ -5,9 +5,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { AlertTriangle, Check, Loader2, Plus, X } from "lucide-react";
+import { AlertTriangle, Check, Loader2, Pencil, Plus, X } from "lucide-react";
 import { KIND_TEXT, requestWhen, timeLabel, type HoursKind } from "@/lib/leaseRequest";
 import { LesseeBadges, LesseeRequestExtras } from "./LesseeRequestExtras";
+import EditLeaseRequestDialog, { type EditableRequest } from "./EditLeaseRequestDialog";
 
 // Holiday / special hours requests of one lessee (ClickUp 1dfqjx70y2r).
 // Pending = no calendar change. Approve: closed frees their regular hours,
@@ -39,6 +40,7 @@ export interface HoursRequestRow {
   cancel_requested_at?: string | null;
   cancel_request_note?: string | null;
   outside_calendars?: "done" | "undone" | null;
+  edited_at?: string | null;
 }
 
 export interface ChargePrefill {
@@ -82,6 +84,7 @@ export default function HoursRequestsSection({
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
+  const [editing, setEditing] = useState<EditableRequest | null>(null);
 
   const key = ["lease-hours-requests", tenantId];
   const { data: requests = [], isLoading } = useQuery({
@@ -170,6 +173,7 @@ export default function HoursRequestsSection({
 
   return (
     <div className="space-y-4">
+      <EditLeaseRequestDialog request={editing} onClose={() => setEditing(null)} onSaved={reload} />
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base">Holiday and special hours ({upcoming.length})</CardTitle>
@@ -199,6 +203,7 @@ export default function HoursRequestsSection({
                     {r.contact_name}
                     {r.contact_phone ? ` · ${r.contact_phone}` : ""}
                     {` · sent ${new Date(r.created_at).toLocaleDateString("en-US")}`}
+                    {r.edited_at ? ` · edited by OEV ${new Date(r.edited_at).toLocaleDateString("en-US")}` : ""}
                   </div>
                   {r.reason && <div className="whitespace-pre-wrap">{r.reason}</div>}
                   {r.status === "pending" && <div className="text-muted-foreground">{APPROVE_EFFECT[r.kind]}</div>}
@@ -227,6 +232,27 @@ export default function HoursRequestsSection({
                         </Button>
                         <Button size="sm" variant="outline" onClick={() => decide(r, "declined")} disabled={busy === r.id}>
                           <X className="h-4 w-4 mr-1" /> Decline
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy === r.id}
+                          onClick={() =>
+                            setEditing({
+                              table: "hours",
+                              id: r.id,
+                              kind: r.kind,
+                              date: r.start_date,
+                              end_date: r.end_date,
+                              start: r.start_time,
+                              end: r.end_time,
+                              notes: r.reason,
+                              contact_name: r.contact_name,
+                              contact_phone: r.contact_phone,
+                            })
+                          }
+                        >
+                          <Pencil className="h-4 w-4 mr-1" /> Edit
                         </Button>
                       </>
                     )}
