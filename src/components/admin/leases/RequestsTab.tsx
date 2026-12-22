@@ -8,6 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import HoursRequestsSection, { type ChargePrefill } from "@/components/admin/leases/HoursRequestsSection";
 import SocialsTab from "@/components/admin/leases/SocialsTab";
+import LesseeAccessCard from "@/components/admin/leases/LesseeAccessCard";
 import type { LeaseTenant } from "@/lib/leases";
 
 // Requests tab of a lessee (ClickUp 1dfqjx70y2r + 1dfqjx70rt4): holiday /
@@ -78,7 +79,7 @@ export default function RequestsTab({
       <Card>
         <CardContent className="pt-5 space-y-3 text-sm">
           <p className="text-muted-foreground">
-            Requests come through the lessee request link on the Leases page. A pending request changes nothing on any
+            Requests come through the OEV Lessee Dashboard (below) or the lessee request link on the Leases page. A pending request changes nothing on any
             calendar. Approve or decline here; the lessee gets an email either way. Google Calendar (staff, GHL) and
             Peerspace still get updated by hand after an approval.
           </p>
@@ -104,6 +105,7 @@ export default function RequestsTab({
         </CardContent>
       </Card>
 
+      <LesseeAccessCard tenantId={tenant.id} />
       <HoursRequestsSection tenantId={tenant.id} onAddCharge={onAddCharge} />
       <SocialsTab tenantId={tenant.id} onAddCharge={onAddCharge} />
     </div>

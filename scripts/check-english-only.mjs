@@ -42,6 +42,10 @@ const ALLOWLIST = {
   "src/lib/leaseRequest.ts": "bilingual copy of the lessee request page (task 1dfqjx70rt4)",
   "supabase/functions/_shared/lease-request.ts": "bilingual lessee decision email (task 1dfqjx70y2r)",
   "supabase/functions/_tests/lease-request.test.ts": "asserts the Spanish half of the lessee emails",
+  "src/lib/lesseePortal.ts": "bilingual copy of the OEV Lessee Dashboard (task 1dfqjx71c82)",
+  "src/lib/lesseePortal.test.ts": "asserts the Spanish lessee dashboard copy",
+  "supabase/functions/_shared/lessee-portal.ts": "bilingual lessee login code email (task 1dfqjx71c82)",
+  "supabase/functions/_tests/lessee-portal.test.ts": "asserts the Spanish half of the lessee code email",
 };
 
 const WORDS = [

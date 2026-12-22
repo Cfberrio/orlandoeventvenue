@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { AlertTriangle, Check, Loader2, Plus, X } from "lucide-react";
 import { KIND_TEXT, requestWhen, timeLabel, type HoursKind } from "@/lib/leaseRequest";
+import { LesseeBadges, LesseeRequestExtras } from "./LesseeRequestExtras";
 
 // Holiday / special hours requests of one lessee (ClickUp 1dfqjx70y2r).
 // Pending = no calendar change. Approve: closed frees their regular hours,
@@ -33,6 +34,11 @@ export interface HoursRequestRow {
   decided_at: string | null;
   decision_note: string | null;
   decision_email_sent_at: string | null;
+  portal_session_id?: string | null;
+  withdrawn_at?: string | null;
+  cancel_requested_at?: string | null;
+  cancel_request_note?: string | null;
+  outside_calendars?: "done" | "undone" | null;
 }
 
 export interface ChargePrefill {
@@ -123,7 +129,7 @@ export default function HoursRequestsSection({
     const calendarNote =
       decision === "declined"
         ? ""
-        : " Update the staff Google Calendar (GHL follows it) and Peerspace by hand for these dates.";
+        : " Then do the by-hand step shown on the request (Peerspace + Google Calendar).";
     if (mailError || !sent?.ok) {
       toast({
         title: `${verb}d, but the email did not go out`,
@@ -185,7 +191,8 @@ export default function HoursRequestsSection({
                           <AlertTriangle className="h-3 w-3" /> Short notice
                         </Badge>
                       )}
-                      <Badge variant={STATUS_VARIANT[r.status]}>{r.status}</Badge>
+                      <LesseeBadges row={r} />
+                      <Badge variant={STATUS_VARIANT[r.status]}>{r.withdrawn_at ? "withdrawn" : r.status}</Badge>
                     </span>
                   </div>
                   <div className="text-muted-foreground">
@@ -202,7 +209,8 @@ export default function HoursRequestsSection({
                         : "They had no regular hours left on the calendar for these dates."}
                     </div>
                   )}
-                  {r.status !== "pending" && (
+                  <LesseeRequestExtras kind={r.kind} id={r.id} row={r} onChanged={reload} />
+                  {r.status !== "pending" && !r.withdrawn_at && (
                     <div className="text-muted-foreground">
                       {r.decision_email_sent_at
                         ? `Lessee emailed ${new Date(r.decision_email_sent_at).toLocaleString("en-US")}`
@@ -243,7 +251,7 @@ export default function HoursRequestsSection({
                         <Plus className="h-4 w-4 mr-1" /> Add extra charge
                       </Button>
                     )}
-                    {r.status !== "pending" && (
+                    {r.status !== "pending" && !r.withdrawn_at && (
                       <Button size="sm" variant="outline" onClick={() => resendEmail(r)} disabled={busy === r.id}>
                         {r.decision_email_sent_at ? "Send email again" : "Resend email"}
                       </Button>
@@ -268,7 +276,7 @@ export default function HoursRequestsSection({
                   <span>
                     {KIND_TEXT[r.kind].en.title} · {requestWhen(r)}
                   </span>
-                  <Badge variant={STATUS_VARIANT[r.status]}>{r.status}</Badge>
+                  <Badge variant={STATUS_VARIANT[r.status]}>{r.withdrawn_at ? "withdrawn" : r.status}</Badge>
                 </li>
               ))}
             </ul>

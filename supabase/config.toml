@@ -202,5 +202,8 @@ verify_jwt = true
 [functions.lease-request]
 verify_jwt = false
 
+[functions.lessee-portal]
+verify_jwt = false
+
 [functions.lease-hours-decision-email]
 verify_jwt = true

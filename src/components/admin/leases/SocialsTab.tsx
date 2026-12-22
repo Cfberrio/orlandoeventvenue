@@ -9,6 +9,7 @@ import { AlertTriangle, Check, Loader2, Plus, X } from "lucide-react";
 import { formatSocialDate, formatSocialTime } from "@/lib/leaseSocial";
 import type { ChargePrefill } from "@/components/admin/leases/HoursRequestsSection";
 import { isWeekendSocial } from "@/lib/leases";
+import { LesseeBadges, LesseeRequestExtras } from "./LesseeRequestExtras";
 
 // Socials of a lease tenant (ClickUp 1dfqjx70rt4), inside the Requests tab.
 // Requests arrive through the lessee request link (Leases page). A pending request is on
@@ -33,6 +34,11 @@ interface SocialRow {
   decision_note: string | null;
   decision_email_sent_at: string | null;
   short_notice?: boolean;
+  portal_session_id?: string | null;
+  withdrawn_at?: string | null;
+  cancel_requested_at?: string | null;
+  cancel_request_note?: string | null;
+  outside_calendars?: "done" | "undone" | null;
 }
 
 // The generated tables do not know these yet; same pattern as leaseTable().
@@ -171,7 +177,8 @@ export default function SocialsTab({
                           <AlertTriangle className="h-3 w-3" /> Under 14 days
                         </Badge>
                       )}
-                      <Badge variant={STATUS_VARIANT[r.status]}>{r.status}</Badge>
+                      <LesseeBadges row={r} />
+                      <Badge variant={STATUS_VARIANT[r.status]}>{r.withdrawn_at ? "withdrawn" : r.status}</Badge>
                     </span>
                   </div>
                   <div className="text-muted-foreground">
@@ -191,7 +198,8 @@ export default function SocialsTab({
                         : "Friday/Saturday social: approving adds the lease cleaning fee to Extra charges."}
                     </div>
                   )}
-                  {r.status !== "pending" && (
+                  <LesseeRequestExtras kind="social" id={r.id} row={r} onChanged={reload} />
+                  {r.status !== "pending" && !r.withdrawn_at && (
                     <div className="text-muted-foreground">
                       {r.decision_email_sent_at
                         ? `Tenant emailed ${new Date(r.decision_email_sent_at).toLocaleString("en-US")}`
@@ -231,7 +239,7 @@ export default function SocialsTab({
                         <Plus className="h-4 w-4 mr-1" /> Add charge
                       </Button>
                     )}
-                    {r.status !== "pending" && !r.decision_email_sent_at && (
+                    {r.status !== "pending" && !r.withdrawn_at && !r.decision_email_sent_at && (
                       <Button size="sm" variant="outline" onClick={() => resendEmail(r)} disabled={busy === r.id}>
                         Resend email
                       </Button>
@@ -256,7 +264,7 @@ export default function SocialsTab({
                   <span>
                     {formatSocialDate(r.event_date)} · {r.event_name}
                   </span>
-                  <Badge variant={STATUS_VARIANT[r.status]}>{r.status}</Badge>
+                  <Badge variant={STATUS_VARIANT[r.status]}>{r.withdrawn_at ? "withdrawn" : r.status}</Badge>
                 </li>
               ))}
             </ul>

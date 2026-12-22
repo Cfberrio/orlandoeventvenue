@@ -188,6 +188,10 @@ export interface VenueRequestDetails {
   contactName: string;
   contactPhone: string | null;
   notes: string | null;
+  /** Where it came from when not the request link, e.g. "OEV Lessee Dashboard". */
+  source?: string;
+  /** The lessee changed a pending request: this one replaces it (the old one is withdrawn). */
+  replacesPending?: boolean;
 }
 
 export function buildVenueRequestEmail(d: VenueRequestDetails): { subject: string; text: string; html: string } {
@@ -223,14 +227,14 @@ export function buildVenueRequestEmail(d: VenueRequestDetails): { subject: strin
     ...(d.kind !== "social" ? [["Their regular hours then", regular] as [string, string]] : []),
     ...(d.eventName ? [["Event", d.eventName] as [string, string]] : []),
     ...(d.guests ? [["Expected guests", String(d.guests)] as [string, string]] : []),
-    ["Sent by", d.contactName + (d.contactPhone ? ` (${d.contactPhone})` : "")],
+    ["Sent by", d.contactName + (d.contactPhone ? ` (${d.contactPhone})` : "") + (d.source ? `, ${d.source}` : "")],
     ["Notes", d.notes ?? "None"],
   ];
   const flag = d.shortNotice
     ? `<p style="color:#b42318"><strong>SHORT NOTICE: less than ${notice} ahead. Your call to approve or decline.</strong></p>`
     : "";
   const html = `<div style="font-family:Arial,sans-serif;font-size:15px;color:#111">
-<p><strong>New lessee request. Nothing changed on the calendar yet.</strong></p>${flag}
+<p><strong>${d.replacesPending ? "A lessee changed a pending request. The old one is withdrawn; this one waits for you." : "New lessee request."} Nothing changed on the calendar yet.</strong></p>${flag}
 <table cellpadding="6" style="border-collapse:collapse">${rows
     .map(([k, v]) => `<tr><td style="color:#555;vertical-align:top">${escapeHtml(k)}</td><td>${escapeHtml(v)}</td></tr>`)
     .join("")}</table>
@@ -238,7 +242,7 @@ export function buildVenueRequestEmail(d: VenueRequestDetails): { subject: strin
 <p><a href="${escapeHtml(d.adminUrl)}">Approve or decline on the Leases page (Requests tab)</a></p>
 <p style="color:#555">When you approve or decline, the lessee gets an email automatically.</p></div>`;
 
-  const subject = `${d.shortNotice ? "[Short notice] " : ""}${kindLabel}: ${d.tenantName}, ${longDate(d.date)}`;
+  const subject = `${d.shortNotice ? "[Short notice] " : ""}${d.replacesPending ? "Changed: " : ""}${kindLabel}: ${d.tenantName}, ${longDate(d.date)}`;
   const text = [
     `New lessee request from ${d.tenantName}: ${kindLabel}, ${when}.`,
     ...(d.shortNotice ? [`SHORT NOTICE: less than ${notice} ahead.`] : []),

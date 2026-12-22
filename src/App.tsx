@@ -16,6 +16,7 @@ const BookingConfirmation = lazy(() => import("./pages/BookingConfirmation"));
 const InvoicePayment = lazy(() => import("./pages/InvoicePayment"));
 const PayInvoice = lazy(() => import("./pages/PayInvoice"));
 const LeaseRequest = lazy(() => import("./pages/LeaseRequest"));
+const LesseeDashboard = lazy(() => import("./pages/LesseeDashboard"));
 const Auth = lazy(() => import("./pages/Auth"));
 const SmsTerms = lazy(() => import("./pages/SmsTerms"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
@@ -110,6 +111,8 @@ const App = () => (
               <Route path="/pay/:invoiceNumber" element={<PayInvoice />} />
               <Route path="/requests/:token" element={<LeaseRequest />} />
               <Route path="/social/:token" element={<LeaseRequest />} />
+              <Route path="/lessee" element={<LesseeDashboard />} />
+              <Route path="/lessee/login" element={<Navigate to="/lessee" replace />} />
               <Route path="/auth" element={<Auth />} />
               <Route path="/app" element={<AppEntry />} />
               <Route path="/contact" element={<Navigate to={{ pathname: "/", hash: "#contact" }} replace />} />
