@@ -15,6 +15,7 @@ import {
   STATUS_TEXT,
   T,
   TIME_OPTIONS,
+  endTimeOptions,
   initialLang,
   reasonText,
   requestWhen,
@@ -217,7 +218,7 @@ export default function LeaseRequest() {
     setCheck({ state: "idle" });
   };
 
-  const endsNextDay = kind !== "closed" && form.end <= form.start;
+  const endsNextDay = kind !== "closed" && kind !== "social" && form.end <= form.start;
   const notice = kind === "social" ? 14 : 30;
   const minDate = info?.today
     ? new Date(Date.parse(`${info.today}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
@@ -370,7 +371,7 @@ export default function LeaseRequest() {
                           <div className="space-y-1">
                             <Label htmlFor="end">{kind === "social" ? T.endSocial[lang] : T.end[lang]}</Label>
                             <select id="end" className={select} value={form.end} onChange={set("end")}>
-                              {TIME_OPTIONS.map((t) => (
+                              {endTimeOptions(kind, form.start, form.end).map((t) => (
                                 <option key={t} value={t}>{timeLabel(t, lang)}</option>
                               ))}
                             </select>

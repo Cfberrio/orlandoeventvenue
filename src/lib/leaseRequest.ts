@@ -8,10 +8,9 @@ export const LANG_LABEL: Record<Lang, string> = { en: "English", es: "Español" 
 export type RequestKind = "social" | "closed" | "change" | "extra";
 export type HoursKind = Exclude<RequestKind, "social">;
 
-/** "19:30" or "19:30:00" -> "7:30 PM"; 23:59 reads as midnight. */
-export function timeLabel(hhmm: string, lang: Lang = "en"): string {
+/** "19:30" or "19:30:00" -> "7:30 PM". */
+export function timeLabel(hhmm: string, _lang: Lang = "en"): string {
   const [h, m] = hhmm.slice(0, 5).split(":").map(Number);
-  if (h === 23 && m === 59) return lang === "es" ? "medianoche" : "midnight";
   const h12 = h % 12 === 0 ? 12 : h % 12;
   return `${h12}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
 }
@@ -58,6 +57,17 @@ export function requestWhen(r: HoursRequestLike, lang: Lang = "en"): string {
 export const TIME_OPTIONS: string[] = Array.from({ length: 48 }, (_, i) =>
   `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`,
 );
+
+/**
+ * End times to offer: every half hour plus 11:59 PM. A social ends the same day
+ * (Luis 2026-12-22), so it only offers times after its start. The current value
+ * always stays in the list so the select never shows another time than the form has.
+ */
+export function endTimeOptions(kind: RequestKind, start: string, current?: string): string[] {
+  const all = [...TIME_OPTIONS, "23:59"];
+  const list = kind === "social" ? all.filter((t) => t > start) : all;
+  return current && !list.includes(current) ? [...list, current].sort() : list;
+}
 
 export const requestLinkUrl = (token: string) => `https://orlandoeventvenue.org/requests/${token}`;
 
@@ -111,12 +121,12 @@ export const T = {
     en: [
       "Sundays: the earliest start is 7:00 PM.",
       "Third Thursday of every month: 7:00 to 9:00 PM is reserved.",
-      "Socials start between 9:00 AM and midnight, and end by 4:00 AM if they run past midnight.",
+      "Socials start at 9:00 AM or later and end by 11:59 PM on the calendar. If you will stay later, say so in the notes.",
     ],
     es: [
       "Domingos: lo más temprano es a las 7:00 PM.",
       "Tercer jueves de cada mes: de 7:00 a 9:00 PM está reservado.",
-      "Los socials empiezan entre las 9:00 AM y la medianoche, y si pasan de la medianoche terminan a más tardar a las 4:00 AM.",
+      "Los socials empiezan a las 9:00 AM o después y en el calendario terminan a más tardar a las 11:59 PM. Si se van a quedar más tarde, pónganlo en las notas.",
     ],
   },
   date: { en: "Date", es: "Fecha" },
@@ -197,9 +207,13 @@ export function reasonText(r: ReasonCode | null | undefined, lang: Lang): string
     case "too_far":
       return es ? "Esa fecha está a más de un año. Envíenla más cerca de la fecha." : "That date is more than a year away. Please send it closer to the date.";
     case "social_start_before_9":
-      return es ? "Un social empieza entre las 9:00 AM y la medianoche." : "A social starts between 9:00 AM and midnight.";
+      return es ? "Un social empieza a las 9:00 AM o después." : "A social starts at 9:00 AM or later.";
     case "past_midnight_end":
       return es ? "Si pasa de la medianoche, debe terminar a más tardar a las 4:00 AM." : "If it runs past midnight, it must end by 4:00 AM.";
+    case "ends_by_midnight":
+      return es
+        ? "En el calendario debe terminar a más tardar a las 11:59 PM. Si se van a quedar más tarde, pónganlo en las notas."
+        : "On the calendar it must end by 11:59 PM. If you will stay later, say so in the notes.";
     case "too_short":
       return r.minutes === 60
         ? es ? "Debe durar al menos 1 hora." : "It must be at least 1 hour long."

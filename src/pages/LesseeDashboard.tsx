@@ -15,6 +15,7 @@ import {
   STATUS_TEXT,
   T,
   TIME_OPTIONS,
+  endTimeOptions,
   dayLabel,
   initialLang,
   reasonText,
@@ -402,7 +403,7 @@ function RequestForm({
     setError(r.state === "busy" ? T.busy[lang] : T.failed[lang]);
   };
 
-  const endsNextDay = kind !== "closed" && form.end <= form.start;
+  const endsNextDay = kind !== "closed" && kind !== "social" && form.end <= form.start;
   const notice = kind === "social" ? 14 : 30;
   const minDate = new Date(Date.parse(`${dash.today}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
   const select = "w-full h-10 rounded-md border bg-background px-3";
@@ -491,7 +492,7 @@ function RequestForm({
                 <div className="space-y-1">
                   <Label htmlFor="end">{kind === "social" ? T.endSocial[lang] : T.end[lang]}</Label>
                   <select id="end" className={select} value={form.end} onChange={set("end")}>
-                    {TIME_OPTIONS.map((t) => (
+                    {endTimeOptions(kind, form.start, form.end).map((t) => (
                       <option key={t} value={t}>{timeLabel(t, lang)}</option>
                     ))}
                   </select>

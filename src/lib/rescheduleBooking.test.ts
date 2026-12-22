@@ -149,7 +149,7 @@ describe("lease hours in the way of a reschedule", () => {
   });
 
   it("names the lessee and flags the previous night's hours", () => {
-    expect(blockLabel(evening)).toBe("Lease: D&R Production · 5:00 PM to midnight, plus that night's hours after midnight");
+    expect(blockLabel(evening)).toBe("Lease: D&R Production · 5:00 PM to 11:59 PM");
     expect(blockLabel(tail)).toBe("Lease: D&R Production · 12:00 AM to 4:00 AM (end of the night before)");
   });
 

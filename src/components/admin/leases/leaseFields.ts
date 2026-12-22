@@ -50,7 +50,7 @@ export const LEASE_FIELDS: FieldDef[] = [
     half: true,
     hint: "Added to Extra charges when a Friday or Saturday social is approved. Empty = none.",
   },
-  { key: "schedule", label: "Schedule", type: "textarea", placeholder: "Mon–Thu 5:00 PM–4:00 AM" },
+  { key: "schedule", label: "Schedule", type: "textarea", placeholder: "Mon–Thu 5:00 PM–11:59 PM" },
   { key: "insurance_required", label: "Insurance required", type: "textarea" },
   { key: "insurance_received_at", label: "Insurance certificate received", type: "date", half: true },
   { key: "insurance_expires_at", label: "Insurance expires", type: "date", half: true },

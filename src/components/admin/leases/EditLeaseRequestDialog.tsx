@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
-import { KIND_TEXT, TIME_OPTIONS, reasonText, timeLabel, type ReasonCode, type RequestKind } from "@/lib/leaseRequest";
+import { KIND_TEXT, TIME_OPTIONS, endTimeOptions, reasonText, timeLabel, type ReasonCode, type RequestKind } from "@/lib/leaseRequest";
 
 // OEV corrects a pending lessee request before approving it (2026-12-22).
 // Saves through public.admin_edit_lease_request, which runs the same rules as
@@ -167,13 +167,13 @@ export default function EditLeaseRequestDialog({
                 <div className="space-y-1">
                   <Label htmlFor="edit-end">End</Label>
                   <select id="edit-end" className={select} value={form.end} onChange={set("end")}>
-                    {timeOptions(form.end).map((t) => (
+                    {endTimeOptions(kind, form.start, form.end).map((t) => (
                       <option key={t} value={t}>{timeLabel(t)}</option>
                     ))}
                   </select>
                 </div>
               </div>
-              {form.start && form.end && form.end <= form.start && (
+              {kind !== "social" && form.start && form.end && form.end <= form.start && (
                 <p className="text-xs text-muted-foreground">Ends the next day.</p>
               )}
             </>

@@ -31,7 +31,7 @@ const OUTSIDE_TODO: Record<RequestKind, string> = {
   extra:
     "Google Calendar: add these hours. Peerspace (OEV account): block these hours (end date = next day when it runs past midnight).",
   social:
-    "Google Calendar: add the social. Peerspace (OEV account): block these hours (end date = next day when it runs past midnight).",
+    "Google Calendar: add the social with these same hours (it ends by 11:59 PM). Peerspace (OEV account): block these hours, up to 6 AM when it ends at 11:59 PM.",
 };
 
 const OUTSIDE_UNDO: Record<RequestKind, string> = {

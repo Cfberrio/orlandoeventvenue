@@ -62,7 +62,7 @@ export const COPY_FIELDS: CopyField[] = [
     label: "Social rules (one per line)",
     group: "Rules shown to the lessee",
     list: true,
-    hint: "Text only. The calendar still enforces Sunday 7 PM, third Thursday 7–9 PM and the 4 AM end. Ask Cristian to change a rule itself.",
+    hint: "Text only. The calendar still enforces Sunday 7 PM, third Thursday 7–9 PM and the 11:59 PM end. Ask Cristian to change a rule itself.",
   },
   { key: "T.date", label: "Date", group: "Form labels" },
   { key: "T.firstDay", label: "First day", group: "Form labels" },

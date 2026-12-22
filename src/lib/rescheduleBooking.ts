@@ -224,7 +224,5 @@ export function blockLabel(b: BlockingBlock): string {
   const start = b.start_time.slice(0, 5);
   const end = b.end_time.slice(0, 5);
   const tail = b.lease_tenant_id && start === "00:00" && end <= "06:00" ? " (end of the night before)" : "";
-  // Freeing an evening also frees that same night's hours after midnight.
-  const night = isReleasableLeaseBlock(b) && end === "23:59" ? ", plus that night's hours after midnight" : "";
-  return `${who} · ${timeLabel(start)} to ${timeLabel(end)}${tail}${night}`;
+  return `${who} · ${timeLabel(start)} to ${timeLabel(end)}${tail}`;
 }
