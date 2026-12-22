@@ -452,7 +452,7 @@ serve(async (req) => {
       : "You've been assigned to a booking. Please view this email in an HTML-compatible email client.";
 
     await client.send({
-      from: gmailUser,
+      from: `"Orlando Event Venue" <${gmailUser}>`,
       to: data.staffEmail,
       subject,
       content: fallbackText,
