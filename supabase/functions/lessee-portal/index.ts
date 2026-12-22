@@ -42,6 +42,8 @@ const json = (body: Record<string, unknown>, status = 200) =>
     headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
+
 const VENUE_INBOX = "orlandoeventvenue@gmail.com";
 const SOURCE = "OEV Lessee Dashboard";
 
@@ -49,6 +51,8 @@ const LIMITS = {
   codeIp: { bucket: "lessee-code-ip", max: 10, windowSeconds: 15 * 60 },
   codeEmail: { bucket: "lessee-code-email", max: 5, windowSeconds: 15 * 60 },
   verifyIp: { bucket: "lessee-verify-ip", max: 20, windowSeconds: 15 * 60 },
+  // Per email, so many IPs cannot pool their guesses on one lessee.
+  verifyEmail: { bucket: "lessee-verify-email", max: 10, windowSeconds: 3600 },
   write: { bucket: "lessee-portal-write", max: 30, windowSeconds: 3600 },
   read: { bucket: "lessee-portal-read", max: 400, windowSeconds: 3600 },
 };
@@ -112,18 +116,24 @@ serve(async (req) => {
       console.log("[lessee-portal] code asked for an email with no lessee access");
       return json({ ok: true, state: "code_sent" });
     }
-    try {
-      await sendMail(who.email, buildLesseeCodeEmail({ name: who.name ?? null, tenantName: who.tenant_name ?? "", code }), "Orlando Event Venue");
-    } catch (e) {
-      console.error("[lessee-portal] code email failed:", e);
-      return json({ ok: false, state: "error" }, 500);
-    }
+    // Same answer and about the same time as an unknown email: the mail goes
+    // out after the response, and an SMTP failure is only logged.
+    const work = sendMail(
+      who.email,
+      buildLesseeCodeEmail({ name: who.name ?? null, tenantName: who.tenant_name ?? "", code }),
+      "Orlando Event Venue",
+    ).catch((e) => console.error("[lessee-portal] code email failed:", e));
+    if (typeof EdgeRuntime !== "undefined" && EdgeRuntime?.waitUntil) EdgeRuntime.waitUntil(work);
+    else await work;
     return json({ ok: true, state: "code_sent" });
   }
 
   // ----------------------------------------------------------- verify_code
   if (body.action === "verify_code") {
     if (!(await claimRateSlot(supabase, ip, LIMITS.verifyIp))) return json({ ok: false, state: "busy" }, 429);
+    if (!(await claimRateSlot(supabase, body.email.slice(0, 64), LIMITS.verifyEmail))) {
+      return json({ ok: false, state: "busy" }, 429);
+    }
     const session = newSessionToken();
     const { data, error } = await supabase.rpc("lease_portal_verify", {
       p_email: body.email,

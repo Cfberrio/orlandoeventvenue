@@ -39,7 +39,7 @@ export default function LesseeAccessCard({ tenantId }: { tenantId: string }) {
   const { data, isLoading } = useQuery({
     queryKey: key,
     queryFn: async () => {
-      const [contacts, sessions] = await Promise.all([
+      const [contacts, sessions, others, tenants] = await Promise.all([
         db.from("lease_contacts").select("id, name, email").eq("tenant_id", tenantId).order("created_at"),
         db
           .from("lease_portal_sessions")
@@ -47,10 +47,34 @@ export default function LesseeAccessCard({ tenantId }: { tenantId: string }) {
           .eq("tenant_id", tenantId)
           .eq("preview", false)
           .order("created_at", { ascending: false }),
+        // Other lessees' contacts, to warn when one email is on two lessees:
+        // sign-in only ever reaches the lessee whose contact was added first.
+        db.from("lease_contacts").select("tenant_id, email").neq("tenant_id", tenantId).not("email", "is", null),
+        db.from("lease_tenants").select("id, dba, legal_name"),
       ]);
       if (contacts.error) throw contacts.error;
       if (sessions.error) throw sessions.error;
-      return { contacts: (contacts.data ?? []) as ContactRow[], sessions: (sessions.data ?? []) as SessionRow[] };
+      if (others.error) throw others.error;
+      if (tenants.error) throw tenants.error;
+      const names = new Map<string, string>(
+        ((tenants.data ?? []) as { id: string; dba: string | null; legal_name: string }[]).map((t) => [
+          t.id,
+          t.dba || t.legal_name,
+        ]),
+      );
+      const sharedWith = new Map<string, string[]>();
+      for (const o of (others.data ?? []) as { tenant_id: string; email: string }[]) {
+        const k = o.email.trim().toLowerCase();
+        const list = sharedWith.get(k) ?? [];
+        const n = names.get(o.tenant_id) ?? "another lessee";
+        if (!list.includes(n)) list.push(n);
+        sharedWith.set(k, list);
+      }
+      return {
+        contacts: (contacts.data ?? []) as ContactRow[],
+        sessions: (sessions.data ?? []) as SessionRow[],
+        sharedWith,
+      };
     },
   });
 
@@ -127,6 +151,13 @@ export default function LesseeAccessCard({ tenantId }: { tenantId: string }) {
                       {c.name} · {c.email}
                     </span>
                     <span className="text-muted-foreground">{lastSeen(c.id)}</span>
+                    {data?.sharedWith.get((c.email ?? "").trim().toLowerCase()) && (
+                      <span className="w-full text-amber-700">
+                        This email is also a contact for{" "}
+                        {data.sharedWith.get((c.email ?? "").trim().toLowerCase())!.join(", ")}. Signing in only reaches
+                        the lessee whose contact was added first, so give each lessee its own email.
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>

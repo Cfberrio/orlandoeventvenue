@@ -56,7 +56,9 @@ serve(async (req) => {
     .from("lease_hours_requests")
     .update({ decision_email_sent_at: claimedAt })
     .eq("id", requestId)
-    .in("status", DECISIONS);
+    .in("status", DECISIONS)
+    // A request the lessee withdrew on the dashboard gets no "cancelled" email.
+    .is("withdrawn_at", null);
   if (force) {
     const { data: current, error: readError } = await supabase
       .from("lease_hours_requests")

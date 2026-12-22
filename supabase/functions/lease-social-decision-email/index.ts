@@ -50,6 +50,7 @@ serve(async (req) => {
     .update({ decision_email_sent_at: claimedAt })
     .eq("id", requestId)
     .in("status", DECISIONS)
+    .is("withdrawn_at", null)
     .is("decision_email_sent_at", null)
     .select("id, tenant_id, status, event_date, start_time, end_time, ends_next_day, event_name, expected_guests, decision_note")
     .maybeSingle();
