@@ -53,17 +53,16 @@ BEGIN
     RETURN jsonb_build_object('ok', false, 'state', 'bad_request');
   END IF;
 
-  -- Row first, then the tenant lock: the same order as
-  -- decide_lease_hours_request / decide_lease_social_request, so an Edit and an
-  -- Approve on the same request wait for each other instead of deadlocking.
+  -- Locks. The lessee dashboard takes the tenant lock, then the row; the
+  -- decide_* functions take the row, then the tenant lock. To never deadlock
+  -- with either: read the tenant without a lock (it never changes), take the
+  -- tenant lock (waiting behind the dashboard is fine), then try the row with
+  -- NOWAIT. If an Approve / Decline holds the row right now, answer "busy"
+  -- at once instead of waiting on it.
   IF p_kind = 'social' THEN
-    SELECT tenant_id, 'social', status, (created_at AT TIME ZONE 'America/New_York')::date
-      INTO v_tenant, v_kind, v_status, v_created
-      FROM public.lease_social_requests WHERE id = p_id FOR UPDATE;
+    SELECT tenant_id INTO v_tenant FROM public.lease_social_requests WHERE id = p_id;
   ELSE
-    SELECT tenant_id, kind, status, (created_at AT TIME ZONE 'America/New_York')::date
-      INTO v_tenant, v_kind, v_status, v_created
-      FROM public.lease_hours_requests WHERE id = p_id FOR UPDATE;
+    SELECT tenant_id INTO v_tenant FROM public.lease_hours_requests WHERE id = p_id;
   END IF;
   IF v_tenant IS NULL THEN
     RETURN jsonb_build_object('ok', false, 'state', 'refused', 'reason', jsonb_build_object('code', 'not_found'));
@@ -72,6 +71,20 @@ BEGIN
   -- Same lock as a new request / a dashboard change: nothing else for this
   -- lessee can pass the overlap check while this edit runs.
   PERFORM pg_advisory_xact_lock(hashtext('lease_social_tenant:' || v_tenant::text));
+
+  BEGIN
+    IF p_kind = 'social' THEN
+      SELECT 'social', status, (created_at AT TIME ZONE 'America/New_York')::date
+        INTO v_kind, v_status, v_created
+        FROM public.lease_social_requests WHERE id = p_id FOR UPDATE NOWAIT;
+    ELSE
+      SELECT kind, status, (created_at AT TIME ZONE 'America/New_York')::date
+        INTO v_kind, v_status, v_created
+        FROM public.lease_hours_requests WHERE id = p_id FOR UPDATE NOWAIT;
+    END IF;
+  EXCEPTION WHEN lock_not_available THEN
+    RETURN jsonb_build_object('ok', false, 'state', 'refused', 'reason', jsonb_build_object('code', 'request_busy'));
+  END;
 
   IF v_status IS DISTINCT FROM 'pending' THEN
     RETURN jsonb_build_object('ok', false, 'state', 'refused', 'reason', jsonb_build_object('code', 'not_pending'));

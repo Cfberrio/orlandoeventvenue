@@ -237,6 +237,8 @@ export function reasonText(r: ReasonCode | null | undefined, lang: Lang): string
         : `You have no regular hours on ${d(r.date)}. Choose "Extra hours" instead.`;
     case "not_pending":
       return es ? "Esa solicitud ya no está pendiente." : "That request is no longer waiting for approval.";
+    case "request_busy":
+      return es ? "Esa solicitud se está procesando. Intenten de nuevo en unos segundos." : "That request is being approved or declined right now. Try again in a few seconds.";
     case "not_found":
       return es ? "No encontramos esa solicitud." : "That request was not found.";
     case "missing_name":
