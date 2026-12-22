@@ -299,7 +299,9 @@ serve(withBuild(async (req) => {
         },
       });
       await client.send({
-        from: gmailUser,
+        // Display name, not the bare address: without it Gmail shows the
+        // sending account's own name ("Trellis Fields") to the guest.
+        from: `"Orlando Event Venue" <${gmailUser}>`,
         to: String(lead.email),
         subject,
         content: "Your Event Planning Kit from Orlando Event Venue. View this email in an HTML-compatible client.",

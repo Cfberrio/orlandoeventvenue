@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { likeLiteral } from "../_shared/like-literal.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { authorizeInternalCaller, callerRefusal } from "../_shared/caller-auth.ts";
+import { isWithinSendWindow } from "../_shared/send-window.ts";
 
 import { withBuild } from "../_shared/build-info.ts";
 const corsHeaders = {
@@ -82,6 +83,19 @@ serve(withBuild(async (req) => {
 
     const now = new Date();
     const results = { email2_sent: 0, email3_sent: 0, skipped: 0, converted: 0, errors: 0 };
+
+    // Send window (ClickUp 1dfqjx71bpc): Email 2 and Email 3 go out only
+    // between 9 AM and 7 PM Orlando time. Outside it nothing is claimed, so a
+    // due email simply waits for the first run after 9 AM (the cron runs every
+    // 15 minutes). Email 1 is not touched here: it answers the lead's own
+    // request and goes out on submit.
+    if (!isWithinSendWindow(now)) {
+      console.log("Discount drip: outside the 9 AM-7 PM Orlando send window, nothing sent");
+      return new Response(
+        JSON.stringify({ success: true, outside_send_window: true, ...results }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
 
     // =============================
     // EMAIL 2 CANDIDATES (24h after Email 1 went out)
