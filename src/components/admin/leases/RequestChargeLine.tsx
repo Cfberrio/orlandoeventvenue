@@ -3,12 +3,25 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useLeaseTenant } from "@/hooks/useLeases";
-import { requestColumn, sendInvoice, type ChargeKind } from "@/lib/leaseBilling";
+import { requestColumn, sendInvoice, voidRequestInvoices, type ChargeKind } from "@/lib/leaseBilling";
 import { money, num } from "@/lib/leases";
 import { Loader2 } from "lucide-react";
 
-/** The charge an approved request produced, and a way to send its invoice if the email failed. */
-export default function RequestChargeLine({ tenantId, kind, id }: { tenantId: string; kind: ChargeKind; id: string }) {
+/**
+ * The charge an approved request produced, and a way to send its invoice if the
+ * email failed. On a cancelled request: only an invoice that is still there.
+ */
+export default function RequestChargeLine({
+  tenantId,
+  kind,
+  id,
+  cancelled = false,
+}: {
+  tenantId: string;
+  kind: ChargeKind;
+  id: string;
+  cancelled?: boolean;
+}) {
   const { data } = useLeaseTenant(tenantId);
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -30,6 +43,34 @@ export default function RequestChargeLine({ tenantId, kind, id }: { tenantId: st
     toast(ok ? { title: `${invoice.invoice_number} sent` } : { title: "The invoice email did not go out", variant: "destructive" });
     await queryClient.invalidateQueries({ queryKey: ["lease-tenant", tenantId] });
   };
+
+  if (cancelled) {
+    if (!invoice || invoice.payment_status === "void") return null;
+    const voidIt = async () => {
+      setSending(true);
+      const problems = await voidRequestInvoices(kind, id);
+      setSending(false);
+      toast(problems.length
+        ? { title: "Not voided", description: problems.join(" "), variant: "destructive" }
+        : { title: `${invoice.invoice_number} voided` });
+      await queryClient.invalidateQueries({ queryKey: ["lease-tenant", tenantId] });
+    };
+    return (
+      <div className="flex flex-wrap items-center gap-2 text-amber-700">
+        <span>
+          {paid
+            ? `${invoice.invoice_number} for this was already paid: refund it or keep it as credit.`
+            : `${invoice.invoice_number} (${money(total)}) is still open and can be paid.`}
+        </span>
+        {!paid && (
+          <Button size="sm" variant="outline" disabled={sending} onClick={() => void voidIt()}>
+            {sending && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
+            Void invoice
+          </Button>
+        )}
+      </div>
+    );
+  }
 
   const parts = [
     free > 0 ? `${free} free hours used` : null,

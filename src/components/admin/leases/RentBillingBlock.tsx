@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { leaseTable } from "@/hooks/useLeases";
-import { getRentStatus, monthLabel, rentSentence, setRentAuto, waivableMonths } from "@/lib/leaseBilling";
+import { confirmRentChange, getRentStatus, monthLabel, rentSentence, setRentAuto, waivableMonths } from "@/lib/leaseBilling";
 import { ordinal, type Lease } from "@/lib/leases";
 import { X } from "lucide-react";
 
@@ -51,6 +51,12 @@ export default function RentBillingBlock({
     if (!data || (data as unknown[]).length === 0) throw new Error("Nothing was saved. Refresh and try again.");
   };
 
+  /** Saves a rent setting; asks first when it would email an invoice right away. */
+  const change = (done: string, values: Partial<Lease>) => {
+    if (status && !confirmRentChange(lease, status, values, today)) return;
+    void run(done, update(values));
+  };
+
   const toggle = (on: boolean) => {
     if (!on && !window.confirm("Stop the automatic rent invoices for this lease? Invoices already sent stay open.")) return;
     void run(on ? "Automatic rent is on" : "Automatic rent is off", () => setRentAuto(lease.id, on));
@@ -88,7 +94,7 @@ export default function RentBillingBlock({
             disabled={busy}
             value={lease.rent_send_day ?? ""}
             onChange={(e) =>
-              void run("Send day saved", update({ rent_send_day: e.target.value ? Number(e.target.value) : null }))
+              change("Send day saved", { rent_send_day: e.target.value ? Number(e.target.value) : null })
             }
           >
             <option value="">The due day</option>
@@ -113,7 +119,7 @@ export default function RentBillingBlock({
                   disabled={busy}
                   aria-label={`Bill ${monthLabel(m)} again`}
                   onClick={() =>
-                    void run("Month removed", update({ rent_waived_months: waived.filter((x) => x !== m) }))
+                    change("Month removed", { rent_waived_months: waived.filter((x) => x !== m) })
                   }
                 >
                   <X className="h-3.5 w-3.5" />
@@ -127,7 +133,7 @@ export default function RentBillingBlock({
               value=""
               onChange={(e) =>
                 e.target.value &&
-                void run(`${monthLabel(e.target.value)} has no rent`, update({ rent_waived_months: [...waived, e.target.value].sort() }))
+                change(`${monthLabel(e.target.value)} has no rent`, { rent_waived_months: [...waived, e.target.value].sort() })
               }
             >
               <option value="">Add a month</option>

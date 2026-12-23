@@ -42,6 +42,8 @@ export default function ApproveRequestDialog({
   const [checking, setChecking] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
     setHours("");
@@ -50,6 +52,7 @@ export default function ApproveRequestDialog({
     setNote("");
     setPlan(null);
     setError(null);
+    setSaveError(null);
     setSaving(false);
   }, [request]);
 
@@ -74,7 +77,7 @@ export default function ApproveRequestDialog({
       stale = true;
       clearTimeout(t);
     };
-  }, [request, hours, amount, noCharge]);
+  }, [request, hours, amount, noCharge, refresh]);
 
   if (!request) return null;
 
@@ -85,7 +88,7 @@ export default function ApproveRequestDialog({
   const approve = async () => {
     if (!ready || !plan) return;
     setSaving(true);
-    setError(null);
+    setSaveError(null);
     try {
       const r = await approveRequest(
         request.kind, request.id, note.trim() || null,
@@ -98,7 +101,9 @@ export default function ApproveRequestDialog({
       );
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not approve");
+      // The amount may have moved (free hours used elsewhere): show the new one.
+      setSaveError(e instanceof Error ? e.message : "Could not approve");
+      setRefresh((n) => n + 1);
       setSaving(false);
     }
   };
@@ -200,7 +205,7 @@ export default function ApproveRequestDialog({
             <Label htmlFor="ar-note">Note for the lessee (optional)</Label>
             <Textarea id="ar-note" maxLength={1000} value={note} disabled={saving} onChange={(e) => setNote(e.target.value)} />
           </div>
-          {error && <p className="text-destructive">{error}</p>}
+          {(saveError ?? error) && <p className="text-destructive">{saveError ?? error}</p>}
         </div>
 
         <DialogFooter className="gap-2">

@@ -208,7 +208,9 @@ export default function SocialsTab({
                   {r.status === "pending" && (
                     <div className="text-muted-foreground">Not on the calendar until you approve it.</div>
                   )}
-                  {r.status === "approved" && <RequestChargeLine tenantId={tenantId} kind="event" id={r.id} />}
+                  {(r.status === "approved" || r.status === "cancelled") && (
+                    <RequestChargeLine tenantId={tenantId} kind="event" id={r.id} cancelled={r.status === "cancelled"} />
+                  )}
                   <LesseeRequestExtras kind="social" id={r.id} row={r} onChanged={reload} />
                   {r.status !== "pending" && !r.withdrawn_at && (
                     <div className="text-muted-foreground">

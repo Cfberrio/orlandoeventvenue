@@ -55,7 +55,7 @@ export const LEASE_FIELDS: FieldDef[] = [
     label: "Price per event ($)",
     type: "number",
     half: true,
-    hint: "Charged when an event is approved. Empty = not in the contract: approving asks for the amount.",
+    hint: "Charged when an event is approved. Empty = approving asks for the amount, unless the lease only charges the Fri/Sat fee.",
   },
   { key: "schedule", label: "Schedule", type: "textarea", placeholder: "Mon–Thu 5:00 PM–11:59 PM" },
   { key: "insurance_required", label: "Insurance required", type: "textarea" },

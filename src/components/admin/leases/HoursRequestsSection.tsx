@@ -234,8 +234,8 @@ export default function HoursRequestsSection({
                         : "They had no regular hours left on the calendar for these dates."}
                     </div>
                   )}
-                  {r.status === "approved" && r.kind !== "closed" && (
-                    <RequestChargeLine tenantId={tenantId} kind="hours" id={r.id} />
+                  {(r.status === "approved" || r.status === "cancelled") && r.kind !== "closed" && (
+                    <RequestChargeLine tenantId={tenantId} kind="hours" id={r.id} cancelled={r.status === "cancelled"} />
                   )}
                   <LesseeRequestExtras kind={r.kind} id={r.id} row={r} onChanged={reload} />
                   {r.status !== "pending" && !r.withdrawn_at && (

@@ -54,6 +54,7 @@ import RentBillingBlock from "@/components/admin/leases/RentBillingBlock";
 import SignedBadge from "@/components/admin/leases/SignedBadge";
 import RequestsTab from "@/components/admin/leases/RequestsTab";
 import type { ChargePrefill } from "@/components/admin/leases/HoursRequestsSection";
+import { confirmRentChange, getRentStatus } from "@/lib/leaseBilling";
 import { manageInvoice } from "@/lib/manageInvoice";
 import {
   CHARGE_FIELDS,
@@ -275,13 +276,18 @@ export default function LeaseDetail() {
       fields: LEASE_FIELDS,
       initial: l ? (l as unknown as RecordValues) : { status: "draft", deposit_held: 0 },
       submitLabel: l ? "Save lease" : "Add lease",
-      onSubmit: (v) =>
-        save(
+      onSubmit: async (v) => {
+        if (l?.rent_auto_invoice) {
+          const status = await getRentStatus(tenant.id);
+          if (status && !confirmRentChange(l, status, v as Partial<Lease>, today)) throw new Error("Not saved.");
+        }
+        await save(
           "leases",
           l?.id ?? null,
           { ...v, deposit_held: v.deposit_held ?? 0, ...(l ? {} : { tenant_id: tenant.id }) },
           l ? "Lease saved" : "Lease added"
-        ),
+        );
+      },
     });
 
   const editSigner = (leaseId: string, signer: (typeof signers)[number] | null) =>

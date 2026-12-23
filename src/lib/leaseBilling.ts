@@ -5,6 +5,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { manageInvoice } from "@/lib/manageInvoice";
 import { formatDay, money, num, type Lease } from "@/lib/leases";
+import { addDays, addMonths } from "@/lib/lesseeCalendar";
 
 // The generated types do not know these functions and tables yet.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -80,6 +81,38 @@ export function waivableMonths(lease: Lease, today: string): string[] {
     if (m > 12) [y, m] = [y + 1, 1];
   }
   return out;
+}
+
+/**
+ * The send date a change to the lease would give the next rent, when that date
+ * already passed: the invoice then goes out at the next run. null = no surprise.
+ */
+export function sendsRightAway(lease: Lease, status: RentStatus, change: Partial<Lease>, today: string): string | null {
+  const l = { ...lease, ...change };
+  if (!l.rent_auto_invoice || !status.invoice?.active || !["signed", "out_for_signature"].includes(l.status)) return null;
+  const dueDay = num(l.rent_due_day);
+  const sendDayOfMonth = num(l.rent_send_day) || dueDay;
+  if (!dueDay || !num(l.monthly_rent)) return null;
+  const waived = new Set((l.rent_waived_months ?? []).map((m) => m.slice(0, 7)));
+  let month = status.billed_through ? addMonths(`${status.billed_through.slice(0, 7)}-01`, 1) : `${today.slice(0, 7)}-01`;
+  for (let i = 0; i < 60; i++, month = addMonths(month, 1)) {
+    const due = addDays(month, dueDay - 1);
+    if (l.term_end && due > l.term_end) return null;
+    if ((l.term_start && due < l.term_start) || waived.has(month.slice(0, 7))) continue;
+    const send = addDays(sendDayOfMonth <= dueDay ? month : addMonths(month, -1), sendDayOfMonth - 1);
+    const before = status.leases[lease.id]?.send_at;
+    const unchanged = before && new Date(before).toLocaleDateString("en-CA", { timeZone: "America/New_York" }) === send;
+    return send < today && !unchanged ? send : null;
+  }
+  return null;
+}
+
+/** Asks before a change that emails a rent invoice at the next run. */
+export function confirmRentChange(lease: Lease, status: RentStatus, change: Partial<Lease>, today: string): boolean {
+  const send = sendsRightAway(lease, status, change, today);
+  return !send || window.confirm(
+    `With this change the send date is ${formatDay(send)}, which already passed, so the rent invoice is emailed to them at the next run (3 PM). Save it anyway?`,
+  );
 }
 
 // -------------------------------------------------------- request charges

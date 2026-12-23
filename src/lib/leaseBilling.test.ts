@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Lease } from "./leases";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
-import { approvedMessage, rentSentence, waivableMonths, type RentStatus } from "./leaseBilling";
+import { approvedMessage, rentSentence, sendsRightAway, waivableMonths, type RentStatus } from "./leaseBilling";
 
 const lease = (over: Partial<Lease>): Lease =>
   ({ id: "l1", tenant_id: "t", status: "signed", monthly_rent: 1300, rent_due_day: 1, rent_auto_invoice: true,
@@ -26,6 +26,22 @@ describe("automatic rent wording", () => {
   });
   it("offers only months inside the term that are not waived yet", () => {
     expect(waivableMonths(lease({}), "2026-12-23")).toEqual(["2027-01-01", "2027-02-01", "2027-03-01"]);
+  });
+});
+
+describe("a change that would email the rent right away", () => {
+  const D = "2026-12-23";
+  const l = lease({ rent_send_day: 25 });
+  it("warns only when the new send date already passed", () => {
+    expect(sendsRightAway(l, status(), { rent_send_day: 20 }, D)).toBe("2026-12-20");
+    expect(sendsRightAway(l, status(), { rent_send_day: 28 }, D)).toBeNull();
+    expect(sendsRightAway(l, status(), { rent_send_day: null }, D)).toBeNull();
+    expect(sendsRightAway(l, status(), { terms_notes: "x" }, D)).toBeNull();
+  });
+  it("skips waived months and leases that are not billing", () => {
+    expect(sendsRightAway(l, status(), { rent_send_day: 20, rent_waived_months: ["2027-01-01"] }, D)).toBeNull();
+    expect(sendsRightAway(lease({ status: "draft" }), status(), { rent_send_day: 20 }, D)).toBeNull();
+    expect(sendsRightAway(l, status({ active: false }), { rent_send_day: 20 }, D)).toBeNull();
   });
 });
 
