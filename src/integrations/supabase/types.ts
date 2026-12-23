@@ -2682,6 +2682,7 @@ export type Database = {
           recurring_period: string | null
           recurring_send_claimed_at: string | null
           recurring_template_only: boolean
+          rent_month: string | null
           series_id: string | null
           stripe_payment_intent_id: string | null
           stripe_session_id: string | null
@@ -2738,6 +2739,7 @@ export type Database = {
           recurring_period?: string | null
           recurring_send_claimed_at?: string | null
           recurring_template_only?: boolean
+          rent_month?: string | null
           series_id?: string | null
           stripe_payment_intent_id?: string | null
           stripe_session_id?: string | null
@@ -2793,6 +2795,7 @@ export type Database = {
           recurring_period?: string | null
           recurring_send_claimed_at?: string | null
           recurring_template_only?: boolean
+          rent_month?: string | null
           series_id?: string | null
           stripe_payment_intent_id?: string | null
           stripe_session_id?: string | null
@@ -2829,6 +2832,7 @@ export type Database = {
           charge_type: string
           created_at: string
           description: string
+          hours_request_id: string | null
           id: string
           invoice_id: string | null
           lease_id: string | null
@@ -2848,6 +2852,7 @@ export type Database = {
           charge_type: string
           created_at?: string
           description: string
+          hours_request_id?: string | null
           id?: string
           invoice_id?: string | null
           lease_id?: string | null
@@ -2866,6 +2871,7 @@ export type Database = {
           charge_type?: string
           created_at?: string
           description?: string
+          hours_request_id?: string | null
           id?: string
           invoice_id?: string | null
           lease_id?: string | null
@@ -2878,6 +2884,13 @@ export type Database = {
           unit_amount?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "lease_charges_hours_request_id_fkey"
+            columns: ["hours_request_id"]
+            isOneToOne: false
+            referencedRelation: "lease_hours_requests"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "lease_charges_invoice_id_fkey"
             columns: ["invoice_id"]
@@ -3514,10 +3527,13 @@ export type Database = {
           allows_socials: boolean
           created_at: string
           dba: string | null
+          ends_by_midnight: boolean
           entity_number: string | null
           id: string
           legal_name: string
           notes: string | null
+          rent_billed_through: string | null
+          rent_invoice_id: string | null
           status: string
           updated_at: string
         }
@@ -3527,10 +3543,13 @@ export type Database = {
           allows_socials?: boolean
           created_at?: string
           dba?: string | null
+          ends_by_midnight?: boolean
           entity_number?: string | null
           id?: string
           legal_name: string
           notes?: string | null
+          rent_billed_through?: string | null
+          rent_invoice_id?: string | null
           status?: string
           updated_at?: string
         }
@@ -3539,14 +3558,25 @@ export type Database = {
           allows_socials?: boolean
           created_at?: string
           dba?: string | null
+          ends_by_midnight?: boolean
           entity_number?: string | null
           id?: string
           legal_name?: string
           notes?: string | null
+          rent_billed_through?: string | null
+          rent_invoice_id?: string | null
           status?: string
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "lease_tenants_rent_invoice_id_fkey"
+            columns: ["rent_invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       leases: {
         Row: {
@@ -3554,6 +3584,7 @@ export type Database = {
           created_at: string
           deposit_amount: number | null
           deposit_held: number
+          event_price: number | null
           extra_hour_rate: number | null
           extra_hour_rate_unapproved: number | null
           id: string
@@ -3562,7 +3593,10 @@ export type Database = {
           insurance_received_at: string | null
           insurance_required: string | null
           monthly_rent: number | null
+          rent_auto_invoice: boolean
           rent_due_day: number | null
+          rent_send_day: number | null
+          rent_waived_months: string[]
           schedule: string | null
           status: string
           tenant_id: string
@@ -3579,6 +3613,7 @@ export type Database = {
           created_at?: string
           deposit_amount?: number | null
           deposit_held?: number
+          event_price?: number | null
           extra_hour_rate?: number | null
           extra_hour_rate_unapproved?: number | null
           id?: string
@@ -3587,7 +3622,10 @@ export type Database = {
           insurance_received_at?: string | null
           insurance_required?: string | null
           monthly_rent?: number | null
+          rent_auto_invoice?: boolean
           rent_due_day?: number | null
+          rent_send_day?: number | null
+          rent_waived_months?: string[]
           schedule?: string | null
           status?: string
           tenant_id: string
@@ -3603,6 +3641,7 @@ export type Database = {
           created_at?: string
           deposit_amount?: number | null
           deposit_held?: number
+          event_price?: number | null
           extra_hour_rate?: number | null
           extra_hour_rate_unapproved?: number | null
           id?: string
@@ -3611,7 +3650,10 @@ export type Database = {
           insurance_received_at?: string | null
           insurance_required?: string | null
           monthly_rent?: number | null
+          rent_auto_invoice?: boolean
           rent_due_day?: number | null
+          rent_send_day?: number | null
+          rent_waived_months?: string[]
           schedule?: string | null
           status?: string
           tenant_id?: string
@@ -5788,6 +5830,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      _lease_calendar: {
+        Args: { p_from: string; p_tenant: string; p_to: string }
+        Returns: Json
+      }
       _lease_day_conflict_kind: {
         Args: {
           p_day: string
@@ -5805,6 +5851,7 @@ export type Database = {
           created_at: string
           deposit_amount: number | null
           deposit_held: number
+          event_price: number | null
           extra_hour_rate: number | null
           extra_hour_rate_unapproved: number | null
           id: string
@@ -5813,7 +5860,10 @@ export type Database = {
           insurance_received_at: string | null
           insurance_required: string | null
           monthly_rent: number | null
+          rent_auto_invoice: boolean
           rent_due_day: number | null
+          rent_send_day: number | null
+          rent_waived_months: string[]
           schedule: string | null
           status: string
           tenant_id: string
@@ -5893,6 +5943,20 @@ export type Database = {
       }
       _lease_regular_hours: {
         Args: { p_from: string; p_tenant: string; p_to: string }
+        Returns: Json
+      }
+      _lease_rent_next: {
+        Args: { p_from: string; p_preview_lease?: string; p_tenant: string }
+        Returns: Json
+      }
+      _lease_request_charge_plan: {
+        Args: {
+          p_amount?: number
+          p_hours?: number
+          p_id: string
+          p_kind: string
+          p_no_charge?: boolean
+        }
         Returns: Json
       }
       _lease_request_for: {
@@ -6117,6 +6181,7 @@ export type Database = {
         Args: { p_booking_id: string }
         Returns: undefined
       }
+      _sync_lease_rent: { Args: { p_tenant: string }; Returns: undefined }
       _sync_report_ticket: {
         Args: {
           p_booking_id: string
@@ -6370,6 +6435,18 @@ export type Database = {
       }
       apply_lease_deposit_to_invoice: {
         Args: { p_actor: string; p_invoice: string; p_session: string }
+        Returns: Json
+      }
+      approve_lease_request: {
+        Args: {
+          p_amount: number
+          p_expected_total: number
+          p_hours: number
+          p_id: string
+          p_kind: string
+          p_no_charge: boolean
+          p_note: string
+        }
         Returns: Json
       }
       auto_fix_missing_jobs: {
@@ -7059,6 +7136,7 @@ export type Database = {
         Args: { p_code: string; p_email: string; p_session_hash: string }
         Returns: Json
       }
+      lease_rent_status: { Args: { p_tenant: string }; Returns: Json }
       lease_request: {
         Args: {
           p_action: string
@@ -7136,6 +7214,16 @@ export type Database = {
       populate_staff_payroll_items: {
         Args: { p_assignment_id: string; p_is_historical?: boolean }
         Returns: undefined
+      }
+      preview_lease_request_charge: {
+        Args: {
+          p_amount?: number
+          p_hours?: number
+          p_id: string
+          p_kind: string
+          p_no_charge?: boolean
+        }
+        Returns: Json
       }
       production_media_mark_purged: {
         Args: { p_booking_id: string; p_paths: string[] }
@@ -7223,6 +7311,10 @@ export type Database = {
         Returns: string
       }
       save_lease_request_copy: { Args: { p_changes: Json }; Returns: number }
+      set_lease_rent_auto: {
+        Args: { p_lease: string; p_on: boolean }
+        Returns: undefined
+      }
       set_recurring_day_of_month: {
         Args: { p_day: number; p_invoice_id: string }
         Returns: string
