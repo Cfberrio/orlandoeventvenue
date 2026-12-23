@@ -2643,6 +2643,7 @@ export type Database = {
           ach_failure_reason: string | null
           ach_processing_at: string | null
           admin_action_claimed_at: string | null
+          agreed_card_fee_pct: number | null
           amount: number
           card_fee_pct: number | null
           cc_emails: string[]
@@ -2700,6 +2701,7 @@ export type Database = {
           ach_failure_reason?: string | null
           ach_processing_at?: string | null
           admin_action_claimed_at?: string | null
+          agreed_card_fee_pct?: number | null
           amount: number
           card_fee_pct?: number | null
           cc_emails?: string[]
@@ -2756,6 +2758,7 @@ export type Database = {
           ach_failure_reason?: string | null
           ach_processing_at?: string | null
           admin_action_claimed_at?: string | null
+          agreed_card_fee_pct?: number | null
           amount?: number
           card_fee_pct?: number | null
           cc_emails?: string[]
@@ -3524,6 +3527,7 @@ export type Database = {
       lease_tenants: {
         Row: {
           address: string | null
+          agreed_card_fee_pct: number | null
           allows_socials: boolean
           created_at: string
           dba: string | null
@@ -3540,6 +3544,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           address?: string | null
+          agreed_card_fee_pct?: number | null
           allows_socials?: boolean
           created_at?: string
           dba?: string | null
@@ -3555,6 +3560,7 @@ export type Database = {
         }
         Update: {
           address?: string | null
+          agreed_card_fee_pct?: number | null
           allows_socials?: boolean
           created_at?: string
           dba?: string | null
