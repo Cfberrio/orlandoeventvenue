@@ -16,7 +16,7 @@ export interface LeaseTenant {
   address: string | null;
   status: TenantStatus;
   notes: string | null;
-  /** The lessee may request socials through the request link. */
+  /** The lessee may request events ("socials" in the tables) through the request link. */
   allows_socials?: boolean;
 }
 
@@ -36,8 +36,14 @@ export interface Lease {
   extra_hour_rate_unapproved: number | null;
   included_extra_hours: number | null;
   cleaning_minimum: number | null;
-  /** Flat cleaning fee per Friday/Saturday social, added when one is approved. */
+  /** Flat cleaning fee per Friday/Saturday event, added when one is approved. */
   weekend_social_fee?: number | null;
+  /** Flat price per approved event; empty = not in the contract, so approving asks for it. */
+  event_price?: number | null;
+  /** Automatic rent (1dfqjx71hkt): on/off, day it is sent, months with no rent. */
+  rent_auto_invoice?: boolean;
+  rent_send_day?: number | null;
+  rent_waived_months?: string[];
   terms_notes: string | null;
   insurance_required: string | null;
   insurance_received_at: string | null;
@@ -96,8 +102,9 @@ export interface LeaseCharge {
   notes: string | null;
   /** Free monthly extra hours (always waived, $0). */
   allowance?: boolean;
-  /** The social whose weekend cleaning fee this is. */
+  /** The approved event or hours request this charge comes from. */
   social_request_id?: string | null;
+  hours_request_id?: string | null;
   /** Free and billed rows of one extra-hours entry share it. */
   session_id?: string | null;
 }

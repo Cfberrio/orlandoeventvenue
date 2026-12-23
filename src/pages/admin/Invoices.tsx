@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -147,6 +148,20 @@ export default function Invoices() {
 
       if (error) throw error;
       return data as unknown as Invoice[];
+    },
+  });
+
+  // Automatic rent (1dfqjx71hkt): the lease owns these schedules, so the send
+  // day and the stop button live on the Contract tab, not here.
+  const { data: rentTenants } = useQuery({
+    queryKey: ["rent-schedules"],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from("lease_tenants")
+        .select("id, rent_invoice_id")
+        .not("rent_invoice_id", "is", null);
+      if (error) throw error;
+      return new Map((data as { id: string; rent_invoice_id: string }[]).map((t) => [t.rent_invoice_id, t.id]));
     },
   });
 
@@ -456,6 +471,14 @@ export default function Invoices() {
                                   Next: {formatSendDate(new Date(inv.recurring_next_send_at))} 3 PM ET
                                 </span>
                               )}
+                              {rentTenants?.has(inv.id) && (
+                                <Link
+                                  to={`/admin/leases/${rentTenants.get(inv.id)}?tab=contract`}
+                                  className="text-[10px] underline underline-offset-2"
+                                >
+                                  Automatic rent: change it on the lease
+                                </Link>
+                              )}
                               {/* M-31 / E-13 (86e40ach2): a failed send is visible and retried daily. */}
                               {inv.recurring_last_error && (
                                 <span className="text-[10px] text-destructive" title={inv.recurring_last_error}>
@@ -616,7 +639,7 @@ export default function Invoices() {
                             >
                               <CopyPlus className="h-4 w-4" />
                             </Button>
-                            {scheduleOwner && canChangeSendDay(scheduleOwner) && (
+                            {scheduleOwner && canChangeSendDay(scheduleOwner) && !rentTenants?.has(scheduleOwner.id) && (
                               <Button
                                 variant="ghost"
                                 size="icon"
@@ -630,7 +653,7 @@ export default function Invoices() {
                                 <CalendarClock className="h-4 w-4" />
                               </Button>
                             )}
-                            {inv.recurring_active && (
+                            {inv.recurring_active && !rentTenants?.has(inv.id) && (
                               <Button
                                 variant="ghost"
                                 size="icon"
@@ -651,7 +674,7 @@ export default function Invoices() {
                                 </Button>
                               </>
                             )}
-                            {inv.payment_status !== "paid" && inv.payment_status !== "void" && inv.payment_status !== "processing" && !inv.paid_at && (
+                            {inv.payment_status !== "paid" && inv.payment_status !== "void" && inv.payment_status !== "processing" && !inv.paid_at && !rentTenants?.has(inv.id) && (
                               <Button
                                 variant="ghost"
                                 size="icon"

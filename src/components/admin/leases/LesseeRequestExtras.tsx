@@ -31,14 +31,14 @@ const OUTSIDE_TODO: Record<RequestKind, string> = {
   extra:
     "Google Calendar: add these hours. Peerspace (OEV account): block these hours (end date = next day when it runs past midnight).",
   social:
-    "Google Calendar: add the social with these same hours (it ends by 11:59 PM). Peerspace (OEV account): block these hours, up to 6 AM when it ends at 11:59 PM.",
+    "Google Calendar: add the event with these same hours (it ends by 11:59 PM). Peerspace (OEV account): block these hours, up to 6 AM when it ends at 11:59 PM.",
 };
 
 const OUTSIDE_UNDO: Record<RequestKind, string> = {
   closed: "The day off was cancelled: put their hours back in Google Calendar (and close them again on Peerspace if you opened them).",
   change: "The change was cancelled: put their usual hours back in Google Calendar and remove the Peerspace block.",
   extra: "The extra hours were cancelled: remove them from Google Calendar and Peerspace.",
-  social: "The social was cancelled: remove it from Google Calendar and Peerspace.",
+  social: "The event was cancelled: remove it from Google Calendar and Peerspace.",
 };
 
 /** Small badges next to the status. */

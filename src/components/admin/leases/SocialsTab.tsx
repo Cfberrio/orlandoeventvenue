@@ -8,15 +8,18 @@ import { useToast } from "@/hooks/use-toast";
 import { AlertTriangle, Check, Loader2, Pencil, Plus, X } from "lucide-react";
 import { formatSocialDate, formatSocialTime } from "@/lib/leaseSocial";
 import type { ChargePrefill } from "@/components/admin/leases/HoursRequestsSection";
-import { isWeekendSocial } from "@/lib/leases";
+import { approvedMessage, sendInvoice, voidRequestInvoices } from "@/lib/leaseBilling";
+import ApproveRequestDialog, { type RequestToApprove } from "./ApproveRequestDialog";
+import RequestChargeLine from "./RequestChargeLine";
 import { LesseeBadges, LesseeRequestExtras } from "./LesseeRequestExtras";
 import EditLeaseRequestDialog, { type EditableRequest } from "./EditLeaseRequestDialog";
 
-// Socials of a lease tenant (ClickUp 1dfqjx70rt4), inside the Requests tab.
+// Events ("socials" in the tables) of a lease tenant (ClickUp 1dfqjx70rt4), inside the Requests tab.
 // Requests arrive through the lessee request link (Leases page). A pending request is on
 // no calendar; approve puts it on the calendar, decline or cancel keeps or takes
-// it off. Every change goes through decide_lease_social_request so status and
-// calendar never drift; then lease-social-decision-email tells the tenant.
+// it off. Approving goes through approve_lease_request (calendar + charge +
+// invoice), the rest through decide_lease_social_request, so status and calendar
+// never drift; then lease-social-decision-email tells the tenant.
 
 interface SocialRow {
   id: string;
@@ -65,6 +68,7 @@ export default function SocialsTab({
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState<EditableRequest | null>(null);
+  const [approving, setApproving] = useState<RequestToApprove | null>(null);
 
   const key = ["lease-socials", tenantId];
   const { data, isLoading } = useQuery({
@@ -84,22 +88,19 @@ export default function SocialsTab({
   const reload = async () => {
     await queryClient.invalidateQueries({ queryKey: key });
     await queryClient.invalidateQueries({ queryKey: ["lease-pending-requests"] });
-    // Approving a Friday/Saturday social adds its cleaning fee to Extra charges.
+    // Approving adds the charge and its invoice.
     await queryClient.invalidateQueries({ queryKey: ["lease-tenant", tenantId] });
     await queryClient.invalidateQueries({ queryKey: ["lease-tenants"] });
   };
 
-  const decide = async (row: SocialRow, decision: "approved" | "declined" | "cancelled") => {
-    const verb = decision === "approved" ? "Approve" : decision === "declined" ? "Decline" : "Cancel";
-    let note: string | null = null;
-    if (decision !== "approved") {
-      const answer = window.prompt(
-        `${verb} "${row.event_name}"? The tenant gets an email. Optional note for them (leave empty for none):`,
-        "",
-      );
-      if (answer === null) return;
-      note = answer.trim() || null;
-    }
+  const decide = async (row: SocialRow, decision: "declined" | "cancelled") => {
+    const verb = decision === "declined" ? "Decline" : "Cancel";
+    const answer = window.prompt(
+      `${verb} "${row.event_name}"? The tenant gets an email${decision === "cancelled" ? " and an unpaid invoice for it is voided" : ""}. Optional note for them (leave empty for none):`,
+      "",
+    );
+    if (answer === null) return;
+    const note = answer.trim() || null;
     setBusy(row.id);
     const { error } = await db.rpc("decide_lease_social_request", { p_id: row.id, p_decision: decision, p_note: note });
     if (error) {
@@ -107,6 +108,7 @@ export default function SocialsTab({
       toast({ title: `Could not ${verb.toLowerCase()}`, description: error.message, variant: "destructive" });
       return;
     }
+    const byHand = decision === "cancelled" ? await voidRequestInvoices("event", row.id) : [];
     // The decision is saved; the email is a separate step that can be retried.
     const { data: sent, error: mailError } = await supabase.functions.invoke("lease-social-decision-email", {
       body: { request_id: row.id },
@@ -114,19 +116,28 @@ export default function SocialsTab({
     setBusy(null);
     if (mailError || !sent?.ok) {
       toast({
-        title: `${verb}d, but the email did not go out`,
-        description: "Use Resend email on this request, or tell the tenant in the group.",
+        title: `${decision === "declined" ? "Declined" : "Cancelled"}, but the email did not go out`,
+        description: ["Use Resend email on this request, or tell the tenant in the group.", ...byHand].join(" "),
         variant: "destructive",
       });
     } else {
       toast({
-        title: `${verb}d`,
-        description:
-          decision === "approved"
-            ? `On the calendar. The tenant got an email.${isWeekendSocial(row.event_date) ? " Check Extra charges for the weekend cleaning fee." : ""}`
-            : "The tenant got an email.",
+        title: decision === "declined" ? "Declined" : "Cancelled",
+        description: ["The tenant got an email.", ...byHand].join(" "),
+        variant: byHand.length ? "destructive" : "default",
       });
     }
+    await reload();
+  };
+
+  // The approval, its charge and its invoice are saved together; the two emails
+  // are separate steps, each with its own retry button on the request.
+  const afterApprove: React.ComponentProps<typeof ApproveRequestDialog>["onApproved"] = async (req, invoice) => {
+    const { data: sent, error: mailError } = await supabase.functions.invoke("lease-social-decision-email", {
+      body: { request_id: req.id },
+    });
+    const invoiceSent = invoice ? await sendInvoice(invoice.id) : true;
+    toast(approvedMessage(!mailError && !!sent?.ok, invoice, invoiceSent));
     await reload();
   };
 
@@ -147,7 +158,7 @@ export default function SocialsTab({
   if (isLoading) {
     return (
       <div className="flex items-center gap-2 text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin" /> Loading socials…
+        <Loader2 className="h-4 w-4 animate-spin" /> Loading events…
       </div>
     );
   }
@@ -159,9 +170,10 @@ export default function SocialsTab({
   return (
     <div className="space-y-4">
       <EditLeaseRequestDialog request={editing} onClose={() => setEditing(null)} onSaved={reload} />
+      <ApproveRequestDialog request={approving} onClose={() => setApproving(null)} onApproved={afterApprove} />
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Upcoming socials ({upcoming.length})</CardTitle>
+          <CardTitle className="text-base">Events ({upcoming.length})</CardTitle>
         </CardHeader>
         <CardContent>
           {upcoming.length === 0 ? (
@@ -196,13 +208,7 @@ export default function SocialsTab({
                   {r.status === "pending" && (
                     <div className="text-muted-foreground">Not on the calendar until you approve it.</div>
                   )}
-                  {r.status !== "declined" && r.status !== "cancelled" && isWeekendSocial(r.event_date) && (
-                    <div className="text-muted-foreground">
-                      {r.status === "approved"
-                        ? "Friday/Saturday social: the lease cleaning fee is in Extra charges."
-                        : "Friday/Saturday social: approving adds the lease cleaning fee to Extra charges."}
-                    </div>
-                  )}
+                  {r.status === "approved" && <RequestChargeLine tenantId={tenantId} kind="event" id={r.id} />}
                   <LesseeRequestExtras kind="social" id={r.id} row={r} onChanged={reload} />
                   {r.status !== "pending" && !r.withdrawn_at && (
                     <div className="text-muted-foreground">
@@ -215,7 +221,14 @@ export default function SocialsTab({
                   <div className="flex flex-wrap gap-2 pt-1">
                     {r.status === "pending" && (
                       <>
-                        <Button size="sm" onClick={() => decide(r, "approved")} disabled={busy === r.id}>
+                        <Button size="sm" onClick={() =>
+                            setApproving({
+                              kind: "event",
+                              id: r.id,
+                              title: `${r.event_name}, ${formatSocialDate(r.event_date)}, ${formatSocialTime(r.start_time)} to ${formatSocialTime(r.end_time)}`,
+                              billable: true,
+                            })
+                          } disabled={busy === r.id}>
                           <Check className="h-4 w-4 mr-1" /> Approve
                         </Button>
                         <Button size="sm" variant="outline" onClick={() => decide(r, "declined")} disabled={busy === r.id}>
@@ -251,7 +264,7 @@ export default function SocialsTab({
                         <X className="h-4 w-4 mr-1" /> Cancel
                       </Button>
                     )}
-                    {r.status === "approved" && onAddCharge && !isWeekendSocial(r.event_date) && (
+                    {r.status === "approved" && onAddCharge && (
                       <Button
                         size="sm"
                         variant="outline"
@@ -259,7 +272,7 @@ export default function SocialsTab({
                           onAddCharge({
                             charge_type: "cleaning",
                             charge_date: r.event_date,
-                            description: `Social cleaning ${r.event_date}: ${r.event_name}`,
+                            description: `Event cleaning ${r.event_date}: ${r.event_name}`,
                             quantity: 1,
                           })
                         }

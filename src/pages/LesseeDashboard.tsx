@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,7 @@ import { AlertTriangle, CalendarCheck, Loader2, XCircle } from "lucide-react";
 import EmailCodeForm from "@/components/auth/EmailCodeForm";
 import DashboardHeader from "@/components/dashboard/DashboardHeader";
 import DashboardLoginShell from "@/components/dashboard/DashboardLoginShell";
+import LesseeCalendar from "@/components/leases/LesseeCalendar";
 import { useDashboardTitle } from "@/lib/oevDashboard";
 import {
   KIND_TEXT,
@@ -40,7 +41,6 @@ import {
   requestActions,
   saveSession,
   savePreview,
-  type CalendarEntry,
   type Dashboard,
   type PortalRequest,
   type PortalResponse,
@@ -497,33 +497,6 @@ function RequestForm({
   );
 }
 
-// -------------------------------------------------------------- schedule
-function entryLabel(e: CalendarEntry, lang: Lang): string {
-  switch (e.type) {
-    case "regular":
-      return L.regular[lang];
-    case "closed":
-      return L.approvedClosed[lang];
-    case "change":
-      return L.approvedChange[lang];
-    case "extra":
-      return L.approvedExtra[lang];
-    default:
-      return L.approvedSocial[lang] + (e.label ? `: ${e.label}` : "");
-  }
-}
-
-function entryWhen(e: CalendarEntry, lang: Lang): string {
-  if (e.type === "regular") {
-    return spanLabel({ date: e.date, start: e.start ?? "", end: e.end ?? "", all_day: e.all_day }, lang) +
-      (e.ends_next_day ? (lang === "es" ? " (día siguiente)" : " (next day)") : "");
-  }
-  return requestWhen(
-    { kind: e.type, start_date: e.date, end_date: e.end_date, start_time: e.start, end_time: e.end, ends_next_day: e.ends_next_day },
-    lang,
-  );
-}
-
 // ------------------------------------------------------------------ page
 export default function LesseeDashboard() {
   const [lang, setLangState] = useState<Lang>(initialLang);
@@ -595,8 +568,6 @@ export default function LesseeDashboard() {
     await load();
   };
 
-  const sortedCalendar = useMemo(() => dash?.calendar ?? [], [dash]);
-
   if (!session) {
     return (
       <>
@@ -621,7 +592,7 @@ export default function LesseeDashboard() {
         }}
       />
 
-      <main className="container mx-auto max-w-3xl px-4 py-6 space-y-6">
+      <main className="container mx-auto max-w-5xl px-4 py-6 space-y-6">
         {session.preview && (
           <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{L.preview[lang]}</div>
         )}
@@ -642,24 +613,7 @@ export default function LesseeDashboard() {
               <p className="text-sm text-muted-foreground">{fill(L.signedInAs[lang], { name: dash.contact.name })}</p>
             )}
 
-            <Card className="p-5">
-              <h2 className="text-lg font-semibold">{L.schedule[lang]}</h2>
-              <p className="text-sm text-muted-foreground mb-3">{L.scheduleHelp[lang]}</p>
-              {sortedCalendar.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{L.noSchedule[lang]}</p>
-              ) : (
-                <ul className="divide-y">
-                  {sortedCalendar.map((e) => (
-                    <li key={`${e.type}-${e.date}-${e.start}-${e.request_id ?? ""}`} className="py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
-                      <span>{entryWhen(e, lang)}</span>
-                      <Badge variant={e.type === "regular" ? "outline" : e.type === "closed" ? "secondary" : "default"}>
-                        {entryLabel(e, lang)}
-                      </Badge>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
+            <LesseeCalendar lang={lang} session={session.token} today={dash.today} version={dash.requests} onSignedOut={signedOut} />
 
             <Card className="p-5">
               <h2 className="text-lg font-semibold mb-3">{L.requests[lang]}</h2>

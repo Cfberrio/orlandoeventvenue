@@ -35,7 +35,7 @@ const KIND_NAME: Record<RequestKind, string> = {
   closed: "Closed / day off",
   change: "Different hours",
   extra: "Extra hours",
-  social: "Social",
+  social: "Event",
 };
 
 /** What OEV can edit, in page order, with a plain-English label. */
@@ -59,7 +59,7 @@ export const COPY_FIELDS: CopyField[] = [
   { key: "T.onlyRequest", label: "\"A request is only a request\"", group: "Rules shown to the lessee", long: true },
   {
     key: "T.socialRules",
-    label: "Social rules (one per line)",
+    label: "Event rules (one per line)",
     group: "Rules shown to the lessee",
     list: true,
     hint: "Text only. The calendar still enforces Sunday 7 PM, third Thursday 7–9 PM and the 11:59 PM end. Ask Cristian to change a rule itself.",
@@ -69,8 +69,8 @@ export const COPY_FIELDS: CopyField[] = [
   { key: "T.lastDay", label: "Last day", group: "Form labels" },
   { key: "T.start", label: "Start", group: "Form labels" },
   { key: "T.end", label: "End", group: "Form labels" },
-  { key: "T.startSocial", label: "Start (social)", group: "Form labels" },
-  { key: "T.endSocial", label: "End (social)", group: "Form labels" },
+  { key: "T.startSocial", label: "Start (event)", group: "Form labels" },
+  { key: "T.endSocial", label: "End (event)", group: "Form labels" },
   { key: "T.pastMidnight", label: "Ends after midnight", group: "Form labels" },
   { key: "T.eventName", label: "Event name", group: "Form labels" },
   { key: "T.guests", label: "Expected guests", group: "Form labels" },
@@ -78,7 +78,7 @@ export const COPY_FIELDS: CopyField[] = [
   { key: "T.phone", label: "Phone", group: "Form labels" },
   { key: "T.notes", label: "Notes", group: "Form labels" },
   { key: "T.notesHoursPh", label: "Notes example (hours)", group: "Form labels", long: true },
-  { key: "T.notesSocialPh", label: "Notes example (social)", group: "Form labels", long: true },
+  { key: "T.notesSocialPh", label: "Notes example (event)", group: "Form labels", long: true },
   { key: "T.send", label: "Send button", group: "Buttons and answers" },
   { key: "T.checking", label: "While checking the calendar", group: "Buttons and answers" },
   { key: "T.open", label: "When the time works", group: "Buttons and answers" },

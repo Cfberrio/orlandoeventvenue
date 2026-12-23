@@ -28,7 +28,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const KINDS: RequestKind[] = ["social", "closed", "change", "extra"];
 
-export type PortalAction = "dashboard" | "check" | "submit" | "withdraw" | "ask_cancel" | "logout";
+export type PortalAction = "dashboard" | "calendar" | "check" | "submit" | "withdraw" | "ask_cancel" | "logout";
 export type PortalBody =
   | { action: "send_code"; email: string }
   | { action: "verify_code"; email: string; code: string }
@@ -68,10 +68,16 @@ export function parsePortalBody(body: unknown): PortalBody | null {
   }
 
   const action = b.action as PortalAction;
-  if (!["dashboard", "check", "submit", "withdraw", "ask_cancel", "logout"].includes(action)) return null;
+  if (!["dashboard", "calendar", "check", "submit", "withdraw", "ask_cancel", "logout"].includes(action)) return null;
   if (typeof b.session !== "string" || !SESSION.test(b.session)) return null;
 
   if (action === "dashboard" || action === "logout") return { action, session: b.session, input: {} };
+
+  if (action === "calendar") {
+    const day = (v: unknown): v is string => typeof v === "string" && DATE.test(v) && realDay(v);
+    if (!day(b.from) || !day(b.to) || b.to < b.from) return null;
+    return { action, session: b.session, input: { from: b.from, to: b.to } };
+  }
 
   if (action === "withdraw" || action === "ask_cancel") {
     if (typeof b.id !== "string" || !UUID.test(b.id)) return null;

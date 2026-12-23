@@ -27,7 +27,7 @@ export const TENANT_FIELDS: FieldDef[] = [
 export const LEASE_FIELDS: FieldDef[] = [
   { key: "title", label: "Lease name", type: "text", required: true, placeholder: "Recurring License Agreement 2027" },
   { key: "status", label: "Status", type: "select", required: true, half: true, options: opts(LEASE_STATUS_LABEL) },
-  { key: "rent_due_day", label: "Rent due day of month", type: "number", step: "1", half: true },
+  { key: "rent_due_day", label: "Rent due day of month (1-28)", type: "number", step: "1", half: true },
   { key: "term_start", label: "Term start", type: "date", half: true },
   { key: "term_end", label: "Term end", type: "date", half: true },
   { key: "monthly_rent", label: "Monthly rent ($)", type: "number", half: true },
@@ -45,10 +45,17 @@ export const LEASE_FIELDS: FieldDef[] = [
   { key: "cleaning_minimum", label: "Deep clean minimum ($)", type: "number", half: true },
   {
     key: "weekend_social_fee",
-    label: "Fri/Sat social cleaning fee ($)",
+    label: "Fri/Sat event cleaning fee ($)",
     type: "number",
     half: true,
-    hint: "Added to Extra charges when a Friday or Saturday social is approved. Empty = none.",
+    hint: "Added to Extra charges when a Friday or Saturday event is approved. Empty = none.",
+  },
+  {
+    key: "event_price",
+    label: "Price per event ($)",
+    type: "number",
+    half: true,
+    hint: "Charged when an event is approved. Empty = not in the contract: approving asks for the amount.",
   },
   { key: "schedule", label: "Schedule", type: "textarea", placeholder: "Mon–Thu 5:00 PM–11:59 PM" },
   { key: "insurance_required", label: "Insurance required", type: "textarea" },

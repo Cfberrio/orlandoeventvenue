@@ -55,7 +55,7 @@ export default function RequestsTab({
       toast({ title: "Could not save", description: error.message, variant: "destructive" });
       return;
     }
-    toast({ title: on ? "Socials allowed" : "Socials turned off" });
+    toast({ title: on ? "Event requests on" : "Event requests off" });
     await onTenantChanged();
   };
 
@@ -90,7 +90,7 @@ export default function RequestsTab({
               disabled={saving}
               onCheckedChange={(v) => void toggleSocials(v)}
             />
-            <Label htmlFor="allows-socials">This lessee can request socials</Label>
+            <Label htmlFor="allows-socials">This lessee can request events</Label>
           </div>
           {oldLink && (
             <div className="flex flex-wrap items-center gap-3">

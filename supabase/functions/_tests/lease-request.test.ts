@@ -96,7 +96,7 @@ describe("venue email", () => {
 
   it("socials use the 14-day flag and show no regular hours row", () => {
     const e = buildVenueRequestEmail({ ...base, kind: "social", start: "20:00", end: "01:00", eventName: "Monthly", shortNotice: false });
-    expect(e.subject).toEqual("Social: D&R Production, Thursday, December 24, 2026");
+    expect(e.subject).toEqual("Event: D&R Production, Thursday, December 24, 2026");
     expect(e.html).not.toContain("SHORT NOTICE");
     expect(e.html).not.toContain("regular hours then");
     expect(e.html).toContain("(next day)");
@@ -128,6 +128,6 @@ describe("hours decision email", () => {
     expect(buildHoursDecisionEmail("declined", row, []).text).toContain("Your hours stay as usual.");
     expect(buildHoursDecisionEmail("cancelled", row, []).text).toContain("back on the calendar");
     const extra = { ...row, kind: "extra" as const, start_time: "12:00", end_time: "13:00" };
-    expect(buildHoursDecisionEmail("approved", extra, []).text).toContain("billed as your lease says");
+    expect(buildHoursDecisionEmail("approved", extra, []).text).toContain("If there is a charge, the invoice comes in a separate email.");
   });
 });

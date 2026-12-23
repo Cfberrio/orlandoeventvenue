@@ -66,7 +66,7 @@ export default function RequestLinkCard() {
       <CardContent className="space-y-3 text-sm">
         <p className="text-muted-foreground">
           One link for every lessee, in English and Spanish. They pick who they are, then: closed that day, different
-          hours, extra hours, or a social (only lessees allowed socials). Nothing changes on any calendar until you approve
+          hours, extra hours, or an event. Nothing changes on any calendar until you approve
           it in the lessee's Requests tab. Holiday and special hours under 30 days ahead come in marked short notice.
         </p>
         {isLoading ? (

@@ -50,6 +50,7 @@ import {
   type LeaseCharge,
 } from "@/lib/leases";
 import RecordDialog, { type FieldDef, type RecordValues } from "@/components/admin/leases/RecordDialog";
+import RentBillingBlock from "@/components/admin/leases/RentBillingBlock";
 import SignedBadge from "@/components/admin/leases/SignedBadge";
 import RequestsTab from "@/components/admin/leases/RequestsTab";
 import type { ChargePrefill } from "@/components/admin/leases/HoursRequestsSection";
@@ -112,6 +113,7 @@ export default function LeaseDetail() {
     await refetch();
     queryClient.invalidateQueries({ queryKey: ["lease-tenants"] });
     queryClient.invalidateQueries({ queryKey: ["admin-invoices"] });
+    queryClient.invalidateQueries({ queryKey: ["lease-rent", tenantId] });
   };
 
   const lease = useMemo(() => (data ? currentLease(data.leases, today) : null), [data, today]);
@@ -558,9 +560,16 @@ export default function LeaseDetail() {
                       <Fact
                         label="Deep clean minimum"
                         value={l.cleaning_minimum != null ? money(l.cleaning_minimum) : "—"}
-                        sub={num(l.weekend_social_fee) > 0 ? `${money(l.weekend_social_fee)} per Fri/Sat social` : undefined}
+                        sub={[
+                          num(l.event_price) > 0 ? `${money(l.event_price)} per event` : null,
+                          num(l.weekend_social_fee) > 0 ? `${money(l.weekend_social_fee)} per Fri/Sat event` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ") || undefined}
                       />
                     </div>
+
+                    <RentBillingBlock lease={l} today={today} onChanged={reload} />
 
                     {depositPaidInvoice && (
                       <p className="text-sm text-amber-700">
@@ -1043,7 +1052,7 @@ export default function LeaseDetail() {
               {lease.included_extra_hours ? `, first ${num(lease.included_extra_hours)} hours each month free` : ""}
               {lease.cleaning_minimum != null ? `; deep clean minimum ${money(lease.cleaning_minimum)}` : ""}
               {num(lease.weekend_social_fee) > 0
-                ? `; ${money(lease.weekend_social_fee)} cleaning fee per Friday or Saturday social, added when you approve it`
+                ? `; ${money(lease.weekend_social_fee)} cleaning fee per Friday or Saturday event, added when you approve it`
                 : ""}
               .
               {num(lease.included_extra_hours) > 0 &&

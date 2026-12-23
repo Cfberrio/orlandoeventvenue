@@ -14,6 +14,16 @@ import { buildVenueRequestEmail } from "../_shared/lease-request";
 const SESSION = "uttSYk7kTqyHKhdIvgnhMVVN-IsL7By6LjEytUilvJ8";
 const ID = "948ffcc4-7ad0-4583-aaec-042689b9a4f6";
 
+describe("calendar range", () => {
+  const cal = (from: unknown, to: unknown) => parsePortalBody({ action: "calendar", session: SESSION, from, to });
+  it("passes two real days through and nothing else", () => {
+    expect(cal("2026-11-29", "2027-01-02")).toEqual({ action: "calendar", session: SESSION, input: { from: "2026-11-29", to: "2027-01-02" } });
+    expect(cal("2027-02-30", "2027-03-01")).toBeNull();
+    expect(cal("2027-01-02", "2027-01-01")).toBeNull();
+    expect(cal("2027-01-02", undefined)).toBeNull();
+  });
+});
+
 describe("lessee portal input", () => {
   it("send_code and verify_code need a real email; the code is 6 digits", () => {
     expect(parsePortalBody({ action: "send_code", email: " Delia@Example.COM " })).toEqual({

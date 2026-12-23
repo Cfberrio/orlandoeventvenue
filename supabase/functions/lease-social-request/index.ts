@@ -61,7 +61,7 @@ async function notifyVenue(details: {
     ["Notes", details.notes ?? "None"],
   ];
   const html = `<div style="font-family:Arial,sans-serif;font-size:15px;color:#111">
-<p><strong>New social request. It is NOT on the calendar and blocks nothing until you approve it.</strong></p>
+<p><strong>New event request. It is NOT on the calendar and blocks nothing until you approve it.</strong></p>
 <table cellpadding="6" style="border-collapse:collapse">${rows
     .map(([k, v]) => `<tr><td style="color:#555">${escapeHtml(k)}</td><td>${escapeHtml(v)}</td></tr>`)
     .join("")}</table>
@@ -76,7 +76,7 @@ async function notifyVenue(details: {
       from: gmailUser,
       to: VENUE_INBOX,
       subject: `Social request: ${details.tenantName} on ${day}`,
-      content: `New social request from ${details.tenantName}: ${details.eventName}, ${when}. Approve or decline: ${adminUrl}`,
+      content: `New event request from ${details.tenantName}: ${details.eventName}, ${when}. Approve or decline: ${adminUrl}`,
       html: sanitizeForSmtp(html),
     });
   } finally {

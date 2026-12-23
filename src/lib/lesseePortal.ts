@@ -32,7 +32,9 @@ export interface PortalRequest {
 }
 
 export interface CalendarEntry {
-  type: "regular" | "closed" | "change" | "extra" | "social";
+  /** busy = someone else's time; the server never says whose. */
+  type: "regular" | "closed" | "change" | "extra" | "social" | "busy";
+  status: "approved" | "pending";
   date: string;
   end_date: string;
   start: string | null;
@@ -49,8 +51,15 @@ export interface Dashboard {
   preview: boolean;
   tenant: { id: string; name: string; allows_socials: boolean };
   contact: { name: string; phone: string | null; email: string } | null;
-  calendar: CalendarEntry[];
   requests: PortalRequest[];
+}
+
+export interface CalendarResponse {
+  ok: true;
+  from: string;
+  to: string;
+  today: string;
+  entries: CalendarEntry[];
 }
 
 export interface PortalResponse {
@@ -158,12 +167,24 @@ export const L = {
     es: "Vista previa: ve el panel como lo ve el arrendatario. Solo lectura.",
   },
   signedInAs: { en: "Signed in as {name}", es: "Conectado como {name}" },
-  schedule: { en: "Your schedule, next 8 weeks", es: "Su horario, próximas 8 semanas" },
-  scheduleHelp: {
-    en: "What the venue calendar holds for you. Changes appear here once Orlando Event Venue approves them.",
-    es: "Lo que el calendario del local tiene para ustedes. Los cambios aparecen aquí cuando Orlando Event Venue los aprueba.",
+  calendar: { en: "Calendar", es: "Calendario" },
+  calendarHelp: {
+    en: "Your hours and events at the venue. A request that is waiting for approval has a dashed border; it is not on the venue calendar yet.",
+    es: "Sus horarios y eventos en el local. Una solicitud que espera aprobación tiene borde punteado; todavía no está en el calendario del local.",
   },
-  noSchedule: { en: "Nothing on the calendar in the next 8 weeks.", es: "Nada en el calendario en las próximas 8 semanas." },
+  calendarView: { en: "Calendar view", es: "Vista del calendario" },
+  calendarFailed: { en: "The calendar could not load.", es: "No se pudo cargar el calendario." },
+  tryAgain: { en: "Try again", es: "Reintentar" },
+  week: { en: "Week", es: "Semana" },
+  month: { en: "Month", es: "Mes" },
+  today: { en: "Today", es: "Hoy" },
+  back: { en: "Back", es: "Atrás" },
+  forward: { en: "Forward", es: "Adelante" },
+  nothingThatDay: { en: "Nothing on this day.", es: "Nada este día." },
+  allDay: { en: "All day", es: "Todo el día" },
+  nextDay: { en: "(next day)", es: "(día siguiente)" },
+  notAvailable: { en: "Not available", es: "No disponible" },
+  keyHours: { en: "Your hours", es: "Sus horarios" },
   requests: { en: "Your requests", es: "Sus solicitudes" },
   noRequests: { en: "No requests yet.", es: "Todavía no hay solicitudes." },
   newRequest: { en: "New request", es: "Nueva solicitud" },
@@ -194,10 +215,10 @@ export const L = {
   noteFromOev: { en: "Note from Orlando Event Venue: {note}", es: "Nota de Orlando Event Venue: {note}" },
   sessionEnded: { en: "Your session ended. Please sign in again.", es: "Su sesión terminó. Entre de nuevo." },
   regular: { en: "Regular hours", es: "Horario regular" },
-  approvedClosed: { en: "Day off (approved)", es: "Día libre (aprobado)" },
-  approvedChange: { en: "Different hours (approved)", es: "Horario distinto (aprobado)" },
-  approvedExtra: { en: "Extra hours (approved)", es: "Horas extra (aprobadas)" },
-  approvedSocial: { en: "Social (approved)", es: "Social (aprobado)" },
+  dayOff: { en: "Day off", es: "Día libre" },
+  changedHours: { en: "Different hours", es: "Horario distinto" },
+  extraHours: { en: "Extra hours", es: "Horas extra" },
+  event: { en: "Event", es: "Evento" },
   previewNoActions: { en: "Preview is read-only.", es: "La vista previa es solo lectura." },
 } satisfies Record<string, Record<Lang, string>>;
 

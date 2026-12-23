@@ -158,7 +158,7 @@ export function hoursWhen(r: HoursRow, lang: Lang = "en"): string {
 }
 
 export const KIND_LABEL: Record<RequestKind, Record<Lang, string>> = {
-  social: { en: "Social", es: "Social" },
+  social: { en: "Event", es: "Evento" },
   closed: { en: "Closed / not using the venue", es: "Cerrado / no usarán el local" },
   change: { en: "Different hours", es: "Horario distinto" },
   extra: { en: "Extra hours", es: "Horas extra" },
@@ -214,10 +214,10 @@ export function buildVenueRequestEmail(d: VenueRequestDetails): { subject: strin
     : "None";
   const notice = d.kind === "social" ? "14 days" : "30 days";
   const effect: Record<RequestKind, string> = {
-    social: "Approve puts it on the calendar.",
+    social: "Approve puts it on the calendar and sends the invoice if the contract has a charge.",
     closed: "Approve frees their regular hours on those days so the website can sell them.",
     change: "Approve replaces their regular hours that day with the new hours.",
-    extra: "Approve blocks the extra hours. Their regular hours stay.",
+    extra: "Approve blocks the extra hours and sends the invoice if the contract has a charge. Their regular hours stay.",
   };
 
   const rows: [string, string][] = [
@@ -259,12 +259,12 @@ const DECISION_COPY: Record<HoursDecision, Record<HoursKind, Record<Lang, string
       es: "Aprobado. No usarán el local en estas fechas. Quitamos esas horas de su horario, así que podemos alquilarlas a otra persona.",
     },
     change: {
-      en: "Approved. Your hours for that day are the ones below. Your usual hours that day are released.",
-      es: "Aprobado. Su horario de ese día es el de abajo. El horario de siempre de ese día queda libre.",
+      en: "Approved. Your hours for that day are the ones below. Your usual hours that day are released. If there is a charge, the invoice comes in a separate email.",
+      es: "Aprobado. Su horario de ese día es el de abajo. El horario de siempre de ese día queda libre. Si hay un cobro, la factura llega en otro correo.",
     },
     extra: {
-      en: "Approved. These extra hours are yours and on the venue calendar. Extra hours are billed as your lease says.",
-      es: "Aprobado. Estas horas extra son suyas y ya están en el calendario del local. Las horas extra se cobran según su contrato.",
+      en: "Approved. These extra hours are yours and on the venue calendar. If there is a charge, the invoice comes in a separate email.",
+      es: "Aprobado. Estas horas extra son suyas y ya están en el calendario del local. Si hay un cobro, la factura llega en otro correo.",
     },
   },
   declined: {

@@ -59,7 +59,7 @@ export const TIME_OPTIONS: string[] = Array.from({ length: 48 }, (_, i) =>
 );
 
 /**
- * End times to offer: every half hour plus 11:59 PM. A social ends the same day
+ * End times to offer: every half hour plus 11:59 PM. An event ends the same day
  * (Luis 2026-12-22), so it only offers times after its start. The current value
  * always stays in the list so the select never shows another time than the form has.
  */
@@ -91,8 +91,8 @@ export const KIND_TEXT: Record<RequestKind, Record<Lang, { title: string; help: 
     es: { title: "Horas extra", help: "Tiempo adicional a su horario de siempre." },
   },
   social: {
-    en: { title: "Social", help: "An event you host at the venue." },
-    es: { title: "Social", help: "Un evento que ustedes organizan en el local." },
+    en: { title: "Event", help: "An event you host at the venue." },
+    es: { title: "Evento", help: "Un evento que ustedes organizan en el local." },
   },
 };
 
@@ -121,12 +121,12 @@ export const T = {
     en: [
       "Sundays: the earliest start is 7:00 PM.",
       "Third Thursday of every month: 7:00 to 9:00 PM is reserved.",
-      "Socials start at 9:00 AM or later and end by 11:59 PM on the calendar. If you will stay later, say so in the notes.",
+      "Events start at 9:00 AM or later and end by 11:59 PM on the calendar. If you will stay later, say so in the notes.",
     ],
     es: [
       "Domingos: lo más temprano es a las 7:00 PM.",
       "Tercer jueves de cada mes: de 7:00 a 9:00 PM está reservado.",
-      "Los socials empiezan a las 9:00 AM o después y en el calendario terminan a más tardar a las 11:59 PM. Si se van a quedar más tarde, pónganlo en las notas.",
+      "Los eventos empiezan a las 9:00 AM o después y en el calendario terminan a más tardar a las 11:59 PM. Si se van a quedar más tarde, pónganlo en las notas.",
     ],
   },
   date: { en: "Date", es: "Fecha" },
@@ -201,13 +201,13 @@ export function reasonText(r: ReasonCode | null | undefined, lang: Lang): string
     case "pick_tenant":
       return es ? "Primero elijan quiénes son." : "Pick who you are first.";
     case "socials_not_allowed":
-      return es ? "Los socials no están incluidos en su contrato." : "Socials are not part of your lease.";
+      return es ? "Los eventos no están activados para ustedes. Escríbannos." : "Event requests are turned off for you. Message us.";
     case "past_date":
       return es ? `Elijan una fecha desde el ${d(r.earliest)}.` : `Pick a date from ${d(r.earliest)} on.`;
     case "too_far":
       return es ? "Esa fecha está a más de un año. Envíenla más cerca de la fecha." : "That date is more than a year away. Please send it closer to the date.";
     case "social_start_before_9":
-      return es ? "Un social empieza a las 9:00 AM o después." : "A social starts at 9:00 AM or later.";
+      return es ? "Un evento empieza a las 9:00 AM o después." : "An event starts at 9:00 AM or later.";
     case "past_midnight_end":
       return es ? "Si pasa de la medianoche, debe terminar a más tardar a las 4:00 AM." : "If it runs past midnight, it must end by 4:00 AM.";
     case "ends_by_midnight":
@@ -256,7 +256,7 @@ export function reasonText(r: ReasonCode | null | undefined, lang: Lang): string
     case "not_found":
       return es ? "No encontramos esa solicitud." : "That request was not found.";
     case "missing_name":
-      return es ? "Escriban su nombre (y el nombre del evento si es un social)." : "Add your name (and the event name for a social).";
+      return es ? "Escriban su nombre (y el nombre del evento si es un evento)." : "Add your name (and the event name for an event).";
     default:
       return es ? "Esa hora no está disponible." : "That time is not available.";
   }

@@ -7,7 +7,7 @@
 //                                   access, so the endpoint never says who does.
 //   verify_code {email, code}    -> {session}: a 30-day opaque token; only its
 //                                   SHA-256 is stored.
-//   dashboard | check | submit | withdraw | ask_cancel | logout {session, ...}
+//   dashboard | calendar | check | submit | withdraw | ask_cancel | logout {session, ...}
 //                                -> public.lease_portal, locked to the
 //                                   session's lessee. submit / withdraw /
 //                                   ask_cancel email the venue inbox.

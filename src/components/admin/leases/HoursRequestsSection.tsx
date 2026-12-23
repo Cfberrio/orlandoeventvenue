@@ -7,6 +7,9 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { AlertTriangle, Check, Loader2, Pencil, Plus, X } from "lucide-react";
 import { KIND_TEXT, requestWhen, timeLabel, type HoursKind } from "@/lib/leaseRequest";
+import { approvedMessage, sendInvoice, voidRequestInvoices } from "@/lib/leaseBilling";
+import ApproveRequestDialog, { type RequestToApprove } from "./ApproveRequestDialog";
+import RequestChargeLine from "./RequestChargeLine";
 import { LesseeBadges, LesseeRequestExtras } from "./LesseeRequestExtras";
 import EditLeaseRequestDialog, { type EditableRequest } from "./EditLeaseRequestDialog";
 
@@ -14,7 +17,8 @@ import EditLeaseRequestDialog, { type EditableRequest } from "./EditLeaseRequest
 // Pending = no calendar change. Approve: closed frees their regular hours,
 // different hours replaces them that day, extra hours blocks the new time.
 // Cancel undoes an approval (refused if the freed hours were sold since).
-// Every change goes through decide_lease_hours_request; then
+// Approving goes through approve_lease_request (calendar + charge + invoice),
+// the rest through decide_lease_hours_request; then
 // lease-hours-decision-email tells the lessee in English and Spanish.
 
 export interface HoursRequestRow {
@@ -85,6 +89,7 @@ export default function HoursRequestsSection({
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState<EditableRequest | null>(null);
+  const [approving, setApproving] = useState<RequestToApprove | null>(null);
 
   const key = ["lease-hours-requests", tenantId];
   const { data: requests = [], isLoading } = useQuery({
@@ -104,20 +109,21 @@ export default function HoursRequestsSection({
   const reload = async () => {
     await queryClient.invalidateQueries({ queryKey: key });
     await queryClient.invalidateQueries({ queryKey: ["lease-pending-requests"] });
+    await queryClient.invalidateQueries({ queryKey: ["lease-tenant", tenantId] });
+    await queryClient.invalidateQueries({ queryKey: ["lease-tenants"] });
   };
 
   const sendEmail = (id: string, force = false) =>
     supabase.functions.invoke("lease-hours-decision-email", { body: { request_id: id, force } });
 
-  const decide = async (row: HoursRequestRow, decision: "approved" | "declined" | "cancelled") => {
-    const verb = decision === "approved" ? "Approve" : decision === "declined" ? "Decline" : "Cancel";
-    let note: string | null = null;
+  const decide = async (row: HoursRequestRow, decision: "declined" | "cancelled") => {
+    const verb = decision === "declined" ? "Decline" : "Cancel";
     const answer = window.prompt(
-      `${verb} this request? The lessee gets an email in English and Spanish.\nOptional note for them (leave empty for none):`,
+      `${verb} this request? The lessee gets an email in English and Spanish${decision === "cancelled" ? ", and an unpaid invoice for it is voided" : ""}.\nOptional note for them (leave empty for none):`,
       "",
     );
     if (answer === null) return;
-    note = answer.trim() || null;
+    const note = answer.trim() || null;
 
     setBusy(row.id);
     const { error } = await db.rpc("decide_lease_hours_request", { p_id: row.id, p_decision: decision, p_note: note });
@@ -126,22 +132,35 @@ export default function HoursRequestsSection({
       toast({ title: `Could not ${verb.toLowerCase()}`, description: error.message, variant: "destructive" });
       return;
     }
+    const byHand = decision === "cancelled" ? await voidRequestInvoices("hours", row.id) : [];
     // The decision is saved; the email is a separate step that can be retried.
     const { data: sent, error: mailError } = await sendEmail(row.id);
     setBusy(null);
-    const calendarNote =
-      decision === "declined"
-        ? ""
-        : " Then do the by-hand step shown on the request (Peerspace + Google Calendar).";
+    const done = decision === "declined" ? "Declined" : "Cancelled";
+    const todo = [
+      ...byHand,
+      ...(decision === "declined" ? [] : ["Then do the by-hand step shown on the request (Peerspace + Google Calendar)."]),
+    ];
     if (mailError || !sent?.ok) {
       toast({
-        title: `${verb}d, but the email did not go out`,
-        description: `Use Resend email on this request.${calendarNote}`,
+        title: `${done}, but the email did not go out`,
+        description: ["Use Resend email on this request.", ...todo].join(" "),
         variant: "destructive",
       });
     } else {
-      toast({ title: `${verb}d. The lessee got an email.`, description: calendarNote.trim() || undefined });
+      toast({
+        title: `${done}. The lessee got an email.`,
+        description: todo.join(" ") || undefined,
+        variant: byHand.length ? "destructive" : "default",
+      });
     }
+    await reload();
+  };
+
+  const afterApprove: React.ComponentProps<typeof ApproveRequestDialog>["onApproved"] = async (req, invoice) => {
+    const { data: sent, error: mailError } = await sendEmail(req.id);
+    const invoiceSent = invoice ? await sendInvoice(invoice.id) : true;
+    toast(approvedMessage(!mailError && !!sent?.ok, invoice, invoiceSent));
     await reload();
   };
 
@@ -174,6 +193,7 @@ export default function HoursRequestsSection({
   return (
     <div className="space-y-4">
       <EditLeaseRequestDialog request={editing} onClose={() => setEditing(null)} onSaved={reload} />
+      <ApproveRequestDialog request={approving} onClose={() => setApproving(null)} onApproved={afterApprove} />
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base">Holiday and special hours ({upcoming.length})</CardTitle>
@@ -214,6 +234,9 @@ export default function HoursRequestsSection({
                         : "They had no regular hours left on the calendar for these dates."}
                     </div>
                   )}
+                  {r.status === "approved" && r.kind !== "closed" && (
+                    <RequestChargeLine tenantId={tenantId} kind="hours" id={r.id} />
+                  )}
                   <LesseeRequestExtras kind={r.kind} id={r.id} row={r} onChanged={reload} />
                   {r.status !== "pending" && !r.withdrawn_at && (
                     <div className="text-muted-foreground">
@@ -226,7 +249,14 @@ export default function HoursRequestsSection({
                   <div className="flex flex-wrap gap-2 pt-1">
                     {r.status === "pending" && (
                       <>
-                        <Button size="sm" onClick={() => decide(r, "approved")} disabled={busy === r.id}>
+                        <Button size="sm" onClick={() =>
+                            setApproving({
+                              kind: "hours",
+                              id: r.id,
+                              title: `${KIND_TEXT[r.kind].en.title}, ${requestWhen(r)}`,
+                              billable: r.kind !== "closed",
+                            })
+                          } disabled={busy === r.id}>
                           {busy === r.id ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Check className="h-4 w-4 mr-1" />}
                           Approve
                         </Button>

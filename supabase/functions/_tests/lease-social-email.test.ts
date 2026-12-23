@@ -24,14 +24,14 @@ describe("lease social decision email", () => {
 
   it("approved says confirmed and on the calendar", () => {
     const e = buildSocialDecisionEmail("approved", row, ["Delia Madera"]);
-    expect(e.subject).toEqual("Your Social Is Confirmed: Monthly <Social>, Saturday, January 2, 2027");
+    expect(e.subject).toEqual("Your Event Is Confirmed: Monthly <Social>, Saturday, January 2, 2027");
     expect(e.text).toContain("on the venue calendar");
     expect(e.html).toContain("Confirmed");
   });
 
   it("declined says nothing was added and asks for a new request", () => {
     const e = buildSocialDecisionEmail("declined", { ...row, decision_note: "Private event <b>that night</b>" }, ["Raúl"]);
-    expect(e.subject.startsWith("We Can't Host This Social")).toBe(true);
+    expect(e.subject.startsWith("We Can't Host This Event")).toBe(true);
     expect(e.text).toContain("nothing was added to the calendar");
     expect(e.text).toContain("Note from Luis: Private event <b>that night</b>");
     expect(e.html).toContain("Private event &lt;b&gt;that night&lt;/b&gt;");

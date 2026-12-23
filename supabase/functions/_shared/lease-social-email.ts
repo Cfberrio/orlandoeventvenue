@@ -1,4 +1,4 @@
-// Decision emails for lease social requests (ClickUp 1dfqjx70rt4, Luis
+// Decision emails for lease event requests ("social" in code) (ClickUp 1dfqjx70rt4, Luis
 // 2026-12-17): the tenant hears back the way an external booking does, in the
 // same branded layout as E01. Pure: no Deno or network imports.
 import {
@@ -54,27 +54,28 @@ export function greetingNames(names: string[]): string {
 
 const COPY: Record<SocialDecision, { title: string; preview: string; lines: string[] }> = {
   approved: {
-    title: "Your Social Is Confirmed",
+    title: "Your Event Is Confirmed",
     preview: "It's on the venue calendar.",
     lines: [
-      "Your social is approved and on the venue calendar. Those hours are yours.",
+      "Your event is approved and on the venue calendar. Those hours are yours.",
       "Same entry as always: the lockbox and the magnetic key.",
+      "If there is a charge, the invoice comes in a separate email.",
     ],
   },
   declined: {
-    title: "We Can't Host This Social",
+    title: "We Can't Host This Event",
     preview: "Please pick another date.",
     lines: [
-      "We can't approve this social request, so nothing was added to the calendar.",
-      "Please send a new request with another date or time through your social link.",
+      "We can't approve this event request, so nothing was added to the calendar.",
+      "Please send a new request with another date or time on the OEV Lessee Dashboard or your request link.",
     ],
   },
   cancelled: {
-    title: "Your Social Was Cancelled",
+    title: "Your Event Was Cancelled",
     preview: "It's off the venue calendar.",
     lines: [
-      "This social was cancelled and is no longer on the venue calendar.",
-      "If you still want a date, send a new request through your social link.",
+      "This event was cancelled and is no longer on the venue calendar.",
+      "If you still want a date, send a new request on the OEV Lessee Dashboard or your request link.",
     ],
   },
 };
@@ -101,7 +102,7 @@ export function buildSocialDecisionEmail(
     ) +
     gap() +
     referenceModule([
-      ["Social", escapeHtml(row.event_name)],
+      ["Event", escapeHtml(row.event_name)],
       ["When", escapeHtml(when)],
       ["Guests", row.expected_guests ? String(row.expected_guests) : "Not given"],
       ["Status", decision === "approved" ? "Confirmed" : decision === "declined" ? "Not approved" : "Cancelled"],
