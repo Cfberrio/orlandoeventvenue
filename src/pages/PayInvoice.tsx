@@ -11,13 +11,15 @@ import { supabase } from "@/integrations/supabase/client";
 // edge function answers with a Stripe URL (reused or freshly opened) or a state.
 
 type PayState = "loading" | "redirect" | "paid" | "void" | "not_found" | "processing" | "busy" | "error" | "choose";
-type PayMethod = "card" | "us_bank_account";
+type PayMethod = "card" | "debit" | "us_bank_account";
 
 interface PayResponse {
   state?: Exclude<PayState, "loading">;
   url?: string;
   /** "choose": the methods this invoice accepts (ClickUp 1dfqjx6y59h). */
   methods?: PayMethod[];
+  /** Set when the lease agreed a credit card % and no debit fee (1dfqjx71jf7). */
+  credit_fee_pct?: number;
 }
 
 // The exact fee and total show on Stripe's page; the % here matches the fee
@@ -33,7 +35,18 @@ const METHOD_COPY: Record<PayMethod, { title: string; detail: string; Icon: type
     detail: "Credit or debit card. Card processing fee applies. Confirmed right away.",
     Icon: CreditCard,
   },
+  debit: {
+    title: "Pay by debit card",
+    detail: "No fee. Confirmed right away.",
+    Icon: CreditCard,
+  },
 };
+
+/** "Card" means credit only when debit is offered next to it. */
+function methodCopy(m: PayMethod, creditFeePct: number | null) {
+  if (m !== "card" || creditFeePct == null) return METHOD_COPY[m];
+  return { title: "Pay by credit card", detail: `${creditFeePct}% fee. Confirmed right away.`, Icon: CreditCard };
+}
 
 // Only Stripe-hosted pages are followed.
 const STRIPE_URL = /^https:\/\/(checkout|buy)\.stripe\.com\//;
@@ -74,6 +87,7 @@ const PayInvoice = () => {
   const navigate = useNavigate();
   const [state, setState] = useState<PayState>("loading");
   const [methods, setMethods] = useState<PayMethod[]>([]);
+  const [creditFeePct, setCreditFeePct] = useState<number | null>(null);
   const chosen = useRef<PayMethod | null>(null);
   const autoRetried = useRef(false);
 
@@ -93,6 +107,7 @@ const PayInvoice = () => {
       if (data.state === "choose") {
         chosen.current = null;
         setMethods((data.methods ?? []).filter((m): m is PayMethod => m in METHOD_COPY));
+        setCreditFeePct(typeof data.credit_fee_pct === "number" ? data.credit_fee_pct : null);
         setState("choose");
         return;
       }
@@ -148,7 +163,7 @@ const PayInvoice = () => {
           {choosing && (
             <div className="grid gap-3 text-left">
               {methods.map((m) => {
-                const { title, detail, Icon } = METHOD_COPY[m];
+                const { title, detail, Icon } = methodCopy(m, creditFeePct);
                 return (
                   <button
                     key={m}

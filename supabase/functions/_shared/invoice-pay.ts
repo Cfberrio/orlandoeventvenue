@@ -187,6 +187,69 @@ export function feeForMethod(method: PayMethod, invoiceAmountCents: number, card
   return { method, feePct: cardFeePct, feeCents, label: `Processing Fee (${cardFeePct}%)` };
 }
 
+// ---------------------------------------------------------------------------
+// Agreed card fee (ClickUp 1dfqjx71jf7, D&R lease 6.9): invoices with
+// agreed_card_fee_pct charge that % on credit cards and nothing on debit.
+// Stripe fixes the fee line before it knows the card, so the payer says which
+// one on /pay and each kind gets its own session (metadata.card_kind). The
+// webhook tells the office when the card used was not the kind picked.
+// ---------------------------------------------------------------------------
+
+/** What the payer picks on /pay. "debit" is a card session with no fee. */
+export type PayChoice = PayMethod | "debit";
+export type CardKind = "credit" | "debit";
+
+/** The agreed credit card %, or null when the invoice uses the normal card fee. */
+export function agreedCardFeePct(raw: unknown): number | null {
+  if (raw == null || raw === "") return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+export function choicesForInvoice(mode: unknown, agreedPct: number | null): PayChoice[] {
+  const methods = methodsForMode(mode);
+  return agreedPct == null ? methods : methods.flatMap((m): PayChoice[] => (m === "card" ? ["card", "debit"] : [m]));
+}
+
+/** Like resolvePayMethod, plus "debit" on invoices that have an agreed fee. */
+export function resolvePayChoice(mode: unknown, agreedPct: number | null, requested: unknown): PayChoice | null {
+  if (agreedPct == null) return resolvePayMethod(mode, requested);
+  const allowed = choicesForInvoice(mode, agreedPct);
+  const want: PayChoice | null = requested === "debit" ? "debit" : parsePayMethod(requested);
+  if (allowed.length === 1) return allowed[0];
+  return want && allowed.includes(want) ? want : null;
+}
+
+export function choiceMethod(choice: PayChoice): PayMethod {
+  return choice === "debit" ? "card" : choice;
+}
+
+/** null = the session does not separate credit from debit (every other invoice, and ACH). */
+export function choiceCardKind(choice: PayChoice, agreedPct: number | null): CardKind | null {
+  if (agreedPct == null || choice === "us_bank_account") return null;
+  return choice === "debit" ? "debit" : "credit";
+}
+
+/** The fee for one session. Debit on an agreed-fee invoice: none. */
+export function feeForCheckout(
+  method: PayMethod,
+  invoiceAmountCents: number,
+  cardFeePct: number,
+  cardKind: CardKind | null,
+): MethodFee {
+  if (method === "card" && cardKind === "debit") {
+    return { method, feePct: 0, feeCents: 0, label: "Debit card (no fee)" };
+  }
+  return feeForMethod(method, invoiceAmountCents, cardFeePct);
+}
+
+/** Why the office must look at a card payment, or null when the card matches the pick. */
+export function cardKindMismatch(kind: unknown, funding: unknown): "credit_paid_as_debit" | "debit_paid_as_credit" | null {
+  if (kind === "debit" && funding === "credit") return "credit_paid_as_debit";
+  if (kind === "credit" && (funding === "debit" || funding === "prepaid")) return "debit_paid_as_credit";
+  return null;
+}
+
 /** The method a stored Checkout session charges with (sessions here carry exactly one). */
 export function sessionPayMethod(types: readonly string[] | null | undefined): PayMethod | null {
   if (!types || types.length !== 1) return null;
@@ -198,12 +261,15 @@ export function sessionPayMethod(types: readonly string[] | null | undefined): P
  * replaced: a payer who switched to ACH must not land on the card checkout.
  */
 export function sessionDecisionForMethod(
-  s: (SessionSnapshot & { payment_method_types?: readonly string[] | null }) | null,
+  s: (SessionSnapshot & { payment_method_types?: readonly string[] | null; card_kind?: string | null }) | null,
   method: PayMethod,
   nowMs: number,
+  /** Credit and debit sessions carry different fees: never reuse one for the other. */
+  cardKind: CardKind | null = null,
 ): SessionDecision {
   const d = sessionDecision(s, nowMs);
   if (d === "reuse" && sessionPayMethod(s?.payment_method_types) !== method) return "expire_then_new";
+  if (d === "reuse" && (s?.card_kind ?? null) !== cardKind) return "expire_then_new";
   return d;
 }
 

@@ -7,8 +7,11 @@ import { authorizeAdminOrService, supabaseAdminAuthDeps } from "../_shared/admin
 import { withBuild } from "../_shared/build-info.ts";
 import { normalizeInvoiceCc } from "../_shared/invoice-cc.ts";
 import {
+  agreedCardFeePct,
+  choiceCardKind,
   defaultMethodForMode,
   effectiveMode,
+  feeForCheckout,
   feeForMethod,
   isManualPaymentLink,
 } from "../_shared/invoice-pay.ts";
@@ -231,8 +234,10 @@ serve(withBuild(async (req: Request) => {
     // Card only until INVOICE_ACH_ENABLED=true (see effectiveMode).
     const mode = effectiveMode(invoice.payment_method_mode, Deno.env.get("INVOICE_ACH_ENABLED") === "true");
     const method = defaultMethodForMode(mode);
+    // Lease with an agreed card fee: that % on credit, nothing on debit.
+    const agreedPct = agreedCardFeePct(invoice.agreed_card_fee_pct);
     const { session, cardFeePct, FEE_PCT, FEE_LABEL, feeCents, totalWithFeeCents, invoiceAmountCents } =
-      await createInvoiceCheckout(stripe, supabase, { ...invoice, customer_name }, origin, undefined, method);
+      await createInvoiceCheckout(stripe, supabase, { ...invoice, customer_name }, origin, agreedPct ?? undefined, method, choiceCardKind(method, agreedPct));
 
     // Discount context for the email (the charge itself is built in the shared module).
     const discountAmount = Number(invoice.discount_amount ?? 0);
@@ -311,7 +316,26 @@ serve(withBuild(async (req: Request) => {
         const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
         let methodBlock: { totalRows: Array<[string, string]>; note: string } | undefined;
         let subjectTotal = totalWithFeeFormatted;
-        if (mode === "choice") {
+        if (agreedPct != null && mode !== "ach") {
+          // Credit, debit and (choice) bank transfer each have their own total.
+          const credit = feeForCheckout("card", invoiceAmountCents, cardFeePct, "credit");
+          const debitTotal = money(invoiceAmountCents);
+          const creditTotal = money(invoiceAmountCents + credit.feeCents);
+          const ach = mode === "choice" ? feeForMethod("us_bank_account", invoiceAmountCents, cardFeePct) : null;
+          const achTotal = ach ? money(invoiceAmountCents + ach.feeCents) : null;
+          methodBlock = {
+            totalRows: [
+              ["Total by debit card (no fee)", debitTotal],
+              ...(ach && achTotal ? [[`Total by bank transfer (ACH), incl. ${ach.label}`, achTotal] as [string, string]] : []),
+              [`Total by credit card, incl. ${credit.label}`, creditTotal],
+            ],
+            note: ach
+              ? "You can pay by debit card, bank transfer (ACH) or credit card; you'll choose on the payment page. Bank transfers usually take about 4 business days to clear."
+              : "You can pay by debit card or credit card; you'll choose on the payment page.",
+          };
+          subjectTotal = [`${debitTotal} (debit)`, ...(achTotal ? [`${achTotal} (ACH)`] : []), `${creditTotal} (credit)`]
+            .join(", ").replace(/, ([^,]*)$/, " or $1");
+        } else if (mode === "choice") {
           // Both options, each with its own fee, so the payer sees the real
           // price of each before picking on the /pay page.
           const card = feeForMethod("card", invoiceAmountCents, cardFeePct);

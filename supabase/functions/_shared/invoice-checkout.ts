@@ -8,7 +8,7 @@
 // A Checkout session lives at most 24 hours (Stripe limit). The emailed link
 // is the permanent /pay page, never the session URL, so the email never dies.
 import Stripe from "https://esm.sh/stripe@14.21.0?target=deno";
-import { feeForMethod, type PayMethod } from "./invoice-pay.ts";
+import { feeForCheckout, type CardKind, type PayMethod } from "./invoice-pay.ts";
 
 export interface InvoiceLineItem {
   label: string;
@@ -84,6 +84,8 @@ export async function createInvoiceCheckout(
   storedFeePct?: number | null,
   /** card (default, every invoice before ClickUp 1dfqjx6y59h) or us_bank_account (ACH). */
   method: PayMethod = "card",
+  /** Invoices with an agreed card fee: which kind of card this session is for. Debit = no fee. */
+  cardKind: CardKind | null = null,
 ): Promise<InvoiceCheckout> {
   // Recipient always comes from the invoice row, never from a caller.
   const customer_email = String(invoice.customer_email ?? "").trim().toLowerCase();
@@ -113,7 +115,7 @@ export async function createInvoiceCheckout(
     throw new Error("Invoice total must be at least $0.50 to be charged");
   }
   // Card: the card % (3.75%). ACH: 1%. Never a card fee on ACH.
-  const fee = feeForMethod(method, invoiceAmountCents, cardFeePct);
+  const fee = feeForCheckout(method, invoiceAmountCents, cardFeePct, cardKind);
   const FEE_PCT = fee.feePct;
   const FEE_LABEL = fee.label;
   const feeCents = fee.feeCents;
@@ -190,6 +192,7 @@ export async function createInvoiceCheckout(
     pay_method: method,
     // The % this session charges, so the receipt names it even after the rate changes.
     fee_pct: String(FEE_PCT),
+    ...(cardKind ? { card_kind: cardKind } : {}),
   };
 
   const session = await stripe.checkout.sessions.create({

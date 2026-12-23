@@ -55,6 +55,7 @@ export default defineConfig({
       "supabase/functions/_tests/invoice-pay-page.test.ts",
       "supabase/functions/_tests/browser-errors.test.ts",
       "supabase/functions/_tests/invoice-ach.test.ts",
+      "supabase/functions/_tests/invoice-agreed-card-fee.test.ts",
       "supabase/functions/_tests/sms-failure.test.ts",
       "supabase/functions/_tests/peerspace-booking.test.ts",
       "supabase/functions/_tests/leases-invoice-cc.test.ts",

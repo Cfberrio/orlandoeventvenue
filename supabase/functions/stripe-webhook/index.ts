@@ -36,6 +36,7 @@ import {
   achSyncEventType,
   invoiceWebhookAction,
   parsePayMethod,
+  cardKindMismatch,
   sessionPayMethod,
   type InvoiceWebhookAction,
   type PayMethod,
@@ -648,6 +649,41 @@ async function sendStandaloneInvoicePaidEmails(inv0: InvoiceRow, invoiceId: stri
   }
 }
 
+/**
+ * Agreed-fee invoices (credit X%, debit free): the payer says which card on
+ * /pay and Stripe cannot enforce it, so compare with the card really used and
+ * tell the office. Never changes the payment, never throws.
+ */
+async function alertIfWrongCardKind(
+  inv: InvoiceRow, kind: unknown, paymentIntentId: string | null, chargedCents: number | null, amountCents: number,
+): Promise<void> {
+  if ((kind !== "credit" && kind !== "debit") || !paymentIntentId) return;
+  try {
+    // The invoice is already marked paid, so Stripe will not resend this event: retry here.
+    const readIntent = () => stripe.paymentIntents.retrieve(paymentIntentId, { expand: ["latest_charge"] });
+    const pi = await readIntent().catch(readIntent).catch(readIntent);
+    // deno-lint-ignore no-explicit-any
+    const funding = (pi.latest_charge as any)?.payment_method_details?.card?.funding;
+    const wrong = cardKindMismatch(kind, funding);
+    if (!wrong) return;
+    const fee = `$${(Math.max(0, (chargedCents ?? amountCents) - amountCents) / 100).toFixed(2)}`;
+    await sendOfficeInvoiceNotice(
+      wrong === "debit_paid_as_credit"
+        ? `Fee to refund on ${inv.invoice_number}: paid with a ${funding} card`
+        : `Credit card used without the fee on ${inv.invoice_number}`,
+      [
+        wrong === "debit_paid_as_credit"
+          ? `${inv.customer_name || inv.customer_email} picked credit card for invoice ${inv.invoice_number} but paid with a ${funding} card, so the ${fee} card fee should not apply. Refund ${fee} in Stripe with reverse transfer so the 20% split of it comes back too.`
+          : `${inv.customer_name || inv.customer_email} picked debit card (no fee) for invoice ${inv.invoice_number} but paid with a credit card. The credit card fee was not charged.`,
+        "The invoice is paid and the receipt went out as usual.",
+        `Stripe payment: ${paymentIntentId}`,
+      ],
+    );
+  } catch (e) {
+    console.error(`[standalone-invoice] could not check the card kind of ${paymentIntentId}`, e);
+  }
+}
+
 async function handleStandaloneInvoiceEvent(event: Stripe.Event): Promise<Response> {
   const ok = (extra: Record<string, unknown> = {}) =>
     new Response(JSON.stringify({ received: true, ...extra }), {
@@ -802,7 +838,10 @@ async function handleStandaloneInvoiceEvent(event: Stripe.Event): Promise<Respon
       processing_fee: (chargedCents - amountCents) / 100,
       processing_fee_pct: paidVia === "us_bank_account"
         ? sessionAchFeePct(obj.metadata?.fee_pct, inv.processing_fee_pct)
-        : Number(inv.card_fee_pct ?? inv.processing_fee_pct ?? 3.5),
+        // Agreed-fee invoice: the % this session charged (debit = 0).
+        : obj.metadata?.card_kind && Number.isFinite(Number(obj.metadata.fee_pct ?? NaN))
+          ? Number(obj.metadata.fee_pct)
+          : Number(inv.card_fee_pct ?? inv.processing_fee_pct ?? 3.5),
     }
     : {};
 
@@ -986,6 +1025,8 @@ async function handleStandaloneInvoiceEvent(event: Stripe.Event): Promise<Respon
       ],
     );
   }
+
+  await alertIfWrongCardKind(inv, obj.metadata?.card_kind, paymentIntentId, chargedCents, amountCents);
 
   // The event was already logged as the idempotency claim above.
   console.log(`[STRIPE_EVENT_LOGGED] standalone_invoice ${event.id} for invoice ${invoiceId}`);

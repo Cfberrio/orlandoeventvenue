@@ -167,11 +167,11 @@ describe("wiring", () => {
     expect(checkout).toContain("payment_method_types: [method]");
     expect(checkout).not.toContain('payment_method_types: ["card"]');
     expect(checkout).toMatch(/payment_intent_data: \{[\s\S]*metadata,[\s\S]*transfer_data/);
-    expect(checkout).toContain("feeForMethod(method, invoiceAmountCents, cardFeePct)");
+    expect(checkout).toContain("feeForCheckout(method, invoiceAmountCents, cardFeePct, cardKind)");
   });
 
   it("pay-invoice resolves the method before touching Stripe, and keeps the emailed card %", () => {
-    expect(pay.indexOf("resolvePayMethod(")).toBeLessThan(pay.indexOf("new Stripe("));
+    expect(pay.indexOf("resolvePayChoice(")).toBeLessThan(pay.indexOf("new Stripe("));
     expect(pay).toContain('reply("choose"');
     expect(pay).toContain("storedCardFeePct(invoice!)");
     expect(pay).toContain("p_card_fee_pct: cardFeePct");

@@ -121,7 +121,7 @@ describe("B. Fee computed as base + fee and persisted", () => {
         // feeCentsFor = Math.round(cents * (pct / 100)), same arithmetic).
         expect(src).toMatch(
           new RegExp(
-            `(feeCents\\s*=\\s*(Math\\.round\\(${fn.base}\\s*\\*\\s*PROCESSING_FEE_RATE\\)|feeCentsFor\\(${fn.base},\\s*FEE_PCT\\))|feeForMethod\\(method,\\s*${fn.base},\\s*cardFeePct\\))`
+            `(feeCents\\s*=\\s*(Math\\.round\\(${fn.base}\\s*\\*\\s*PROCESSING_FEE_RATE\\)|feeCentsFor\\(${fn.base},\\s*FEE_PCT\\))|feeFor(Method|Checkout)\\(method,\\s*${fn.base},\\s*cardFeePct(,\\s*cardKind)?\\))`
           )
         );
       });

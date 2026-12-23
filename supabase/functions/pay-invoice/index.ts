@@ -22,10 +22,13 @@ import { getFrontendUrl } from "../_shared/config.ts";
 import { createInvoiceCheckout, invoicePayUrl } from "../_shared/invoice-checkout.ts";
 import {
   effectiveMode,
-  methodsForMode,
+  agreedCardFeePct,
+  choiceCardKind,
+  choiceMethod,
+  choicesForInvoice,
   normalizeInvoiceNumber,
   preflight,
-  resolvePayMethod,
+  resolvePayChoice,
   sessionDecisionForMethod,
   type PayState,
   type SessionSnapshot,
@@ -44,15 +47,16 @@ const reply = (state: PayState, extra: Record<string, unknown> = {}, status = 20
   });
 
 const INVOICE_COLUMNS =
-  "id, invoice_number, title, description, amount, subtotal, discount_type, discount_value, discount_amount, line_items, customer_email, customer_name, processing_fee_pct, card_fee_pct, payment_method_mode, payment_status, paid_at, payment_url, stripe_session_id, recurring_template_only, admin_action_claimed_at";
+  "id, invoice_number, title, description, amount, subtotal, discount_type, discount_value, discount_amount, line_items, customer_email, customer_name, processing_fee_pct, card_fee_pct, agreed_card_fee_pct, payment_method_mode, payment_status, paid_at, payment_url, stripe_session_id, recurring_template_only, admin_action_claimed_at";
 
-function snapshot(s: Stripe.Checkout.Session): SessionSnapshot & { payment_method_types: string[] } {
+function snapshot(s: Stripe.Checkout.Session): SessionSnapshot & { payment_method_types: string[]; card_kind: string | null } {
   return {
     status: s.status ?? null,
     payment_status: s.payment_status ?? null,
     expires_at: s.expires_at ?? null,
     url: s.url ?? null,
     payment_method_types: s.payment_method_types ?? [],
+    card_kind: s.metadata?.card_kind ?? null,
   };
 }
 
@@ -62,7 +66,9 @@ function snapshot(s: Stripe.Checkout.Session): SessionSnapshot & { payment_metho
  * always the card % (every session before ACH was card). Never-sent rows hold
  * the column default, so they use the current rate (null).
  */
-function storedCardFeePct(inv: { card_fee_pct?: number | null; processing_fee_pct?: number | null; stripe_session_id?: string | null }): number | null {
+function storedCardFeePct(inv: { agreed_card_fee_pct?: number | null; card_fee_pct?: number | null; processing_fee_pct?: number | null; stripe_session_id?: string | null }): number | null {
+  const agreed = agreedCardFeePct(inv.agreed_card_fee_pct);
+  if (agreed != null) return agreed;
   if (inv.card_fee_pct != null) return Number(inv.card_fee_pct);
   return inv.stripe_session_id ? (inv.processing_fee_pct ?? null) : null;
 }
@@ -128,10 +134,17 @@ serve(async (req: Request) => {
     // Card, ACH, or the payer's pick. null = choice invoice, nothing picked yet.
     // Card only until INVOICE_ACH_ENABLED=true (see effectiveMode).
     const mode = effectiveMode(invoice!.payment_method_mode, Deno.env.get("INVOICE_ACH_ENABLED") === "true");
-    const method = resolvePayMethod(mode, requestedMethod);
-    if (!method) {
-      return reply("choose", { methods: methodsForMode(mode) });
+    // An agreed fee (lease) adds "debit": no fee, its own session.
+    const agreedPct = agreedCardFeePct(invoice!.agreed_card_fee_pct);
+    const choice = resolvePayChoice(mode, agreedPct, requestedMethod);
+    if (!choice) {
+      return reply("choose", {
+        methods: choicesForInvoice(mode, agreedPct),
+        ...(agreedPct != null ? { credit_fee_pct: agreedPct } : {}),
+      });
     }
+    const method = choiceMethod(choice);
+    const cardKind = choiceCardKind(choice, agreedPct);
 
     const stripeKey = Deno.env.get("Stripe_Secret_Key");
     if (!stripeKey) {
@@ -154,7 +167,7 @@ serve(async (req: Request) => {
       }
       // An open session for the other method (payer switched card ↔ ACH, or
       // the office changed the method) is closed and replaced.
-      const decision = sessionDecisionForMethod(current ? snapshot(current) : null, method, Date.now());
+      const decision = sessionDecisionForMethod(current ? snapshot(current) : null, method, Date.now(), cardKind);
       if (decision === "processing") return reply("processing");
       if (decision === "reuse") {
         console.log(`[pay-invoice] ${invoiceNumber} → reuse ${currentSessionId}`);
@@ -193,6 +206,7 @@ serve(async (req: Request) => {
         origin,
         storedCardFeePct(invoice!),
         method,
+        cardKind,
       );
     } catch (e) {
       console.error("[pay-invoice] could not create session", invoiceNumber, e);
@@ -233,7 +247,7 @@ serve(async (req: Request) => {
       // Another visit stored its session first: send this visitor there.
       if (now?.stripe_session_id) {
         const winner = await stripe.checkout.sessions.retrieve(now.stripe_session_id).catch(() => null);
-        if (winner && sessionDecisionForMethod(snapshot(winner), method, Date.now()) === "reuse") {
+        if (winner && sessionDecisionForMethod(snapshot(winner), method, Date.now(), cardKind) === "reuse") {
           return reply("redirect", { url: winner.url });
         }
       }
