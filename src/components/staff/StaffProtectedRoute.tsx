@@ -1,5 +1,7 @@
 import { Navigate, useLocation } from "react-router-dom";
 import { useStaffSession } from "@/hooks/useStaffSession";
+import DashboardLoading from "@/components/dashboard/DashboardLoading";
+import { dashboardName, useDashboardTitle } from "@/lib/oevDashboard";
 
 interface StaffProtectedRouteProps {
   children: React.ReactNode;
@@ -7,14 +9,11 @@ interface StaffProtectedRouteProps {
 
 export default function StaffProtectedRoute({ children }: StaffProtectedRouteProps) {
   const { staffMember, isLoading } = useStaffSession();
+  useDashboardTitle(dashboardName("Staff"));
   const location = useLocation();
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-      </div>
-    );
+    return <DashboardLoading />;
   }
 
   if (!staffMember) {

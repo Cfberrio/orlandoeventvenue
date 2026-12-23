@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { useStaffSession } from "@/hooks/useStaffSession";
-import oevLogoIcon from "@/assets/oev-icon.svg";
+import DashboardLoginShell from "@/components/dashboard/DashboardLoginShell";
+import { dashboardName, useDashboardTitle } from "@/lib/oevDashboard";
 import { safeStaffNext } from "@/lib/staffPortal";
 import { resolveAppRole, ROLE_HOME } from "@/lib/appEntry";
 import EmailCodeLogin, { CODE_LENGTH } from "@/components/auth/EmailCodeLogin";
@@ -16,7 +16,10 @@ import EmailCodeLogin, { CODE_LENGTH } from "@/components/auth/EmailCodeLogin";
 //         ?token_hash=… and signs in without typing the code.
 // One login (phase 2): the office account typed here opens the dashboard.
 
+const NAME = dashboardName("Staff");
+
 export default function StaffLogin() {
+  useDashboardTitle(NAME);
   const [step, setStep] = useState<"email" | "code">("email");
   const [exchanging, setExchanging] = useState(false);
   const navigate = useNavigate();
@@ -106,31 +109,25 @@ export default function StaffLogin() {
   }, [searchParams, setSearchParams, toast, finishSignIn]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary via-primary to-primary/70 p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          <img src={oevLogoIcon} alt="Orlando Event Venue" className="h-20 w-auto mx-auto" />
-          <CardTitle className="text-2xl">Staff Login</CardTitle>
-          <CardDescription>
-            {step === "email"
-              ? "Enter your staff email and we'll send you a login code"
-              : `Enter the ${CODE_LENGTH}-digit code from your email`}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <EmailCodeLogin
-            onVerified={finishSignIn}
-            busy={exchanging}
-            onStepChange={setStep}
-            sentHint={(email) => (
-              <>
-                If <span className="font-medium text-foreground">{email}</span> is on the staff list, a code is on its
-                way. It can take a minute. Check your spam folder too.
-              </>
-            )}
-          />
-        </CardContent>
-      </Card>
-    </div>
+    <DashboardLoginShell
+      title={NAME}
+      subtitle={
+        step === "email"
+          ? "Enter your staff email and we'll send you a login code"
+          : `Enter the ${CODE_LENGTH}-digit code from your email`
+      }
+    >
+      <EmailCodeLogin
+        onVerified={finishSignIn}
+        busy={exchanging}
+        onStepChange={setStep}
+        sentHint={(email) => (
+          <>
+            If <span className="font-medium text-foreground">{email}</span> is on the staff list, a code is on its way.
+            It can take a minute. Check your spam folder too.
+          </>
+        )}
+      />
+    </DashboardLoginShell>
   );
 }

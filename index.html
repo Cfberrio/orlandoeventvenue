@@ -79,7 +79,7 @@
     </script>
 
   <!-- Google Analytics 4 (gtag.js). Not loaded on the back office (admin,
-       staff, login, the OEV Ops app): same prefixes as EXCLUDED_PREFIXES in
+       staff, lessee, login, the OEV Ops app): same prefixes as EXCLUDED_PREFIXES in
        src/components/tracking/TrackingRoot.tsx. gtag() stays defined so
        analytics.ts calls are harmless no-ops there. -->
   <script>
@@ -89,7 +89,7 @@
       // The iOS app (OEV Ops) never loads GA: the shell injects window.Capacitor first.
       if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) return;
       if (location.protocol === 'capacitor:') return;
-      if (/^\/(admin|staff|auth|app)(\/|$)|^\/stripe\//i.test(location.pathname)) return;
+      if (/^\/(admin|staff|lessee|auth|app)(\/|$)|^\/stripe\//i.test(location.pathname)) return;
       var s = document.createElement('script');
       s.async = true;
       s.src = 'https://www.googletagmanager.com/gtag/js?id=G-8D4SSYMCNP';

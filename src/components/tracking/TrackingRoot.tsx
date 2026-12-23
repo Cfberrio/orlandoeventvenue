@@ -14,7 +14,8 @@ import { isNativePlatform } from "@/lib/mobile/platform";
  * staff devices — a retargeting list of your own employees.
  */
 // /app = OEV Ops entry (iOS shell): no pixel, no banner, no App Tracking Transparency prompt.
-const EXCLUDED_PREFIXES = ["/admin", "/staff", "/auth", "/app", "/stripe/"];
+// /lessee = private dashboard like the others; the cookie banner also covered its login on phones.
+const EXCLUDED_PREFIXES = ["/admin", "/staff", "/lessee", "/auth", "/app", "/stripe/"];
 
 function isExcluded(pathname: string): boolean {
   return EXCLUDED_PREFIXES.some((p) => pathname === p || pathname.startsWith(p));

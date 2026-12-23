@@ -1,5 +1,7 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
+import DashboardLoading from "@/components/dashboard/DashboardLoading";
+import { dashboardName, useDashboardTitle } from "@/lib/oevDashboard";
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -7,14 +9,11 @@ interface ProtectedRouteProps {
 
 export default function ProtectedRoute({ children }: ProtectedRouteProps) {
   const { user, isLoading, isAdmin } = useAuth();
+  useDashboardTitle(dashboardName("Admin"));
   const location = useLocation();
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-      </div>
-    );
+    return <DashboardLoading />;
   }
 
   if (!user) {

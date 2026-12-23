@@ -4,7 +4,9 @@ import { useRoleSignIn } from '@/hooks/useRoleSignIn';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import DashboardLoading from '@/components/dashboard/DashboardLoading';
+import DashboardLoginShell from '@/components/dashboard/DashboardLoginShell';
+import { dashboardName, useDashboardTitle } from '@/lib/oevDashboard';
 import { useToast } from '@/hooks/use-toast';
 import EmailCodeLogin, { CODE_LENGTH } from '@/components/auth/EmailCodeLogin';
 import RouteRetry from '@/components/auth/RouteRetry';
@@ -23,7 +25,10 @@ const passwordSchema = z.object({
 
 type Mode = 'code' | 'password';
 
+const NAME = dashboardName('Admin');
+
 export default function Auth() {
+  useDashboardTitle(NAME);
   const [mode, setMode] = useState<Mode>('code');
   const [codeStep, setCodeStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
@@ -72,11 +77,7 @@ export default function Auth() {
   // Only before we know the session: once signed in, keep the form mounted
   // while the role check runs, so it does not reset mid sign-in.
   if (isLoading && !user) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
-      </div>
-    );
+    return <DashboardLoading />;
   }
 
   const description =
@@ -87,34 +88,28 @@ export default function Auth() {
         : `Enter the ${CODE_LENGTH}-digit code`;
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          <CardTitle className="text-2xl">OEV Admin</CardTitle>
-          <CardDescription>{description}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {routeFailed && user ? (
-            <RouteRetry onRetry={retry} onSignOut={signOut} />
-          ) : (
-          <>
-            {mode === 'code' ? (
-              <EmailCodeLogin
-                onVerified={finishSignIn}
-                busy={exchanging}
-                onStepChange={setCodeStep}
-                emailPlaceholder="admin@orlandoeventvenue.org"
-                sentHint={(sentTo) => (
-                  <>
-                    If <span className="font-medium text-foreground">{sentTo}</span> has access, a code is on its way.
-                    For the admin account, the code goes to the business Gmail inbox.
+    <DashboardLoginShell title={NAME} subtitle={description}>
+      {routeFailed && user ? (
+        <RouteRetry onRetry={retry} onSignOut={signOut} />
+      ) : (
+        <>
+          {mode === 'code' ? (
+            <EmailCodeLogin
+              onVerified={finishSignIn}
+              busy={exchanging}
+              onStepChange={setCodeStep}
+              emailPlaceholder="admin@orlandoeventvenue.org"
+              sentHint={(sentTo) => (
+                <>
+                  If <span className="font-medium text-foreground">{sentTo}</span> has access, a code is on its way. For
+                  the admin account, the code goes to the business Gmail inbox.
                 </>
               )}
             />
           ) : (
             <form noValidate onSubmit={handlePasswordSubmit} className="space-y-4">
               <CheckField check={check} name="email" className="space-y-2">
-                <Label htmlFor="email">Email</Label>
+                <Label htmlFor="email">Email Address</Label>
                 <Input
                   id="email"
                   type="email"
@@ -153,10 +148,8 @@ export default function Auth() {
               {mode === 'code' ? 'Sign in with password instead' : 'Email me a login code instead'}
             </button>
           </div>
-          </>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+        </>
+      )}
+    </DashboardLoginShell>
   );
 }

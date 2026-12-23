@@ -1,3 +1,5 @@
+import { lazy, Suspense } from "react";
+import { Loader2 } from "lucide-react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -24,8 +26,6 @@ const TermsOfUse = lazy(() => import("./pages/TermsOfUse"));
 const ScheduleTour = lazy(() => import("./pages/ScheduleTour"));
 const PlanningKit = lazy(() => import("./pages/PlanningKit"));
 const StripeConnectCallback = lazy(() => import("./pages/StripeConnectCallback"));
-import { lazy, Suspense } from "react";
-import { Loader2 } from "lucide-react";
 
 const VirtualTour = lazy(() => import("./pages/VirtualTour"));
 const NotFound = lazy(() => import("./pages/NotFound"));

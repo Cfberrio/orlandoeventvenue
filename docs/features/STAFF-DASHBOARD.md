@@ -38,7 +38,7 @@ Es un dashboard **role-based**: lo que ves cambia según tu rol. Cuatro roles:
 Archivo: `src/components/staff/StaffLayout.tsx`
 
 - **Sidebar izquierdo** (fijo en desktop, drawer deslizante en móvil): navegación filtrada por rol.
-- **Header superior:** logo "OEV Staff", nombre + rol del usuario, botón "Sign Out", hamburguesa en móvil.
+- **Header superior:** barra azul compartida por Admin, Staff y Lessee (`src/components/dashboard/`): logo OEV + "Staff Dashboard", nombre + rol del usuario, botón "Sign Out", hamburguesa en móvil.
 - **Contenido principal:** mayormente **tarjetas (cards)**; tablas en pagos e inventario; grid en calendario.
 
 **Diseño:** mobile-first, responsivo (breakpoints sm / md / lg). Tablas → cards apiladas en móvil. Sidebar colapsa en móvil.
@@ -162,7 +162,7 @@ Archivo: `src/pages/staff/StaffLogin.tsx` + `useStaffSession.tsx` + `StaffProtec
 
 1. **Base de datos (Supabase):** tablas `staff_members`, `bookings`, `staff_assignments`, `cleaning_reports`, `standalone_cleaning_assignments`, `payroll_items`, `inventory_products`, `inventory_locations`, `inventory_stock`, `maintenance_tickets`.
 2. **Auth:** login por email + sesión en localStorage validada contra `staff_members.is_active`. *(Recomendado: reforzar con password/OTP al duplicar.)*
-3. **App shell:** `StaffLayout` (sidebar filtrado por rol + header).
+3. **App shell:** `StaffLayout` (sidebar filtrado por rol) dentro de `DashboardShell` (header + menú compartidos).
 4. **8 vistas** de la sección 4, reutilizando shadcn/ui + Tailwind.
 5. **Lógica por rol:** mostrar/ocultar sidebar items y secciones del detalle según `role` / `assignment_role`.
 6. **Storage:** bucket de Supabase para fotos de reportes de limpieza.

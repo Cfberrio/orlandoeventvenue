@@ -5,10 +5,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
-import { AlertTriangle, CalendarCheck, Loader2, LogOut, Mail, XCircle } from "lucide-react";
-import oevLogoIcon from "@/assets/oev-icon.svg";
-import { EMAIL_REGEX } from "@/lib/utils";
+import { AlertTriangle, CalendarCheck, Loader2, XCircle } from "lucide-react";
+import EmailCodeForm from "@/components/auth/EmailCodeForm";
+import DashboardHeader from "@/components/dashboard/DashboardHeader";
+import DashboardLoginShell from "@/components/dashboard/DashboardLoginShell";
+import { useDashboardTitle } from "@/lib/oevDashboard";
 import {
   KIND_TEXT,
   LANG_LABEL,
@@ -72,20 +73,14 @@ function LangToggle({ lang, onChange, dark = false }: { lang: Lang; onChange: (l
           type="button"
           onClick={() => onChange(l)}
           aria-pressed={lang === l}
+          aria-label={LANG_LABEL[l]}
           className={`px-2 sm:px-3 py-1 rounded ${
             lang === l
               ? dark ? "bg-white text-primary" : "bg-primary text-primary-foreground"
               : dark ? "text-primary-foreground/90" : "text-muted-foreground"
           }`}
         >
-          {dark ? (
-            <>
-              <span className="sm:hidden">{l.toUpperCase()}</span>
-              <span className="hidden sm:inline">{LANG_LABEL[l]}</span>
-            </>
-          ) : (
-            LANG_LABEL[l]
-          )}
+          {l.toUpperCase()}
         </button>
       ))}
     </div>
@@ -95,151 +90,61 @@ function LangToggle({ lang, onChange, dark = false }: { lang: Lang; onChange: (l
 // ------------------------------------------------------------------ login
 function LoginCard({ lang, setLang, onSignedIn }: { lang: Lang; setLang: (l: Lang) => void; onSignedIn: () => void }) {
   const [step, setStep] = useState<"email" | "code">("email");
-  const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [resendIn, setResendIn] = useState(0);
+  // Kept as a key so it follows the language switch.
+  const [error, setError] = useState<"busy" | "failed" | "wrong" | null>(null);
 
-  useEffect(() => {
-    if (resendIn <= 0) return;
-    const t = setTimeout(() => setResendIn((s) => s - 1), 1000);
-    return () => clearTimeout(t);
-  }, [resendIn]);
-
-  const sendCode = async () => {
-    const e = email.trim().toLowerCase();
-    if (!EMAIL_REGEX.test(e)) {
-      setError(L.badEmail[lang]);
-      return;
-    }
-    setBusy(true);
+  const sendCode = async (email: string) => {
     setError(null);
-    const r = await portalCall({ action: "send_code", email: e });
-    setBusy(false);
-    if (r.ok) {
-      setEmail(e);
-      setCode("");
-      setStep("code");
-      setResendIn(30);
-    } else {
-      setError(r.state === "busy" ? T.busy[lang] : T.failed[lang]);
-    }
+    const r = await portalCall({ action: "send_code", email });
+    if (r.ok) return true;
+    setError(r.state === "busy" ? "busy" : "failed");
+    return false;
   };
 
-  const verify = async (value: string) => {
-    if (value.length !== LESSEE_CODE_LENGTH || busy) return;
-    setBusy(true);
+  const verify = async (email: string, code: string) => {
     setError(null);
-    const r = await portalCall({ action: "verify_code", email, code: value });
-    setBusy(false);
+    const r = await portalCall({ action: "verify_code", email, code });
     if (r.ok && r.session) {
       saveSession(r.session);
       onSignedIn();
-      return;
+      return "ok" as const;
     }
-    setCode("");
-    setError(r.state === "busy" ? T.busy[lang] : r.state === "wrong_code" || r.state === "bad_request" ? L.wrongCode[lang] : T.failed[lang]);
+    setError(r.state === "busy" ? "busy" : r.state === "wrong_code" || r.state === "bad_request" ? "wrong" : "failed");
+    return "wrong" as const;
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary via-primary to-primary/70 p-4">
-      <Card className="w-full max-w-md p-6 space-y-5">
-        <div className="flex justify-end">
-          <LangToggle lang={lang} onChange={setLang} />
-        </div>
-        <div className="text-center space-y-2">
-          <img src={oevLogoIcon} alt="Orlando Event Venue" className="h-20 w-auto mx-auto" />
-          <h1 className="text-2xl font-semibold">{L.title[lang]}</h1>
-          <p className="text-sm text-muted-foreground">
-            {step === "email" ? L.loginLead[lang] : fill(L.codeLead[lang], { email })}
-          </p>
-        </div>
-
-        {step === "email" ? (
-          <form
-            noValidate
-            className="space-y-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void sendCode();
-            }}
-          >
-            <div className="space-y-2">
-              <Label htmlFor="lessee-email">{L.email[lang]}</Label>
-              <Input
-                id="lessee-email"
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                disabled={busy}
-                autoFocus
-              />
-            </div>
-            {error && <p className="text-sm text-red-700">{error}</p>}
-            <Button type="submit" className="w-full" disabled={busy}>
-              {busy && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              {L.sendCode[lang]}
-            </Button>
-            <p className="text-xs text-center text-muted-foreground">{L.noAccess[lang]}</p>
-          </form>
-        ) : (
-          <div className="space-y-4">
-            <div className="flex items-start gap-2 rounded-lg bg-muted p-3 text-sm text-muted-foreground">
-              <Mail className="h-4 w-4 mt-0.5 shrink-0" />
-              <span>{L.code[lang]}</span>
-            </div>
-            <div className="flex justify-center">
-              <InputOTP
-                maxLength={LESSEE_CODE_LENGTH}
-                value={code}
-                onChange={(v) => setCode(v.replace(/\D/g, ""))}
-                onComplete={verify}
-                disabled={busy}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                autoFocus
-              >
-                <InputOTPGroup>
-                  {Array.from({ length: LESSEE_CODE_LENGTH }, (_, i) => (
-                    <InputOTPSlot key={i} index={i} className="h-12 w-11 text-lg" />
-                  ))}
-                </InputOTPGroup>
-              </InputOTP>
-            </div>
-            {error && <p className="text-sm text-red-700 text-center">{error}</p>}
-            <Button type="button" className="w-full" disabled={busy || code.length !== LESSEE_CODE_LENGTH} onClick={() => void verify(code)}>
-              {busy && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              {L.signIn[lang]}
-            </Button>
-            <div className="flex items-center justify-between text-sm">
-              <button
-                type="button"
-                className="text-muted-foreground hover:underline disabled:opacity-50"
-                disabled={busy}
-                onClick={() => {
-                  setStep("email");
-                  setCode("");
-                  setError(null);
-                }}
-              >
-                {L.otherEmail[lang]}
-              </button>
-              <button
-                type="button"
-                className="text-primary hover:underline disabled:opacity-50"
-                disabled={busy || resendIn > 0}
-                onClick={() => void sendCode()}
-              >
-                {resendIn > 0 ? fill(L.resendIn[lang], { n: resendIn }) : L.resend[lang]}
-              </button>
-            </div>
-          </div>
-        )}
-      </Card>
-    </div>
+    <DashboardLoginShell
+      title={L.title[lang]}
+      subtitle={step === "email" ? L.loginLead[lang] : L.codeTitle[lang]}
+      corner={<LangToggle lang={lang} onChange={setLang} />}
+      footer={step === "email" ? L.noAccess[lang] : undefined}
+    >
+      <EmailCodeForm
+        codeLength={LESSEE_CODE_LENGTH}
+        text={{
+          email: L.email[lang],
+          emailPlaceholder: L.emailPlaceholder[lang],
+          badEmail: L.badEmail[lang],
+          emailLabel: L.email[lang],
+          send: L.sendCode[lang],
+          badCode: L.badCode[lang],
+          codeLabel: L.code[lang],
+          signIn: L.signIn[lang],
+          otherEmail: L.otherEmail[lang],
+          resend: L.resend[lang],
+          resendIn: (n) => fill(L.resendIn[lang], { n }),
+        }}
+        sentHint={(email) => <p>{fill(L.codeLead[lang], { email })}</p>}
+        error={error && { busy: T.busy, failed: T.failed, wrong: L.wrongCode }[error][lang]}
+        onSend={sendCode}
+        onVerify={verify}
+        onStepChange={(next) => {
+          setStep(next);
+          setError(null);
+        }}
+      />
+    </DashboardLoginShell>
   );
 }
 
@@ -646,9 +551,7 @@ export default function LesseeDashboard() {
     setLangStored(l);
   };
 
-  useEffect(() => {
-    document.title = L.title[lang];
-  }, [lang]);
+  useDashboardTitle(L.title[lang]);
 
   const signedOut = useCallback((ended = true) => {
     clearSession();
@@ -707,32 +610,16 @@ export default function LesseeDashboard() {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="bg-primary text-primary-foreground">
-        <div className="container mx-auto max-w-3xl px-4 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <img src={oevLogoIcon} alt="Orlando Event Venue" className="h-8 w-8 shrink-0 rounded-md bg-white object-contain p-0.5" />
-            <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-semibold leading-tight truncate">{L.title[lang]}</h1>
-              {dash && <p className="text-xs sm:text-sm text-primary-foreground/85 truncate">{dash.tenant.name}</p>}
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <LangToggle lang={lang} onChange={setLang} dark />
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-primary-foreground hover:bg-white/10 hover:text-primary-foreground"
-              onClick={async () => {
-                if (!session.preview) await portalCall({ action: "logout", session: session.token });
-                signedOut(false);
-              }}
-            >
-              <LogOut className="h-4 w-4 sm:mr-1" />
-              <span className="hidden sm:inline">{L.signOut[lang]}</span>
-            </Button>
-          </div>
-        </div>
-      </header>
+      <DashboardHeader
+        name={L.title[lang]}
+        detail={dash?.tenant.name}
+        actions={<LangToggle lang={lang} onChange={setLang} dark />}
+        signOutLabel={L.signOut[lang]}
+        onSignOut={async () => {
+          if (!session.preview) await portalCall({ action: "logout", session: session.token });
+          signedOut(false);
+        }}
+      />
 
       <main className="container mx-auto max-w-3xl px-4 py-6 space-y-6">
         {session.preview && (
