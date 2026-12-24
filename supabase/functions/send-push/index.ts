@@ -168,7 +168,11 @@ serve(async (req) => {
       })
       .eq("id", id)
       .eq("status", "sending");
-    let { error } = await save(deliveredIds.length ? { delivered_device_ids: deliveredIds } : {});
+    const extra = deliveredIds.length ? { delivered_device_ids: deliveredIds } : {};
+    let { error } = await save(extra);
+    // Once more for a passing error: without the ids, a retry would push again
+    // to the phones that already got it.
+    if (error) ({ error } = await save(extra));
     // A row left in 'sending' is sent again, so the status is saved even when
     // the column is missing (function deployed before migration 20261224180000).
     if (error && deliveredIds.length) ({ error } = await save({}));

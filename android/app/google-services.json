@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "271361949909",
+    "project_id": "oev-ops",
+    "storage_bucket": "oev-ops.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:271361949909:android:a36e6df5c32b1416a8a25c",
+        "android_client_info": {
+          "package_name": "com.trellis.oev"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDfiKfBql50tdRY2FNKkL7F9nHJIbMwpBM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
