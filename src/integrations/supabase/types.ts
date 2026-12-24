@@ -4275,6 +4275,7 @@ export type Database = {
           claimed_at: string | null
           created_at: string
           dedupe_key: string
+          delivered_device_ids: string[]
           devices_attempted: number
           devices_ok: number
           id: string
@@ -4293,6 +4294,7 @@ export type Database = {
           claimed_at?: string | null
           created_at?: string
           dedupe_key: string
+          delivered_device_ids?: string[]
           devices_attempted?: number
           devices_ok?: number
           id?: string
@@ -4310,6 +4312,7 @@ export type Database = {
           claimed_at?: string | null
           created_at?: string
           dedupe_key?: string
+          delivered_device_ids?: string[]
           devices_attempted?: number
           devices_ok?: number
           id?: string
@@ -6499,6 +6502,7 @@ export type Database = {
           claimed_at: string | null
           created_at: string
           dedupe_key: string
+          delivered_device_ids: string[]
           devices_attempted: number
           devices_ok: number
           id: string
