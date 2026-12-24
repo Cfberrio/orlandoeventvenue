@@ -154,3 +154,29 @@ export function deliveryStatus(attempted: number, ok: number): DeliveryStatus {
   if (ok === attempted) return "sent";
   return ok === 0 ? "failed" : "partial";
 }
+
+/**
+ * The row's result after one run. `delivered` = devices that already got this
+ * push in an earlier run; `outcomes` = this run's sends, by device id. While a
+ * live device is still missing it the row stays "failed", so it is retried,
+ * and `deliveredIds` keeps the retry from repeating it on the others.
+ */
+export function settleDelivery(
+  deviceIds: string[],
+  delivered: string[],
+  outcomes: Map<string, ApnsOutcome>,
+): { status: DeliveryStatus; ok: number; deliveredIds: string[]; lastError: string | null } {
+  const got = new Set(delivered);
+  let waiting = false;
+  let lastError: string | null = null;
+  for (const [id, o] of outcomes) {
+    if (o.ok) got.add(id);
+    else {
+      lastError = o.reason;
+      if (!o.deactivate) waiting = true;
+    }
+  }
+  const ok = deviceIds.filter((id) => got.has(id)).length;
+  const status = waiting ? "failed" : deliveryStatus(deviceIds.length, ok);
+  return { status, ok, deliveredIds: [...got], lastError: status === "sent" ? null : lastError };
+}

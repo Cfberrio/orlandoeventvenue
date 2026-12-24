@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">OEV Ops</string>
+    <string name="title_activity_main">OEV Ops</string>
+    <string name="package_name">com.trellis.oev</string>
+    <string name="custom_url_scheme">com.trellis.oev</string>
+    <!-- Notification channel (Settings, Notifications). -->
+    <string name="push_channel_bookings">Bookings and events</string>
+    <string name="push_channel_bookings_description">Events tomorrow, new bookings and paid balances</string>
+</resources>

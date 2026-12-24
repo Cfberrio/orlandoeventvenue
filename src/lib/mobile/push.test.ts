@@ -26,7 +26,7 @@ function memoryStorage() {
   };
 }
 
-const setup = (opts: { receive?: string; env?: "development" | "production" | null; rpcError?: string | null } = {}) => {
+const setup = (opts: { receive?: string; env?: "development" | "production" | null; rpcError?: string | null; platform?: "web" | "ios" | "android"; firebaseReady?: boolean } = {}) => {
   const { plugin, listeners } = fakePlugin(opts.receive);
   const rpc = vi.fn(async () => ({ data: true, error: opts.rpcError ? { message: opts.rpcError } : null }));
   const navigate = vi.fn();
@@ -36,7 +36,8 @@ const setup = (opts: { receive?: string; env?: "development" | "production" | nu
     navigate,
     isAllowedPath: isAllowedNativePath,
     storage,
-    native: true,
+    platform: opts.platform ?? "ios",
+    firebaseReady: () => opts.firebaseReady ?? true,
     env: () => (opts.env === undefined ? "production" : opts.env),
     loadPlugin: async () => ({ plugin }),
   });
@@ -117,7 +118,7 @@ describe("OEV push client", () => {
       client: { rpc },
       navigate: vi.fn(),
       isAllowedPath: () => true,
-      native: false,
+      platform: "web",
       loadPlugin: async () => ({ plugin }),
     });
     await push.attachPushListeners();
@@ -134,5 +135,34 @@ describe("tappedPath", () => {
     expect(tappedPath({ notification: { data: { path: "/book" } } }, () => true)).toBeNull();
     expect(tappedPath({}, () => true)).toBeNull();
     expect(tappedPath({ notification: { data: { path: "/admin/pipeline" } } }, () => true)).toBe("/admin/pipeline");
+  });
+});
+
+describe("OEV push client on Android", () => {
+  it("files the FCM token as android / production without asking the shell for an APNs environment", async () => {
+    const { push, listeners, rpc } = setup({ platform: "android", env: undefined });
+    await push.attachPushListeners();
+    listeners.registration({ value: "fcm-token-123" });
+    await flush();
+    expect(rpc).toHaveBeenCalledWith("register_push_device", {
+      p_app_id: "oev",
+      p_platform: "android",
+      p_token: "fcm-token-123",
+      p_environment: "production",
+    });
+    await push.retirePushForSignOut();
+    expect(rpc).toHaveBeenLastCalledWith(
+      "unregister_push_device",
+      expect.objectContaining({ p_platform: "android", p_token: "fcm-token-123" }),
+    );
+  });
+
+  it("never touches the plugin in a build without a Firebase config", async () => {
+    const { push, plugin } = setup({ platform: "android", firebaseReady: false });
+    await push.attachPushListeners();
+    expect(await push.permission()).toBe("unavailable");
+    expect(await push.enablePush()).toBe("unavailable");
+    expect(plugin.addListener).not.toHaveBeenCalled();
+    expect(plugin.register).not.toHaveBeenCalled();
   });
 });

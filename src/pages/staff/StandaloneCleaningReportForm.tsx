@@ -19,6 +19,7 @@ import {
   type StandaloneCleaningReport,
 } from "@/hooks/useStandaloneCleaningData";
 import { format, parseISO } from "date-fns";
+import { TakePhotoButton } from "@/components/mobile/TakePhotoButton";
 import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 // Role gate first, form second: the gate used to return before the form's
@@ -319,7 +320,7 @@ function StandaloneCleaningReportFormBody() {
   const isReportCompleted = existingReport?.status === 'completed';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" data-confirm-leave="Leave this report? What you filled in is not saved yet.">
       {/* Header */}
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="sm" asChild>
@@ -496,6 +497,11 @@ function StandaloneCleaningReportFormBody() {
               disabled={uploading === 'main_area' || mediaMainArea.length >= 10}
               onChange={(e) => handleFileUpload(e, 'main_area', setMediaMainArea, 10)}
             />
+            <TakePhotoButton
+              className="mt-2"
+              disabled={uploading === 'main_area' || mediaMainArea.length >= 10}
+              onChange={(e) => handleFileUpload(e, 'main_area', setMediaMainArea, 10)}
+            />
             {uploading === 'main_area' && <p className="text-xs text-muted-foreground mt-1">Uploading...</p>}
           </div>
           </CheckField>
@@ -525,6 +531,11 @@ function StandaloneCleaningReportFormBody() {
               disabled={uploading === 'front_door' || mediaFrontDoor.length >= 3}
               onChange={(e) => handleFileUpload(e, 'front_door', setMediaFrontDoor, 3)}
             />
+            <TakePhotoButton
+              className="mt-2"
+              disabled={uploading === 'front_door' || mediaFrontDoor.length >= 3}
+              onChange={(e) => handleFileUpload(e, 'front_door', setMediaFrontDoor, 3)}
+            />
           </div>
 
           <div>
@@ -548,6 +559,11 @@ function StandaloneCleaningReportFormBody() {
               type="file"
               accept="image/*"
               multiple
+              disabled={uploading === 'rack' || mediaRack.length >= 3}
+              onChange={(e) => handleFileUpload(e, 'rack', setMediaRack, 3)}
+            />
+            <TakePhotoButton
+              className="mt-2"
               disabled={uploading === 'rack' || mediaRack.length >= 3}
               onChange={(e) => handleFileUpload(e, 'rack', setMediaRack, 3)}
             />
@@ -577,6 +593,11 @@ function StandaloneCleaningReportFormBody() {
               disabled={uploading === 'bathrooms' || mediaBathrooms.length >= 5}
               onChange={(e) => handleFileUpload(e, 'bathrooms', setMediaBathrooms, 5)}
             />
+            <TakePhotoButton
+              className="mt-2"
+              disabled={uploading === 'bathrooms' || mediaBathrooms.length >= 5}
+              onChange={(e) => handleFileUpload(e, 'bathrooms', setMediaBathrooms, 5)}
+            />
           </div>
 
           <div>
@@ -600,6 +621,11 @@ function StandaloneCleaningReportFormBody() {
               type="file"
               accept="image/*"
               multiple
+              disabled={uploading === 'kitchen' || mediaKitchen.length >= 3}
+              onChange={(e) => handleFileUpload(e, 'kitchen', setMediaKitchen, 3)}
+            />
+            <TakePhotoButton
+              className="mt-2"
               disabled={uploading === 'kitchen' || mediaKitchen.length >= 3}
               onChange={(e) => handleFileUpload(e, 'kitchen', setMediaKitchen, 3)}
             />
@@ -627,6 +653,11 @@ function StandaloneCleaningReportFormBody() {
                 type="file"
                 accept="image/*"
                 multiple
+                disabled={uploading === 'deep_cleaning' || mediaDeepCleaning.length >= 5}
+                onChange={(e) => handleFileUpload(e, 'deep_cleaning', setMediaDeepCleaning, 5)}
+              />
+              <TakePhotoButton
+                className="mt-2"
                 disabled={uploading === 'deep_cleaning' || mediaDeepCleaning.length >= 5}
                 onChange={(e) => handleFileUpload(e, 'deep_cleaning', setMediaDeepCleaning, 5)}
               />

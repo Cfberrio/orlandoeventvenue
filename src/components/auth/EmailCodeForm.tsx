@@ -212,6 +212,7 @@ export default function EmailCodeForm({
       <div className="flex items-center justify-between text-sm">
         <button
           type="button"
+          data-native-back
           className="text-muted-foreground underline-offset-4 hover:underline disabled:opacity-50"
           onClick={() => {
             setStep("email");

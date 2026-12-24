@@ -39,3 +39,7 @@ archive/
 
 # OEV Ops iOS build output (Capacitor webDir)
 dist-mobile
+
+# Firebase service-account keys (server secret; lives only in Lovable Cloud)
+*firebase-adminsdk*.json
+*service-account*.json

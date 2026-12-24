@@ -32,16 +32,16 @@ const PrivacyPolicy = () => {
               />
             </div>
 
-            {/* App Store privacy URL of OEV Ops (iOS) points to this page. */}
+            {/* App Store and Google Play privacy URL of OEV Ops points to this page. */}
             <section className="rounded-lg border bg-background shadow-sm p-6 space-y-3 text-sm leading-relaxed">
-              <h2 className="text-xl font-semibold">OEV Ops (iPhone app for our team)</h2>
+              <h2 className="text-xl font-semibold">OEV Ops (iPhone and Android app for our team)</h2>
               <p>
                 OEV Ops is used only by Orlando Event Venue staff and office accounts. Guests do not need it, and nobody
                 can sign up in the app.
               </p>
               <p>
                 It uses the team member's name, work email and account ID to sign them in, and a notification token from
-                their iPhone to send booking alerts if they turn notifications on. Photos a team member adds to a report
+                their phone to send booking alerts if they turn notifications on. Photos a team member adds to a report
                 are saved with that report. The camera and photo library are used only when they choose to add a photo.
               </p>
               <p>

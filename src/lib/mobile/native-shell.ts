@@ -1,4 +1,6 @@
-// Messages between the page and the iOS shell (ios/App/App/SceneDelegate.swift).
+// Messages between the page and the app shell. iOS: ios/App/App/SceneDelegate.swift.
+// Android: android/app/src/main/java/com/trellis/oev/MainActivity.java, which
+// injects `window.oevNative` for the app's own origin and takes strings.
 // Pattern copied from DR's native-shell.ts, OEV names: the shell listens on
 // `window.webkit.messageHandlers.oevReady` and publishes `window.OEVNative`
 // before any page script runs. On the website neither exists and every call
@@ -9,11 +11,14 @@ type IosPort = {
 };
 
 /** What the shell publishes as `window.OEVNative`. */
-type NativeInfo = { apnsEnvironment?: unknown };
+type NativeInfo = { apnsEnvironment?: unknown; pushReady?: unknown };
+
+type AndroidPort = { oevNative?: { postMessage(message: string): void } };
 
 /** A real route has rendered: the shell lifts its launch cover. */
 export function notifyNativeReady(g: unknown = globalThis): void {
   (g as IosPort).webkit?.messageHandlers?.oevReady?.postMessage(true);
+  (g as AndroidPort).oevNative?.postMessage("ready");
 }
 
 /**
@@ -37,4 +42,32 @@ export function scrollNativeToTop(g: unknown = globalThis): void {
 export function apnsEnvironment(g: unknown = globalThis): "development" | "production" | null {
   const env = (g as { OEVNative?: NativeInfo }).OEVNative?.apnsEnvironment;
   return env === "development" || env === "production" ? env : null;
+}
+
+/**
+ * Android: whether this build carries a Firebase config (google-services.json).
+ * The shell checks at launch and publishes `OEVNative.pushReady`.
+ */
+export function androidPushReady(g: unknown = globalThis): boolean {
+  return (g as { OEVNative?: NativeInfo }).OEVNative?.pushReady === true;
+}
+
+/** Android: the bands behind the status and navigation bars take this color. */
+export function postBarChrome(chrome: { color: string; darkIcons: boolean }, g: unknown = globalThis): void {
+  (g as AndroidPort).oevNative?.postMessage(JSON.stringify({ type: "chrome", ...chrome }));
+}
+
+/** `rgb(…)` / `rgba(…)`, as computed styles report it, or null when see-through or unreadable. */
+export function parseRgb(css: string): [number, number, number] | null {
+  const m = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)(?:[\s,/]+([\d.]+))?\s*\)$/.exec(css.trim());
+  if (!m || (m[4] !== undefined && Number(m[4]) === 0)) return null;
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
+/** The bars' color from the page backgrounds, innermost first. Light pages get dark icons. */
+export function barChromeFor(layers: string[]): { color: string; darkIcons: boolean } {
+  const rgb = layers.map(parseRgb).find((c) => c !== null) ?? [255, 255, 255];
+  const [r, g, b] = rgb;
+  const color = `#${rgb.map((n) => Math.min(255, n).toString(16).padStart(2, "0")).join("")}`;
+  return { color, darkIcons: (r * 299 + g * 587 + b * 114) / 1000 > 150 };
 }

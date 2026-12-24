@@ -1,3 +1,4 @@
+import { ANDROID_NO_CSV, isAndroid } from "@/lib/mobile/platform";
 import { supabase } from "@/integrations/supabase/client";
 import { downloadCsv, NO_ROWS_MESSAGE } from "@/hooks/useRevenueData";
 
@@ -376,6 +377,7 @@ export function usePayrollData() {
     endDate: string,
     filters?: PayrollExportFilters
   ): Promise<PayrollExportResult> => {
+    if (isAndroid()) return { success: false, error: { message: ANDROID_NO_CSV } };
     const { data, error } = await fetchPayrollLineItems(startDate, endDate);
 
     if (error || !data) {

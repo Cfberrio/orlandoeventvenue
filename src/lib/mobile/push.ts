@@ -1,5 +1,6 @@
 // OEV Ops push, app side (phase 5b). Simplified from DR's push.ts +
-// push-registration.ts + sign-out.ts (same rules, one app, iOS only):
+// push-registration.ts + sign-out.ts (same rules, one app). iOS sends through
+// APNs, Android through FCM:
 //
 //   attachPushListeners() at launch, before any sign-in: a tap that LAUNCHED
 //     the app is held by the plugin until the first listener attaches.
@@ -9,14 +10,16 @@
 //     can rotate).
 //   retirePushForSignOut() before signOut: this phone stops getting the old
 //     user's pushes. Time-boxed; if the server did not confirm, the device is
-//     unregistered from APNs itself.
+//     unregistered from APNs / FCM itself.
 //
 // The token's APNs environment comes from the shell (window.OEVNative). If the
 // shell did not say, nothing is registered (a token on the wrong host fails
-// with BadDeviceToken). On the website every function is a no-op.
+// with BadDeviceToken). FCM has a single endpoint, so Android is always filed
+// as "production", and a build without a Firebase config never touches push
+// (registering would throw inside Firebase). On the website every function is a no-op.
 
-import { isNativePlatform } from "./platform";
-import { apnsEnvironment } from "./native-shell";
+import { getPlatform } from "./platform";
+import { androidPushReady, apnsEnvironment } from "./native-shell";
 
 export const PUSH_APP_ID = "oev";
 const TOKEN_KEY = "oev-push-token";
@@ -46,7 +49,9 @@ export type PushDeps = {
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
   /** Wrapped: a Capacitor plugin is a Proxy that answers `then`. */
   loadPlugin?: () => Promise<{ plugin: PushPluginLike }>;
-  native?: boolean;
+  platform?: "web" | "ios" | "android";
+  /** Android only: the build carries a Firebase config. */
+  firebaseReady?: () => boolean;
   env?: () => "development" | "production" | null;
 };
 
@@ -72,10 +77,12 @@ export function tappedPath(action: unknown, isAllowed: (p: string) => boolean): 
 }
 
 export function createPush(deps: PushDeps) {
-  const native = deps.native ?? isNativePlatform();
+  const platform = deps.platform ?? getPlatform();
+  const firebaseReady = deps.firebaseReady ?? (() => androidPushReady());
+  const native = platform === "ios" || (platform === "android" && firebaseReady());
   const load = deps.loadPlugin ?? loadPushPlugin;
   const storage = deps.storage ?? (typeof localStorage !== "undefined" ? localStorage : undefined);
-  const env = deps.env ?? (() => apnsEnvironment());
+  const env = deps.env ?? (() => (platform === "android" ? "production" : apnsEnvironment()));
   let listening = false;
 
   async function saveToken(token: string) {
@@ -86,7 +93,7 @@ export function createPush(deps: PushDeps) {
     }
     const { error } = await deps.client.rpc("register_push_device", {
       p_app_id: PUSH_APP_ID,
-      p_platform: "ios",
+      p_platform: platform,
       p_token: token,
       p_environment: environment,
     });
@@ -154,7 +161,7 @@ export function createPush(deps: PushDeps) {
           const call = Promise.resolve(
             deps.client.rpc("unregister_push_device", {
               p_app_id: PUSH_APP_ID,
-              p_platform: "ios",
+              p_platform: platform,
               p_token: token,
               p_reason: "logout",
             }),
@@ -167,7 +174,7 @@ export function createPush(deps: PushDeps) {
         }
       }
       if (!confirmed) {
-        // The server could not retire it: stop APNs delivery to this phone so
+        // The server could not retire it: stop delivery to this phone so
         // the old user's pushes cannot keep arriving. The next sign-in
         // registers again. Listeners stay attached.
         try {

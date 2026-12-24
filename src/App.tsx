@@ -59,6 +59,7 @@ const StaffLogin = lazy(() => import("./pages/staff/StaffLogin"));
 const AppEntry = lazy(() => import("./pages/app/AppEntry"));
 import { NativeRouteGuard } from "./components/mobile/NativeRouteGuard";
 import { NativePush } from "./components/mobile/NativePush";
+import { NativeAndroid } from "./components/mobile/NativeAndroid";
 import { AccountCacheReset } from "./components/auth/AccountCacheReset";
 const StaffBookingsList = lazy(() => import("./pages/staff/StaffBookingsList"));
 const StaffBookingDetail = lazy(() => import("./pages/staff/StaffBookingDetail"));
@@ -94,6 +95,7 @@ const App = () => (
             <TrackingRoot />
             <NativeRouteGuard />
             <NativePush />
+            <NativeAndroid />
             <AccountCacheReset />
             {/* Every route but the homepage loads on demand, so the public
                 homepage no longer ships the admin and staff dashboards in its

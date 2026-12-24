@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- OEV blue (the site primary color): splash, bars before the page reports its color, push accent. -->
+    <color name="oev_blue">#0284C7</color>
+</resources>

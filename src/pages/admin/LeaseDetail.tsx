@@ -56,6 +56,7 @@ import RequestsTab from "@/components/admin/leases/RequestsTab";
 import type { ChargePrefill } from "@/components/admin/leases/HoursRequestsSection";
 import { confirmRentChange, getRentStatus } from "@/lib/leaseBilling";
 import { manageInvoice } from "@/lib/manageInvoice";
+import { openBlankTab } from "@/lib/mobile/openTab";
 import {
   CHARGE_FIELDS,
   CONTACT_FIELDS,
@@ -1222,7 +1223,7 @@ function copy(text: string, toast: ReturnType<typeof useToast>["toast"]) {
 
 async function openDocument(path: string) {
   // Open the tab synchronously so the browser does not block it as a popup.
-  const tab = window.open("", "_blank");
+  const tab = openBlankTab();
   const { data, error } = await supabase.storage.from(LEASE_DOCS_BUCKET).createSignedUrl(path, 600);
   if (error || !data?.signedUrl) {
     tab?.close();

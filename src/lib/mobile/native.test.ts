@@ -77,7 +77,8 @@ describe("mobile build wiring", () => {
     const target = vite.match(/html\.replace\(\s*'([^']+)'/)?.[1];
     expect(target).toBeTruthy();
     expect(indexHtml).toContain(target);
-    expect(vite).toMatch(/isMobileBuild && \{\s*name: "oev-mobile-viewport"/);
+    // iPhone build only: Android keeps the site viewport (android.test.ts).
+    expect(vite).toMatch(/isMobileBuild && !isAndroidBuild && \{\s*name: "oev-mobile-viewport"/);
   });
 
   it("no stylesheet waits for Google Fonts, in the app or the site", () => {

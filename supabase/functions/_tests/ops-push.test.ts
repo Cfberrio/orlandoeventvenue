@@ -19,8 +19,10 @@ import {
   deliveryStatus,
   isRetryableStatus,
   safePushPath,
+  settleDelivery,
   tokenTail,
 } from "../_shared/apns.ts";
+import { buildFcmMessage, classifyFcmResponse, createGoogleAssertion, parseServiceAccount } from "../_shared/fcm.ts";
 
 const root = new URL("../../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
@@ -188,5 +190,93 @@ describe("push migration", () => {
   it("a 10-minute sweep wakes send-push when rows wait for a retry", () => {
     expect(migration).toContain("'ops-push-sweep-10min', '*/10 * * * *', 'SELECT public.sweep_push_outbox();'");
     expect(migration).toMatch(/GRANT EXECUTE ON FUNCTION public\.sweep_push_outbox\(\) TO service_role;/);
+  });
+});
+
+describe("Android push (FCM)", () => {
+  const androidMigration = read("supabase/migrations/20261224180000_ops_push_android.sql");
+
+  it("signs an assertion Google can verify and names the push scope", async () => {
+    const pair = await crypto.subtle.generateKey(
+      { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+      true,
+      ["sign", "verify"],
+    );
+    const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64");
+    const account = parseServiceAccount(
+      JSON.stringify({
+        project_id: "oev-ops",
+        client_email: "push@oev-ops.iam.gserviceaccount.com",
+        private_key: `-----BEGIN PRIVATE KEY-----\n${pkcs8.match(/.{1,64}/g)!.join("\n")}\n-----END PRIVATE KEY-----\n`,
+      }),
+    );
+    const [h, p, s] = (await createGoogleAssertion(account, 1_800_000_000)).split(".");
+    expect(JSON.parse(b64url(p).toString())).toMatchObject({
+      iss: "push@oev-ops.iam.gserviceaccount.com",
+      scope: "https://www.googleapis.com/auth/firebase.messaging",
+      exp: 1_800_003_600,
+    });
+    const ok = await crypto.subtle.verify(
+      "RSASSA-PKCS1-v1_5",
+      pair.publicKey,
+      b64url(s),
+      new TextEncoder().encode(`${h}.${p}`),
+    );
+    expect(ok).toBe(true);
+  });
+
+  it("names the missing field and never quotes the secret", () => {
+    expect(() => parseServiceAccount("{oops")).toThrow("not JSON");
+    expect(() => parseServiceAccount(JSON.stringify({ project_id: "x", private_key: "SECRET" }))).toThrow(
+      /^FCM_SERVICE_ACCOUNT lacks client_email$/,
+    );
+  });
+
+  it("carries title, body and a safe in-app path only", () => {
+    const { message } = buildFcmMessage({ token: "t", title: "T", body: "B", path: "/staff/bookings/abc" }) as {
+      message: Record<string, unknown>;
+    };
+    expect(message.notification).toEqual({ title: "T", body: "B" });
+    expect(message.data).toEqual({ path: "/staff/bookings/abc" });
+    const unsafe = buildFcmMessage({ token: "t", title: "T", body: "B", path: "https://evil.example" }) as {
+      message: Record<string, unknown>;
+    };
+    expect(unsafe.message.data).toBeUndefined();
+  });
+
+  it("retires only dead tokens, never every phone over a wrong secret", () => {
+    const err = (errorCode: string, message = "") => ({ error: { message, details: [{ errorCode }] } });
+    expect(classifyFcmResponse(200, null)).toEqual({ ok: true });
+    expect(classifyFcmResponse(404, err("UNREGISTERED"))).toMatchObject({ deactivate: true });
+    expect(classifyFcmResponse(403, err("SENDER_ID_MISMATCH"))).toMatchObject({ deactivate: false });
+    expect(classifyFcmResponse(400, err("INVALID_ARGUMENT", "Invalid value"))).toMatchObject({ deactivate: false });
+    expect(classifyFcmResponse(503, null)).toMatchObject({ ok: false, deactivate: false });
+  });
+
+  it("one phone fails: the row is retried, but never again on the phone that got it", () => {
+    const down = { ok: false as const, deactivate: false, reason: "HTTP 503" };
+    const dead = { ok: false as const, deactivate: true, reason: "UNREGISTERED" };
+    const first = settleDelivery(["ios", "droid"], [], new Map([["ios", { ok: true as const }], ["droid", down]]));
+    expect(first).toEqual({ status: "failed", ok: 1, deliveredIds: ["ios"], lastError: "HTTP 503" });
+    const second = settleDelivery(["ios", "droid"], first.deliveredIds, new Map([["droid", { ok: true as const }]]));
+    expect(second).toEqual({ status: "sent", ok: 2, deliveredIds: ["ios", "droid"], lastError: null });
+    // A dead token is not worth a retry.
+    expect(settleDelivery(["ios", "droid"], [], new Map([["ios", { ok: true as const }], ["droid", dead]])).status).toBe("partial");
+    expect(settleDelivery(["ios"], ["ios"], new Map()).status).toBe("sent");
+    expect(settleDelivery(["ios"], [], new Map([["ios", down]])).status).toBe("failed");
+    expect(androidMigration).toContain("ADD COLUMN IF NOT EXISTS delivered_device_ids uuid[]");
+    expect(sender).toContain("!delivered.includes(d.id)");
+  });
+
+  it("a repeated send replaces the notification", () => {
+    const { message } = buildFcmMessage({ token: "t", title: "T", body: "B", path: null, tag: "row-1" }) as {
+      message: { android: { notification: { tag?: string } } };
+    };
+    expect(message.android.notification.tag).toBe("row-1");
+  });
+
+  it("the registry accepts android and the sender reads both platforms", () => {
+    expect(androidMigration).toContain("CHECK (platform IN ('ios', 'android'))");
+    expect(sender).toContain('.in("platform", ["ios", "android"])');
   });
 });

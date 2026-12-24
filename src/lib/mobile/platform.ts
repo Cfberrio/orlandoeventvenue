@@ -43,3 +43,7 @@ export function isIOS(): boolean {
 export function isAndroid(): boolean {
   return getPlatform() === "android";
 }
+
+/** The Android web view ignores blob downloads without an error, so exports say so instead. */
+export const ANDROID_NO_CSV =
+  "CSV files can't be saved from the Android app. Open orlandoeventvenue.org in a browser to export.";

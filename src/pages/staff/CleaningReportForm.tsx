@@ -23,6 +23,7 @@ import {
   useInventoryLocations, 
   useInventoryStock 
 } from "@/hooks/useInventoryData";
+import { TakePhotoButton } from "@/components/mobile/TakePhotoButton";
 import { CheckField, CheckSummary, useCheckFeature } from "@/lib/check-feature";
 
 interface InventoryItem {
@@ -309,7 +310,7 @@ export default function CleaningReportForm() {
   }
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto">
+    <div className="space-y-6 max-w-4xl mx-auto" data-confirm-leave="Leave this report? What you filled in is not saved yet.">
       <Link 
         to={`/staff/bookings/${id}`} 
         className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground"
@@ -753,6 +754,9 @@ function MediaUploadSection({
                 disabled={uploading !== null}
               />
             </label>
+          )}
+          {files.length < maxFiles && (
+            <TakePhotoButton onChange={onUpload} disabled={uploading !== null} className="h-24 w-24 flex-col px-1 text-xs" />
           )}
         </div>
       </CardContent>

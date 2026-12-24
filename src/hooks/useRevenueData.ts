@@ -1,3 +1,4 @@
+import { ANDROID_NO_CSV, isAndroid } from "@/lib/mobile/platform";
 import { supabase } from "@/integrations/supabase/client";
 import { orlandoDayRange } from "@/lib/orlandoDay";
 import { type CancelledReservation, type RefundMethod, toCancelledReservation } from "@/lib/reportBuckets";
@@ -269,6 +270,7 @@ export function useRevenueData() {
     );
 
   const exportRevenueCsv = async (startDate: string, endDate: string): Promise<ExportResult> => {
+    if (isAndroid()) return { success: false, error: { message: ANDROID_NO_CSV } };
     const { data, error } = await fetchRevenueLineItems(startDate, endDate);
     if (error || !data) return { success: false, error };
     if (data.length === 0) return { success: false, empty: true, error: { message: NO_ROWS_MESSAGE } };

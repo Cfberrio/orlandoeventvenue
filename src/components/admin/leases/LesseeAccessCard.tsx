@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { ExternalLink, Loader2, LogOut } from "lucide-react";
 import { newPreviewToken, sha256Hex } from "@/lib/lesseePortal";
+import { openBlankTab } from "@/lib/mobile/openTab";
+import { isNativePlatform } from "@/lib/mobile/platform";
 
 // OEV Lessee Dashboard access for one lessee (ClickUp 1dfqjx71c82): who can
 // sign in (every contact with an email), when they last did, a read-only
@@ -80,7 +82,7 @@ export default function LesseeAccessCard({ tenantId }: { tenantId: string }) {
 
   const viewAsLessee = async () => {
     // Open the tab first so the browser does not block it as a popup.
-    const tab = window.open("about:blank", "_blank");
+    const tab = openBlankTab();
     setBusy(true);
     const token = newPreviewToken();
     const { error } = await db.rpc("lease_portal_preview", { p_tenant: tenantId, p_session_hash: await sha256Hex(token) });
@@ -90,7 +92,9 @@ export default function LesseeAccessCard({ tenantId }: { tenantId: string }) {
       toast({ title: "Could not open the preview", description: error.message, variant: "destructive" });
       return;
     }
-    const url = `${window.location.origin}/lessee#preview=${token}`;
+    // The app has no /lessee page of its own: the preview opens on the website.
+    const base = isNativePlatform() ? DASHBOARD_URL : `${window.location.origin}/lessee`;
+    const url = `${base}#preview=${token}`;
     if (tab) tab.location.href = url;
     else window.location.href = url;
   };

@@ -1,3 +1,4 @@
+import { ANDROID_NO_CSV, isAndroid } from "@/lib/mobile/platform";
 import { supabase } from "@/integrations/supabase/client";
 import { PayrollByStaff, PayrollLineItem } from "@/hooks/usePayrollData";
 
@@ -71,6 +72,7 @@ export function useStaffPayrollData() {
       sourceFilter?: "all" | "booking" | "standalone";
     }
   ) => {
+    if (isAndroid()) return { success: false, error: ANDROID_NO_CSV };
     const { data, error } = await fetchStaffPayrollLineItems(
       staffId,
       startDate,
