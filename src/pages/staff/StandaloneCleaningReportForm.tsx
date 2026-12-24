@@ -320,7 +320,7 @@ function StandaloneCleaningReportFormBody() {
   const isReportCompleted = existingReport?.status === 'completed';
 
   return (
-    <div className="space-y-6" data-confirm-leave="Leave this report? What you filled in is not saved yet.">
+    <div className="space-y-6" data-confirm-leave="Leave this report? Changes you haven't submitted will be lost.">
       {/* Header */}
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="sm" asChild>

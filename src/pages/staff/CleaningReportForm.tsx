@@ -310,7 +310,7 @@ export default function CleaningReportForm() {
   }
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto" data-confirm-leave="Leave this report? What you filled in is not saved yet.">
+    <div className="space-y-6 max-w-4xl mx-auto" data-confirm-leave="Leave this report? Changes you haven't submitted will be lost.">
       <Link 
         to={`/staff/bookings/${id}`} 
         className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground"

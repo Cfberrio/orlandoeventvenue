@@ -156,18 +156,22 @@ serve(async (req) => {
     lastError: string | null,
     deliveredIds: string[] = [],
   ) => {
-    const { error } = await supabase
+    const save = (extra: { delivered_device_ids?: string[] }) => supabase
       .from("push_outbox")
       .update({
         status,
         devices_attempted: attempted,
         devices_ok: ok,
         last_error: lastError,
-        ...(deliveredIds.length ? { delivered_device_ids: deliveredIds } : {}),
+        ...extra,
         sent_at: status === "sent" || status === "partial" ? new Date().toISOString() : null,
       })
       .eq("id", id)
       .eq("status", "sending");
+    let { error } = await save(deliveredIds.length ? { delivered_device_ids: deliveredIds } : {});
+    // A row left in 'sending' is sent again, so the status is saved even when
+    // the column is missing (function deployed before migration 20261224180000).
+    if (error && deliveredIds.length) ({ error } = await save({}));
     if (error) console.error(`${LABEL} could not mark ${id} ${status}:`, error.message);
   };
 
