@@ -4,6 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { withBuild } from "../_shared/build-info.ts";
 import { isServiceRoleRequest } from "../_shared/internal-auth.ts";
 import { claimRateSlot, clientIp } from "../_shared/rate-limit.ts";
+import { smtpBody } from "../_shared/smtp-body.ts";
 import {
   BRAND,
   CONTACT,
@@ -85,7 +86,7 @@ const LUIS_SIGN_OFF =
 
 function generateEmail1HTML(firstName: string, couponCode: string): string {
   const body =
-    heroModule({ display: displayTitle(SUBJECT_LINES[1], { size: 30 }) }) +
+    heroModule({ display: displayTitle(SUBJECT_LINES[1].replace("? ", "?<br>"), { size: 30 }) }) +
     gap() +
     textModule(
       `<p style="margin:0;font-size:16px;font-family:Arial,Helvetica,sans-serif;color:${BRAND.text};">Hi ${firstName},</p>` +
@@ -263,7 +264,7 @@ serve(withBuild(async (req) => {
     }
 
     const couponCode = (lead.coupon_code as string | null) || DEFAULT_COUPON_CODE;
-    const rawFirstName = String(lead.full_name ?? "").trim().split(" ")[0] || "there";
+    const rawFirstName = String(lead.full_name ?? "").trim().split(/\s+/)[0] || "there";
     const firstName = escapeHtml(rawFirstName);
     // CM2-12: every Planning Kit email carries a one-click opt-out (opaque
     // per-lead token, no email address in the URL).
@@ -292,8 +293,7 @@ serve(withBuild(async (req) => {
         from: `"Orlando Event Venue" <${gmailUser}>`,
         to: String(lead.email),
         subject,
-        content: plainText(emailNumber, rawFirstName, couponCode),
-        html: emailHTML,
+        ...smtpBody(plainText(emailNumber, rawFirstName, couponCode), emailHTML),
       });
       sent = true;
       await client.close();

@@ -8,6 +8,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { smtpBody } from "../_shared/smtp-body.ts";
 import {
   e164,
   findStopReason,
@@ -170,5 +171,22 @@ describe("E01 copy approved by Luis 2026-12-26 (ClickUp 1dfqjx71pp1)", () => {
 
   it("links to the guide and the home page only", () => {
     expect(e01).not.toMatch(/BOOKING_URL|TOUR_URL/);
+  });
+});
+
+describe("email body encoding", () => {
+  it("never puts a dot on the wire, and decodes back to the same text", () => {
+    const text = "Hola Verónica\n\nhttps://orlandoeventvenue.org\n.\nend";
+    const { mimeContent } = smtpBody(text, `<a href="https://orlandoeventvenue.org">${"x".repeat(200)}</a>`);
+    for (const part of mimeContent) {
+      expect(part.content).not.toContain(".");
+      expect(part.content.split("\r\n").every((l) => l.length <= 76)).toBe(true);
+    }
+    expect(Buffer.from(mimeContent[0].content, "base64").toString("utf8")).toBe(text.replace(/\n/g, "\r\n"));
+  });
+
+  it("the kit email uses it", () => {
+    expect(kit).toContain("...smtpBody(");
+    expect(kit).not.toMatch(/^\s*html: emailHTML/m);
   });
 });
