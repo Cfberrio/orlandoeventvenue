@@ -144,3 +144,31 @@ describe("source guards", () => {
     expect(kit).toContain('if (emailNumber === 3) claim = claim.not("email_1_sent_at", "is", null)');
   });
 });
+
+describe("E01 copy approved by Luis 2026-12-26 (ClickUp 1dfqjx71pp1)", () => {
+  const e01 = kit.slice(kit.indexOf("function generateEmail1HTML"), kit.indexOf("OEV-LM-E03"));
+
+  it("has the approved subject and preview", () => {
+    expect(kit).toContain('1: "What did you forget? Your planning guide"');
+    expect(kit).toContain('1: "Plus $50 off when you book"');
+  });
+
+  it("has every approved line, word for word", () => {
+    for (const line of [
+      "Hi ${firstName},",
+      "I'm Luis, and I think you're planning an event?",
+      "Ten tabs open, venues that never call back, and a price that changes every time you ask",
+      "To ease the pain, I put together a planning guide for you: ${link(KIT_URL)}",
+      "When you're ready to book, use the code <strong>${escapeHtml(couponCode)}</strong> for $50 off",
+      "Everything is online: ${link(WEBSITE_URL)}",
+      "But if you need help, we're here",
+    ]) {
+      expect(e01).toContain(line);
+    }
+    expect(kit).toContain("Luis, Orlando Event Venue<br>");
+  });
+
+  it("links to the guide and the home page only", () => {
+    expect(e01).not.toMatch(/BOOKING_URL|TOUR_URL/);
+  });
+});

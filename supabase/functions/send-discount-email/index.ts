@@ -6,6 +6,7 @@ import { isServiceRoleRequest } from "../_shared/internal-auth.ts";
 import { claimRateSlot, clientIp } from "../_shared/rate-limit.ts";
 import {
   BRAND,
+  CONTACT,
   P,
   displayTitle,
   emailShell,
@@ -43,14 +44,16 @@ const DEFAULT_COUPON_CODE = "PLAN50";
 
 // OEV Lead Magnet spec (ClickUp 8cqnrff-11737): OEV-LM-E01 and E03.
 // E02 is retired (Luis, 2026-12-22, ClickUp 1dfqjx71bpc).
+// E01 copy approved by Luis 2026-12-26 (ClickUp 1dfqjx71pp1). It is verbatim,
+// missing periods included: any wording change goes through him first.
 // No expiration language anywhere until per-contact expiration is enforceable.
 const SUBJECT_LINES: Record<number, string> = {
-  1: "Your Event Planning Kit + $50 OFF",
+  1: "What did you forget? Your planning guide",
   3: "Ready to finalize your event?",
 };
 
 const PREVIEW_TEXT: Record<number, string> = {
-  1: "Your planning checklist and PLAN50 are ready.",
+  1: "Plus $50 off when you book",
   3: "Use the kit to plan clearly, then hold your date when you are ready.",
 };
 
@@ -72,25 +75,27 @@ function plan50Ticket(couponCode: string): string {
 
 /* ---------- OEV-LM-E01 — immediate ---------- */
 
+const link = (url: string) =>
+  `<a href="${url}" style="color:${BRAND.accent};font-weight:bold;text-decoration:none;word-break:break-word;">${url}</a>`;
+
+/** Sign-off of the 2026-12-26 copy: Luis himself, email only. */
+const LUIS_SIGN_OFF =
+  `<p style="${P}">Luis, Orlando Event Venue<br>` +
+  `<a href="mailto:${CONTACT.email}" style="color:${BRAND.accent};text-decoration:none;">${CONTACT.email}</a></p>`;
+
 function generateEmail1HTML(firstName: string, couponCode: string): string {
   const body =
-    heroModule({
-      display: displayTitle("Your Event Planning Kit + $50 OFF", { size: 30 }),
-    }) +
+    heroModule({ display: displayTitle(SUBJECT_LINES[1], { size: 30 }) }) +
     gap() +
     textModule(
-      `<p style="margin:0;font-size:16px;font-family:Arial,Helvetica,sans-serif;color:${BRAND.text};">Hi <strong>${firstName}</strong>,</p>` +
-        `<p style="${P}">Welcome, and thank you. Your Event Planning Kit is ready.</p>` +
-        `<p style="${P}">We are a local nonprofit venue built for events of up to 90 guests. The kit covers your planning timeline, budget, room layout, and the small things hosts often forget, including serving spoons, ice, and extra trash bags.</p>` +
-        `<p style="${P}">Open your kit here:</p>` +
-        primaryButton("Open Your Event Planning Kit", KIT_URL) +
-        `<p style="${P}">You will also receive <strong>PLAN50</strong>:</p>` +
-        plan50Ticket(couponCode) +
-        `<p style="${P}">When you are ready to hold your date, begin here: <a href="${BOOKING_URL}" style="color:${BRAND.accent};font-weight:bold;text-decoration:none;">Begin Your Booking</a></p>` +
-        `<p style="${P}">Your date is held after the first 50 percent is received. Our team will then review the timing, guest count, and setup before sending a separate confirmation.</p>` +
-        fallbackLinks([KIT_URL, BOOKING_URL]) +
-        `<p style="${P}">Questions? Reply to this email or call or text <strong>407 974 5979</strong>.</p>` +
-        signature({ phone: true, site: true, email: true, address: true }),
+      `<p style="margin:0;font-size:16px;font-family:Arial,Helvetica,sans-serif;color:${BRAND.text};">Hi ${firstName},</p>` +
+        `<p style="${P}">I'm Luis, and I think you're planning an event?</p>` +
+        `<p style="${P}">Ten tabs open, venues that never call back, and a price that changes every time you ask</p>` +
+        `<p style="${P}">To ease the pain, I put together a planning guide for you: ${link(KIT_URL)}</p>` +
+        `<p style="${P}">When you're ready to book, use the code <strong>${escapeHtml(couponCode)}</strong> for $50 off</p>` +
+        `<p style="${P}">Everything is online: ${link(WEBSITE_URL)}</p>` +
+        `<p style="${P}">But if you need help, we're here</p>` +
+        LUIS_SIGN_OFF,
     );
   return emailShell({
     title: SUBJECT_LINES[1],
@@ -127,6 +132,23 @@ function generateEmail3HTML(firstName: string, couponCode: string): string {
     preview: PREVIEW_TEXT[3],
     body,
   });
+}
+
+/** Plain-text part, for clients that do not render HTML. */
+function plainText(emailNumber: number, firstName: string, couponCode: string): string {
+  if (emailNumber !== 1) {
+    return "Your Event Planning Kit from Orlando Event Venue. View this email in an HTML-compatible client.";
+  }
+  return [
+    `Hi ${firstName},`,
+    "I'm Luis, and I think you're planning an event?",
+    "Ten tabs open, venues that never call back, and a price that changes every time you ask",
+    `To ease the pain, I put together a planning guide for you: ${KIT_URL}`,
+    `When you're ready to book, use the code ${couponCode} for $50 off`,
+    `Everything is online: ${WEBSITE_URL}`,
+    "But if you need help, we're here",
+    `Luis, Orlando Event Venue\n${CONTACT.email}`,
+  ].join("\n\n");
 }
 
 const EMAIL_GENERATORS: Record<number, (firstName: string, couponCode: string) => string> = {
@@ -241,7 +263,8 @@ serve(withBuild(async (req) => {
     }
 
     const couponCode = (lead.coupon_code as string | null) || DEFAULT_COUPON_CODE;
-    const firstName = escapeHtml(String(lead.full_name ?? "").trim().split(" ")[0] || "there");
+    const rawFirstName = String(lead.full_name ?? "").trim().split(" ")[0] || "there";
+    const firstName = escapeHtml(rawFirstName);
     // CM2-12: every Planning Kit email carries a one-click opt-out (opaque
     // per-lead token, no email address in the URL).
     const unsubscribeUrl = `https://orlandoeventvenue.org/unsubscribe?t=${encodeURIComponent(String(lead.unsubscribe_token ?? ""))}`;
@@ -269,7 +292,7 @@ serve(withBuild(async (req) => {
         from: `"Orlando Event Venue" <${gmailUser}>`,
         to: String(lead.email),
         subject,
-        content: "Your Event Planning Kit from Orlando Event Venue. View this email in an HTML-compatible client.",
+        content: plainText(emailNumber, rawFirstName, couponCode),
         html: emailHTML,
       });
       sent = true;
